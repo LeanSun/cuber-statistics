@@ -627,6 +627,15 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
     ok(o2 && o2.radar.indicator[0].name === cmp.indicators[0], '多序列雷达不标单值（PK 页保持原样）');
     const psrc = fs.readFileSync(path.join(ROOT, 'js/pages-player.js'), 'utf8');
     ok(/valueLabels: true/.test(psrc), '选手页横向对比雷达启用 valueLabels');
+    /* 2026-11-30：外环改成「该维度历史第一」本身，多边形不再溢出到轴名上
+       （旧口径 GOAT×0.7 会把世界第一画到环外，正好盖住分数）。 */
+    ok(/Math\.round\(mx \* 100\) \/ 100/.test(psrc) && !/mx \* 0\.7/.test(psrc),
+      '雷达逐轴满分 = 该维历史第一（不再 ×0.7）');
+    ok(/capAt: 1, valueLabels: true/.test(psrc), '选手页雷达 capAt=1（顶点不越环）');
+    /* 左右两根轴的轴名往外垫两个空格，顶点贴环时文字不压线 */
+    const csrc = fs.readFileSync(path.join(ROOT, 'js/charts.js'), 'utf8');
+    ok(/const padL = c > 0\.35/.test(csrc) && /const padR = c < -0\.35/.test(csrc),
+      '雷达轴名按左右侧向外留白（避免文字压到多边形边线）');
   }
 }
 
@@ -1356,22 +1365,32 @@ console.log('== 默认值：停办项目计入 / 竞速图速率 ==');
 {
   const hR = tryRender('图表可视化（分数竞速图）', () => P.timeline(Object.assign({}, base, { tlView: 'race' })));
   ok(hR.indexOf('tlSmooth') < 0, '已删除「3 期滑动平滑」开关');
-  /* 2026-11-29：时间轴导出图片 —— 两种视图都要有按钮，且绘制函数已导出 */
+  /* 2026-11-29 导出图片；11-30 起加 SVG —— 两种视图都要有按钮，两种格式都能出 */
   {
     const hL = tryRender('图表可视化（纪录时间轴）', () => P.timeline(Object.assign({}, base, { tlView: 'lane' })));
-    ok(hR.indexOf('id="tlExport"') >= 0, '分数演进图带「导出图片」按钮');
-    ok(hL.indexOf('id="tlExport"') >= 0, '纪录时间轴带「导出图片」按钮');
+    ok(hR.indexOf('id="tlExport"') >= 0, '分数演进图带「导出」按钮');
+    ok(hL.indexOf('id="tlExport"') >= 0, '纪录时间轴带「导出」按钮');
     ok(hR.indexOf('id="tlExport"') > hR.indexOf('class="tl-ctl"'), '按钮在播放托盘内（不是孤零零浮在页面上）');
+    ok(hR.indexOf('data-fmt="png"') >= 0 && hR.indexOf('data-fmt="svg"') >= 0, '导出菜单提供 PNG 与 SVG 两项');
     ok(typeof P.tlExport === 'function', 'P.tlExport 已导出（app.js 直接调用）');
     const appSrc0 = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
-    ok(/const expBtn = document\.getElementById\('tlExport'\)/.test(appSrc0) && /P\.tlExport\(box, expBtn\)/.test(appSrc0),
-      '点击导出按钮把图表容器与按钮一起交给 P.tlExport');
+    ok(/closest\('#tlExpMenu button\[data-fmt\]'\)/.test(appSrc0) && /P\.tlExport\(bx, document\.getElementById\('tlExport'\), fmt\)/.test(appSrc0),
+      '导出菜单用 document 级委托（DOM 重建后仍可点）');
     const exSrc = fs.readFileSync(path.join(ROOT, 'js/pages-extra.js'), 'utf8');
-    ok(/getDataURL\(\{[\s\S]{0,120}pixelRatio: RATIO/.test(exSrc) && /pixelRatio: RATIO/.test(exSrc),
-      '导出走 ECharts getDataURL 的 2 倍像素画布');
-    ok(/fillText\(t\('tl.exportTitle'/.test(exSrc) && /fillText\(subtitle/.test(exSrc) && /fillText\(footer/.test(exSrc),
-      '合成图带标题 / 筛选口径 / 数据来源三行文字');
-    ok(t('tl.export') === '导出图片' && t('tl.exporting') === '生成中…', '导出按钮的中文文案已接入 i18n');
+    ok(/getDataURL\(\{ type: 'png', pixelRatio: RATIO/.test(exSrc),
+      'PNG 走 ECharts getDataURL 的 2 倍像素画布');
+    ok(/ctx\.fillText\(title/.test(exSrc) && /ctx\.fillText\(subtitle/.test(exSrc) && /ctx\.fillText\(footer/.test(exSrc),
+      'PNG 合成图带标题 / 筛选口径 / 数据来源三行文字');
+    ok(/renderer: 'svg'/.test(exSrc) && /renderToSVGString\(\)/.test(exSrc),
+      'SVG 走离屏 echarts(svg renderer) 的 renderToSVGString');
+    /* 「横向篇幅要全长比例」= 导出按至少 2000px 宽重排，且不超过 4.2 倍高 */
+    ok(/Math\.max\(2000, Math\.round\(bw \* 1\.6\)\)/.test(exSrc) && /bh \* 4\.2/.test(exSrc),
+      'SVG 导出宽度 ≥2000px 且限制在 4.2 倍高以内（横版长图）');
+    ok(/ctx\.measureText\(subtitle\)\.width/.test(exSrc) && /cv\.width = Math\.max\(img\.width \+ pad \* 2, Math\.ceil\(textW\)/.test(exSrc),
+      'PNG 画布按最长一行文字撑开（口径行不会被切）');
+    ok(/<g transform="translate\(' \+ pad \+ ',' \+ head \+ '\)">' \+ inner/.test(exSrc) && /<\/svg>/.test(exSrc),
+      'SVG 把图表嵌进带页眉页脚的外层 <svg>，viewBox 与总宽高一致');
+    ok(t('tl.export') === '导出' && t('tl.export.svg') === '矢量 · 横版全幅', '导出菜单的中文文案已接入 i18n');
   }
   /* ★ 2026-11-04 用户要求：速率只保留「时间跳跃」，且删掉滑杆；动画时长 / 重绘间隔不再开放 */
   ok(hR.indexOf('id="tlRatejump"') >= 0, '保留「时间跳跃」数字输入框');
@@ -2161,19 +2180,42 @@ if (P.sixdimTableHtml) {
   ok(hDoc.indexOf('#/model/sixdim') >= 0, '参数设置页可进入六维分数细则子页面');
   ok(t('sd.title') === '六维分数细则', 'i18n 中文名已改为「六维分数细则」');
 
-  /* ===== 2026-11-29：总览下方的 Feliks 算分实例 =====
-     文档里的数字必须与交付表一致，否则「举例」会变成第二套口径。
-     这里直接从 sixdim_site.tsv 取 Feliks 的六维分，按默认权重重算总分，
-     再逐项核对页面里写出的两位小数。 */
+  /* ===== 2026-11-29 加算分实例；11-30 改成逐维公式体 =====
+     两件事要守住：
+       ① 每一维都有独立的式子（M1–M6 共 6 块），且末项「其余 N」是反算的余量 ——
+          屏幕上各项相加必须正好等于该维总分，否则读者一加就发现对不上；
+       ② 六个维度分与 sixdim_site.tsv 同源（这是「举例」不是「第二套口径」）。 */
   {
     const hOv = tryRender('参数设置页总览（算分实例）', () => P.model(Object.assign({}, base, { mdSection: 'overview' })));
     ok(hOv.indexOf('class="md-ex"') >= 0, '六维总览下方有算分实例板块');
-    ok(hOv.indexOf('926.06') >= 0 && hOv.indexOf('2017.1577') >= 0 && hOv.indexOf('2017.16') >= 0,
-      '实例写出项目层小计 926.06 与维度层总分 2017.1577 / 2017.16');
-    ok(hOv.indexOf('3395.11') >= 0 && hOv.indexOf('3.3951') >= 0, '实例给出项目系数和 Σκ 与刻度上限 1000·Σκ');
-    ok(hOv.indexOf('52.478') >= 0, '实例用 Kinch 值 52.478 对账 M5');
-    ok((hOv.match(/md-ex-calc/g) || []).length === 2, '实例有两条算式条（项目层 / 维度层）');
-    ok((hOv.match(/md-ex-step/g) || []).length === 3, '实例分三步递进（单项目 → 维度 → 总分）');
+    ok((hOv.match(/class="md-ex-dim"/g) || []).length === 6, '算分实例逐维展开 M1–M6 共 6 块');
+    ok((hOv.match(/class="md-ex-eq/g) || []).length === 9, '实例有 9 条式子（总式 1 + 逐维 7 + 合成 1）');
+    ok(hOv.indexOf('\\begin{aligned}') >= 0, '合成式用 aligned 折成三行（六项一行放不下会顶出卡片）');
+    ok(hOv.indexOf('2017.16') >= 0 && hOv.indexOf('11560.91') >= 0, '实例给出加权总分 2017.16，并说明「六维直接相加 11560.91 无意义」');
+    ok(hOv.indexOf('52.478') >= 0 && hOv.indexOf('63.47') >= 0, 'M5 用 Kinch 均值 52.478 与单项目 k=63.47 对账');
+    ok(hOv.indexOf('\\kappa_{e}=\\frac{10}{\\mathrm{rank}_{e}}') >= 0, '实例里的 κ 定义与总览一致（10/rank）');
+
+    /* 逐块验算：sum(前四项) + 其余 = 该维总分（千分位单位，容差 0.0001） */
+    const exSrc = fs.readFileSync(path.join(ROOT, 'js/pages-extra.js'), 'utf8');
+    const blk = exSrc.slice(exSrc.indexOf('const D = ['), exSrc.indexOf('function eqOf'));
+    const chunks = blk.split('{ n: ').slice(1);
+    let badSum = 0, checked = 0;
+    const totals = [];
+    chunks.forEach(function (ch) {
+      if (ch.indexOf('custom: true') >= 0) return;   /* M5 是绝对刻度，形状不同 */
+      const restM = /rest: '([\d.]+)'/.exec(ch);
+      const totM = /total: '([\d.]+)'/.exec(ch);
+      if (!restM || !totM) { badSum++; return; }
+      const rest = Number(restM[1]), total = Number(totM[1]);
+      const termsStr = ch.slice(ch.indexOf('terms:'), ch.indexOf('rest:'));
+      const terms = (termsStr.match(/'(\d\.\d+)'/g) || []).map(function (x) { return Number(x.replace(/'/g, '')); });
+      const sum = terms.reduce(function (a, v) { return a + v; }, 0) + rest;
+      if (Math.abs(sum - total / 1000) > 0.0001) { badSum++; console.log('    · M' + ch.slice(0, 1) + ' 各项相加 ' + sum.toFixed(4) + ' ≠ ' + (total / 1000).toFixed(4)); }
+      totals.push(total);
+      checked++;
+    });
+    ok(badSum === 0 && checked === 5, '五个比值维的「前四项 + 其余」逐项相加 = 维度总分（校验 ' + checked + ' 块）');
+
     const tsv = path.join(ROOT, 'etl/score/sixdim_site.tsv');
     if (fs.existsSync(tsv)) {
       const row = fs.readFileSync(tsv, 'utf8').split('\n').filter(function (x) { return x.indexOf('2009ZEMD01\t') === 0; })[0];
@@ -2186,6 +2228,9 @@ if (P.sixdimTableHtml) {
         ok(Math.abs(sum - 2017.1577) < 0.01, 'Feliks 六维总分仍为 2017.1577');
         ok(ss.every(function (v) { return hOv.indexOf(v.toFixed(2)) >= 0; }),
           '实例里的六个维度分与 sixdim_site.tsv 逐项一致（' + ss.map(function (v) { return v.toFixed(2); }).join(' / ') + '）');
+        /* 源文件里的 total 也要与交付表一致（防止改文案时手滑改数） */
+        ok(totals.length === 5 && ss.slice(0, 4).concat([ss[5]]).every(function (v, i) { return Math.abs(v - totals[i]) < 0.01; }),
+          '源文件里的逐维总分与交付表一致（' + totals.join(' / ') + '）');
       } else {
         console.log('  · sixdim_site.tsv 里没有 Feliks 行，跳过实例数值核对');
       }

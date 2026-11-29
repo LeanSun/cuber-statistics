@@ -1054,7 +1054,25 @@ tr:hover .pname .linkish,tr:hover .pname .pname-txt{
   background:var(--bg-elev);border:1px solid var(--border);border-radius:999px;box-shadow:var(--shadow)}
 .tl-export .ic,.tl-export .gl-ic{width:15px;height:15px;flex:none}
 .tl-export[disabled]{opacity:.62;cursor:progress}
-.tl-zoom-bar .tl-export{margin-left:auto;padding:5px 12px!important;font-size:12.5px!important}
+.tl-zoom-bar .tl-exp{margin-left:auto}
+.tl-zoom-bar .tl-export{padding:5px 12px!important;font-size:12.5px!important}
+/* ---- 导出菜单（2026-11-30：PNG / SVG 二选一）----
+   按钮本身仍是那颗药丸，右侧加一枚朝下的小三角表示「点开有选项」。
+   菜单用 absolute 贴在按钮下方、右对齐，z-index 要压过图表画布（canvas 是 0 层）。 */
+.tl-exp{position:relative;display:inline-flex}
+.tl-exp-caret{width:0;height:0;margin-left:1px;opacity:.55;
+  border-left:3.5px solid transparent;border-right:3.5px solid transparent;border-top:4.5px solid currentColor}
+.tl-export[aria-expanded="true"]{border-color:var(--accent);color:var(--accent)}
+.tl-exp-menu{position:absolute;top:calc(100% + 6px);right:0;z-index:82;min-width:188px;padding:5px;
+  display:flex;flex-direction:column;gap:2px;background:var(--bg-elev);border:1px solid var(--border);
+  border-radius:12px;box-shadow:var(--shadow-lg)}
+.tl-exp-menu[hidden]{display:none}
+.tl-exp-menu button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;
+  padding:7px 10px;border:none;border-radius:8px;background:transparent;color:var(--text);
+  font:inherit;font-size:12.5px;text-align:left;cursor:pointer}
+.tl-exp-menu button:hover,.tl-exp-menu button:focus-visible{background:var(--bg-soft)}
+.tl-exp-menu button b{font-size:12.5px;font-weight:700;letter-spacing:.02em}
+.tl-exp-menu button small{font-size:11px;color:var(--text-3)}
 /* 窄屏：按钮内边距收一档、标签间距收一档，给徽标让出空间（绝不换行）。 */
 @media (max-width:1300px){
   .tl-top{gap:12px 8px}
@@ -1211,6 +1229,19 @@ tr:hover .pname .linkish,tr:hover .pname .pname-txt{
 .md-nav-a.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
 .md-nav-a.on .md-dot{background:var(--accent);transform:scale(1.25)}
 .md-main{min-width:0}
+/* 窄屏（2026-11-30）：左侧目录固定 230px + 1fr，在 375px 屏上正文只剩 100px 宽，
+   表格和公式全被压成一条 —— 目录改成横向滑动的一排胶囊，正文吃满整宽。 */
+@media (max-width:900px){
+  .md-layout{grid-template-columns:minmax(0,1fr);gap:10px}
+  .md-side{position:static;padding:8px}
+  .md-side-title{display:none}
+  .md-nav{flex-direction:row;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+  .md-nav::-webkit-scrollbar{display:none}
+  .md-nav-a{width:auto;flex:none;white-space:nowrap;padding:6px 11px;font-size:12.5px;
+    border:1px solid var(--border);border-radius:999px;background:var(--bg-elev)}
+  .md-nav-a .md-dot{display:none}
+  .md-nav-a.on{border-color:var(--accent)}
+}
 .pgroup{border:1px solid var(--border);border-radius:var(--r-md);overflow:hidden}
 .pg-title{background:var(--bg-soft);padding:8px 13px;font-size:12.5px;font-weight:600;color:var(--text-2)}
 .pg-body{padding:10px 13px;display:flex;flex-direction:column;gap:7px}
@@ -1262,26 +1293,28 @@ tr:hover .pname .linkish,tr:hover .pname .pname-txt{
 .md-ex p{font-size:13px;color:var(--text-2);line-height:1.75}
 .md-ex-step{margin:15px 0 6px;font-size:13px;font-weight:700;color:var(--text);
   padding-left:9px;border-left:3px solid var(--accent)}
-.md-ex-wrap{margin:8px 0;background:var(--bg-elev);border:1px solid var(--border);border-radius:10px}
-table.md-ex-t{min-width:0;font-size:12.5px;font-variant-numeric:tabular-nums}
-/* 首列给名字固定宽度，其余数字列按内容分宽 —— 否则四列表里两列数字会被拉得很散 */
-table.md-ex-t th:first-child,table.md-ex-t td:first-child{width:34%;white-space:nowrap}
-table.md-ex-t thead th{position:static;background:var(--bg-soft);padding:7px 12px}
-table.md-ex-t tbody td{padding:6px 12px;border-bottom:1px dashed var(--border)}
-table.md-ex-t tbody tr:last-child td{border-bottom:none}
-.md-ex-hot{color:var(--accent);font-weight:700}
-.md-ex-sumrow td{border-top:1px solid var(--border-2)!important;font-weight:650;background:var(--bg-soft)}
-.md-ex-calc{margin:8px 0 4px;padding:9px 12px;border-radius:9px;background:var(--bg-elev);
-  border:1px solid var(--border);border-left:3px solid var(--accent);
-  font-family:var(--mono);font-size:11.8px;line-height:1.8;color:var(--text-2);overflow-x:auto}
-.md-ex-calc b{color:var(--accent);font-weight:800}
+/* ---- 逐维算式（2026-11-30：表格改成 MathJax 公式体）----
+   每一维一块：抬头（M1 + 名称 + v 的定义） + 一条 display 公式。
+   公式常常比卡片宽（五项之和 + 结果），所以整块允许横向滚动，不折行、不缩字号 ——
+   缩放会让上下几维的字号不一致，看起来像拼贴。 */
+.md-ex-dim{margin-top:14px;padding-top:12px;border-top:1px dashed var(--border)}
+.md-ex-dh{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:2px}
+.md-ex-dh b{font-size:12px;font-weight:800;letter-spacing:.03em;color:var(--accent);
+  background:var(--accent-soft);border-radius:6px;padding:1px 7px}
+.md-ex-dh span{font-size:13.5px;font-weight:700;color:var(--text)}
+.md-ex-dh i{font-size:11.5px;font-style:normal;color:var(--text-3);line-height:1.6}
+.md-ex-eq{margin:6px 0 2px;padding:4px 10px;border-radius:9px;background:var(--bg-elev);
+  border:1px solid var(--border);overflow-x:auto;overflow-y:hidden}
+.md-ex-eq mjx-container[jax="CHTML"][display="true"]{margin:.35em 0!important;font-size:1.02em}
+.md-ex-eq-lead{border-left:3px solid var(--accent)}
 .md-ex-list{margin:6px 0 0;padding-left:18px;font-size:12.5px;color:var(--text-2);line-height:1.8}
 .md-ex-list li{margin:3px 0}
 .md-ex-list li code,.md-ex p code{font-family:var(--mono);font-size:11.5px;padding:1px 5px;border-radius:5px;
   background:var(--bg-elev);border:1px solid var(--border);color:var(--text)}
 @media (max-width:720px){
   .md-ex{padding:12px 12px}
-  .md-ex-calc{font-size:11px}
+  .md-ex-eq{padding:2px 6px}
+  .md-ex-eq mjx-container[jax="CHTML"][display="true"]{font-size:.92em}
 }
 @keyframes flash{0%,100%{box-shadow:var(--shadow)}20%{box-shadow:0 0 0 3px var(--accent-soft),var(--shadow-lg)}}
 

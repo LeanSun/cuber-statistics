@@ -356,10 +356,16 @@
       return n >= 100 ? n.toFixed(1) : n.toFixed(2);
     }
     /* 分数跟在维度名同一行（不是第二行）：雷达的轴名是按「整块文本」贴在轴端，
-       两行文本在上下两根轴会让第一行压到多边形顶点上。 */
+       两行文本在上下两根轴会让第一行压到多边形顶点上。
+       另外给左右两根轴各垫两个空格：轴名是从轴端**向外**排的，
+       顶点刚好落在最外环时（榜首选手常态），文字会紧贴甚至压到多边形边线。 */
     const axisNameOf = function (n, i) {
       if (!vals) return n;
-      return String(n) + '  ' + shortNum(vals[i]);
+      const ang = (-90 + i * 360 / Math.max(1, indicators.length)) * Math.PI / 180;
+      const c = Math.cos(ang);
+      const padL = c > 0.35 ? '  ' : '';
+      const padR = c < -0.35 ? '  ' : '';
+      return padL + n + '  ' + shortNum(vals[i]) + padR;
     };
     const mk = rows.map(function (r) {
       const real = r.values.map(function (v) { return Number(v) || 0; });

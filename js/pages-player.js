@@ -17,10 +17,13 @@
   function sixK(p, k) { const v = p && p.six; return v ? (v[k] || 0) : 0; }
   /* ── 六维雷达的逐轴满分 ────────────────────────────────────────────
      维度分 s_d 是「Σ_项目 (v/max × 项目权重 × 1000)」，是**跨项目累加**值，
-     可以远大于 1000（Feliks 的 M3 = 5640），所以拿 1000 当满分时整张图会冲出去。
-     满分 = 该维度**历史第一（GOAT）分值 × 0.7**：绝大多数顶尖选手落在环内，
-     世界第一稳定超出约 1.43×（capAt=1.5 兜底，不会撞顶被裁），既能凸显伟大、
-     又让六轴尺度可比。 */
+     可以远大于 1000（Feliks 的 M3 是 2699.7），所以拿 1000 当满分时整张图会冲出去。
+     满分 = 该维度**历史第一（GOAT）的分值**，即外环就是「这一维的人类天花板」：
+       · 多边形顶点永远落在环内 → 轴名与分数标在环外也不会被图形压住
+         （旧版满分取 GOAT×0.7，世界第一要画到环外 1.43 倍，正好盖住轴名，
+          用户截图反馈「分数数字被图遮挡」）；
+       · 尺度仍与具体选手无关，六轴、各选手之间可比；
+       · 数值本身由轴外侧的标注给出，不必靠「溢出多少」去猜。 */
   let SIX_AXIS_MAX = null;
   function sixAxisMax() {
     if (SIX_AXIS_MAX) return SIX_AXIS_MAX;
@@ -31,7 +34,7 @@
         const v = M.ranked[i].six && M.ranked[i].six[k];
         if (v > mx) mx = v;
       }
-      out[k] = Math.round(mx * 0.7 * 100) / 100;
+      out[k] = Math.round(mx * 100) / 100;
     });
     SIX_AXIS_MAX = out;
     return out;
@@ -270,13 +273,13 @@
     if (cmp) {
       const AX = sixAxisMax();
       h += '<div class="cmp-radar-wrap"><div class="pk-radar-wrap">' + ecBox('radar', { rows: cmp.series, indicators: cmp.indicators },
-        { max: MOD.map(function (k) { return AX[k]; }), radius: '36%', capAt: 1.5, valueLabels: true }, 500) + '</div></div>';
+        { max: MOD.map(function (k) { return AX[k]; }), radius: '52%', capAt: 1, valueLabels: true }, 500) + '</div></div>';
       h += '<p class="tiny muted" style="text-align:center;margin-bottom:8px">' + esc(t('player.cmp.note')) + '</p>';
       h += '<p class="tiny muted" style="text-align:center;margin-bottom:8px">' + esc(tt(
-        '外圈 = 该维度历史第一（GOAT）分值 × 0.7（' + MOD.map(function (k) { return modName(k) + ' ' + U.fmt(AX[k], 0); }).join(' / ') +
-        '）；世界第一稳定超出约 1.43×（封顶 1.5 倍显示）；各轴外侧标注的数字就是该维度的真实分数。',
-        'Outer ring = the all-time leader’s score × 0.7 for each dimension (' + MOD.map(function (k) { return modName(k) + ' ' + U.fmt(AX[k], 0); }).join(' / ') +
-        '); the world #1 stably exceeds it by ~1.43× (capped at 1.5× on the chart). The figure printed outside each axis is the true dimension score.')) + '</p>';
+        '外环 = 该维度历史第一（GOAT）的分值（' + MOD.map(function (k) { return modName(k) + ' ' + U.fmt(AX[k], 1); }).join(' / ') +
+        '）；轴外侧标注的数字是本选手在该维度的真实得分，顶点越贴近外环说明越接近这一维的天花板。',
+        'Outer ring = the all-time leader’s score on that dimension (' + MOD.map(function (k) { return modName(k) + ' ' + U.fmt(AX[k], 1); }).join(' / ') +
+        '). The figure printed outside each axis is this player’s true dimension score; the closer a vertex sits to the ring, the closer the player is to the ceiling of that dimension.')) + '</p>';
     }
     h += '</div>';
 

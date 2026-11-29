@@ -1168,12 +1168,8 @@
         if (tx) tx.textContent = st === 'pause' ? t('tl.pause') : (st === 'replay' ? t('tl.replay') : t('tl.play'));
       }
       if (range) range.addEventListener('input', function () { setFyFromRange(range); setPlayBtn(); });
-      /* 2026-11-29：导出图片。实际绘制在 pages-extra 的 P.tlExport 里（拿到 ECharts 实例
-         才能取到 2x 画布），这里只负责把按钮事件接上；两种视图都有按钮，节点不一定存在。 */
-      const expBtn = document.getElementById('tlExport');
-      if (expBtn) expBtn.addEventListener('click', function () {
-        if (P.tlExport) P.tlExport(box, expBtn);
-      });
+      /* 导出按钮（PNG / SVG）的点击统一由页尾的委托监听处理，见「时间轴导出菜单」——
+         菜单节点每次 render 都会重建，绑在这里会随 DOM 一起被丢掉。 */
       /* ★ 播放循环抽成具名函数（2026-11-01 用户反馈「播放中改筛选，竞速图就停住了」）：
          render() 会把整页 innerHTML 换掉，range / box / lab 全部变成新节点，而旧的
          rAF 循环闭包里还攥着上一批**已经脱离文档**的节点 —— 它仍在跑，但画的、写的
@@ -1749,6 +1745,58 @@
     if (!el) return;
     e.preventDefault();
     toggleRec(el);
+  });
+
+  /* ---- 时间轴导出菜单（2026-11-30 加 SVG）----
+     按钮 + 两个菜单项都挂在 #view 里，render() 一换 DOM 就全没了，
+     所以用 document 级委托：只注册一次，节点重建多少次都不影响。
+     真正的绘制在 pages-extra 的 P.tlExport（只有那边拿得到 ECharts 实例）。 */
+  document.addEventListener('click', function (e) {
+    const closeMenu = function () {
+      const m = document.getElementById('tlExpMenu');
+      if (m) m.hidden = true;
+      const b = document.getElementById('tlExport');
+      if (b) b.setAttribute('aria-expanded', 'false');
+    };
+    const item = e.target.closest ? e.target.closest('#tlExpMenu button[data-fmt]') : null;
+    const btn = e.target.closest ? e.target.closest('#tlExport') : null;
+    if (btn) {
+      const m = document.getElementById('tlExpMenu');
+      if (m) {
+        m.hidden = !m.hidden;
+        btn.setAttribute('aria-expanded', m.hidden ? 'false' : 'true');
+        /* 默认右对齐（贴按钮右边界）。窄屏上按钮靠左时，188px 的菜单会顶出屏幕左边，
+           这时改成左对齐；两端都放不下就夹在视口内。 */
+        if (!m.hidden) {
+          m.style.left = 'auto'; m.style.right = '0';
+          let r = m.getBoundingClientRect();
+          if (r.left < 8) {
+            m.style.right = 'auto'; m.style.left = '0';
+            r = m.getBoundingClientRect();
+            if (r.right > window.innerWidth - 8) {
+              m.style.left = Math.round(8 - r.left) + 'px';
+            }
+          }
+        }
+      }
+      return;
+    }
+    if (item) {
+      const fmt = item.getAttribute('data-fmt');
+      closeMenu();
+      const bx = document.getElementById('tlChart');
+      if (bx && P.tlExport) P.tlExport(bx, document.getElementById('tlExport'), fmt);
+      return;
+    }
+    closeMenu();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    const m = document.getElementById('tlExpMenu');
+    if (!m || m.hidden) return;
+    m.hidden = true;
+    const b = document.getElementById('tlExport');
+    if (b) { b.setAttribute('aria-expanded', 'false'); b.focus(); }
   });
 
   document.addEventListener('click', function (e) {
