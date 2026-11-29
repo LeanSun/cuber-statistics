@@ -343,6 +343,24 @@
     /* 封顶：允许个别选手在单轴超出满分（这正是「世界前十均值」作满分的本意），
        但不能超出太多，否则多边形会冲出画布。默认封顶 2 倍，配合 46% 半径刚好装下。 */
     const capAt = opts.capAt || 2;
+    /* ★ 2026-11-29：单序列雷达（选手页「横向对比」）把每个维度的真实分数
+       标到轴名第二行，用户不用悬停也能读到数值。多序列时会给不出「一条」
+       分数（PK 页四人对比），所以只在 rows.length === 1 时生效。 */
+    const vals = (opts.valueLabels && rows.length === 1)
+      ? rows[0].values.map(function (v) { return Number(v) || 0; })
+      : null;
+    /* 分数取一位小数：维度分动辄四位数，抹成整数会丢掉「1992 还是 1997」的差别，
+       两位小数又太长、会把轴名挤成两行压在图形上。 */
+    function shortNum(v) {
+      const n = Number(v) || 0;
+      return n >= 100 ? n.toFixed(1) : n.toFixed(2);
+    }
+    /* 分数跟在维度名同一行（不是第二行）：雷达的轴名是按「整块文本」贴在轴端，
+       两行文本在上下两根轴会让第一行压到多边形顶点上。 */
+    const axisNameOf = function (n, i) {
+      if (!vals) return n;
+      return String(n) + '  ' + shortNum(vals[i]);
+    };
     const mk = rows.map(function (r) {
       const real = r.values.map(function (v) { return Number(v) || 0; });
       const capped = real.map(function (v, i) {
@@ -376,7 +394,7 @@
       radar: {
         center: ['50%', '48%'], radius: opts.radius || '62%',
         indicator: indicators.map(function (n, i) {
-          return { name: n, max: maxArr ? (maxArr[i] || 1) : maxOne, color: T.text2 };
+          return { name: axisNameOf(n, i), max: maxArr ? (maxArr[i] || 1) : maxOne, color: T.text2 };
         }),
         axisName: { color: T.text2, fontSize: 11.5 },
         splitLine: { lineStyle: { color: EDGE } },

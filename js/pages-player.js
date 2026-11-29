@@ -270,13 +270,13 @@
     if (cmp) {
       const AX = sixAxisMax();
       h += '<div class="cmp-radar-wrap"><div class="pk-radar-wrap">' + ecBox('radar', { rows: cmp.series, indicators: cmp.indicators },
-        { max: MOD.map(function (k) { return AX[k]; }), radius: '46%', capAt: 1.5 }, 500) + '</div></div>';
+        { max: MOD.map(function (k) { return AX[k]; }), radius: '36%', capAt: 1.5, valueLabels: true }, 500) + '</div></div>';
       h += '<p class="tiny muted" style="text-align:center;margin-bottom:8px">' + esc(t('player.cmp.note')) + '</p>';
       h += '<p class="tiny muted" style="text-align:center;margin-bottom:8px">' + esc(tt(
         '外圈 = 该维度历史第一（GOAT）分值 × 0.7（' + MOD.map(function (k) { return modName(k) + ' ' + U.fmt(AX[k], 0); }).join(' / ') +
-        '）；世界第一稳定超出约 1.43×（封顶 1.5 倍显示），悬停看真实值。',
+        '）；世界第一稳定超出约 1.43×（封顶 1.5 倍显示）；各轴外侧标注的数字就是该维度的真实分数。',
         'Outer ring = the all-time leader’s score × 0.7 for each dimension (' + MOD.map(function (k) { return modName(k) + ' ' + U.fmt(AX[k], 0); }).join(' / ') +
-        '); the world #1 stably exceeds it by ~1.43× (capped at 1.5× on the chart) — hover for the true figure.')) + '</p>';
+        '); the world #1 stably exceeds it by ~1.43× (capped at 1.5× on the chart). The figure printed outside each axis is the true dimension score.')) + '</p>';
     }
     h += '</div>';
 

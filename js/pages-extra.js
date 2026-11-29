@@ -360,6 +360,9 @@
          2026-11-06 从筛选行移回（长姓名会把登顶徽标挤到第二行，见上方说明）。 */
       h += jumpHtml;
 
+      /* 2026-11-29：导出图片（PNG）。放在播放托盘里、紧挨时间跳跃 —— 都是「拿到图之后要做的事」。 */
+      h += tlExportBtn();
+
       /* ---- 时间轴（2026-11-05 第十四轮改成单行紧凑版） ----
          上一版是「大号日期 + 提示 + 轨道 + 5 年刻度」四层，托盘高 95px，
          而里面真正有内容的只有轨道那一行 —— 用户反馈「太高、大部分是空的」。
@@ -416,6 +419,7 @@
     if (view === 'lane') {
       h += '<div class="tl-zoom-bar" id="tlZoomBar">' +
         '<span class="tl-zoom-hint">' + Ic.glyph('info') + ' ' + esc(t('tl.zoom.tip')) + '</span>' +
+        tlExportBtn() +
         '<button class="btn btn-ghost tl-zoom-reset" id="tlZoomReset" hidden>' + esc(t('tl.zoom.reset')) + '</button>' +
         '</div>';
     }
@@ -731,6 +735,137 @@
         }
       } catch (e3) { }
       return null;
+    }
+  };
+
+  /* ============ 导出当前时间轴为图片（2026-11-29 新增） ============
+     需求：「纪录时间轴加入导出下载图片的功能」。做法是取 ECharts 自己的画布
+     （getDataURL，2 倍像素），再在离屏 canvas 上拼页眉 / 页脚：
+       页眉 = 标题（当前视图）+ 一行口径（日期 · 范围 · 维度 · 项目）
+       页脚 = 数据快照 + 站点地址
+     直接存 canvas 原图会丢掉「这是哪一天、哪个范围」的信息，下载下来无法引用。 */
+  function tlExportBtn() {
+    return '<button type="button" class="btn btn-ghost tl-export" id="tlExport" title="' + esc(t('tl.exportTip')) + '">' +
+      Ic.glyph('download') + '<span>' + esc(t('tl.export')) + '</span></button>';
+  }
+
+  function cssVarOf(name, fb) {
+    try {
+      const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+      return v || fb;
+    } catch (e) { return fb; }
+  }
+
+  P.tlExport = function (box, btn) {
+    box = box || document.getElementById('tlChart');
+    if (!box || !window.echarts) return;
+    let inst = null;
+    try { inst = window.echarts.getInstanceByDom(box); } catch (e) { inst = null; }
+    if (!inst) return;
+    if (btn && btn.getAttribute('data-busy')) return;
+    if (btn) { btn.setAttribute('data-busy', '1'); btn.disabled = true; }
+    const label = btn && btn.querySelector('span');
+    const oldTx = label ? label.textContent : '';
+    if (label) label.textContent = t('tl.exporting');
+
+    const en = t.isEn();
+    const view = box.getAttribute('data-view') || 'race';
+    const vi = VIEWS.filter(function (v) { return v[0] === view; })[0];
+    const viewName = vi ? t(vi[1]) : view;
+    const fy = parseFloat(box.getAttribute('data-fy'));
+    const dateText = (P.tlDateAtFy && isFinite(fy)) ? P.tlDateAtFy(fy) : '';
+    const region = box.getAttribute('data-tlregion') || '';
+    const country = box.getAttribute('data-tlcountry') || '';
+    const gender = box.getAttribute('data-tlgender') || '';
+    const dim = box.getAttribute('data-tldimv') || '';
+    const evs = (box.getAttribute('data-ev') || '').split(',').filter(Boolean);
+
+    /* 副标题：日期 · 范围（含女子） · 维度 · 项目 —— 只放开有值的那几项 */
+    const parts = [];
+    if (dateText) parts.push(dateText);
+    const fem = !!(gender && gender !== 'all' && String(gender).charAt(0).toUpperCase() === 'F');
+    parts.push(crownScopeName(region, country) + (fem ? ' · ' + t('tl.rec.women') : ''));
+    if (view !== 'lane' && dim) parts.push(t('m' + dim.charAt(1) + '.name'));
+    if (evs.length === 1 && M.EV[evs[0]]) parts.push(evName(M.EV[evs[0]]));
+    else if (evs.length > 1) parts.push(evs.length + (en ? ' events' : ' 项'));
+    const subtitle = parts.join('  ·  ');
+
+    const updated = (M.meta && M.meta.updated) || '';
+    const footer = (en ? 'Data: official WCA export' : '数据来源：WCA 官方导出') +
+      (updated ? ' ' + updated : '') + '  ·  leansun.github.io/cuber-statistics';
+
+    const RATIO = 2;
+    let dataUrl = '';
+    try {
+      dataUrl = inst.getDataURL({
+        type: 'png', pixelRatio: RATIO,
+        backgroundColor: cssVarOf('--bg-elev', '#ffffff')
+      });
+    } catch (e) { dataUrl = ''; }
+    if (!dataUrl) { finish(false); return; }
+
+    const bg = cssVarOf('--bg-elev', '#ffffff');
+    const cText = cssVarOf('--text', '#151a21');
+    const cText2 = cssVarOf('--text-2', '#5a6675');
+    const cText3 = cssVarOf('--text-3', '#5c6875');
+    const cAcc = cssVarOf('--accent', '#2f6feb');
+    const FONT = '"Segoe UI","PingFang SC","Microsoft YaHei",-apple-system,BlinkMacSystemFont,sans-serif';
+
+    const img = new Image();
+    img.onload = function () {
+      try {
+        const pad = 26 * RATIO, head = 74 * RATIO, foot = 40 * RATIO;
+        const cv = document.createElement('canvas');
+        cv.width = img.width + pad * 2;
+        cv.height = head + img.height + foot;
+        const ctx = cv.getContext('2d');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, cv.width, cv.height);
+        /* 顶部一条强调色细线，与站点卡片标题的气质一致 */
+        ctx.fillStyle = cAcc;
+        ctx.fillRect(0, 0, cv.width, 3 * RATIO);
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillStyle = cText;
+        ctx.font = '600 ' + (16 * RATIO) + 'px ' + FONT;
+        ctx.fillText(t('tl.exportTitle', { v: viewName }), pad, 32 * RATIO);
+        ctx.fillStyle = cText2;
+        ctx.font = (12 * RATIO) + 'px ' + FONT;
+        ctx.fillText(subtitle, pad, 54 * RATIO);
+        ctx.drawImage(img, pad, head);
+        ctx.fillStyle = cText3;
+        ctx.font = (10.5 * RATIO) + 'px ' + FONT;
+        ctx.fillText(footer, pad, head + img.height + 24 * RATIO);
+
+        const name = 'cuber-timeline-' + (dateText || new Date().toISOString().slice(0, 10)).replace(/[^\w.-]+/g, '-') + '.png';
+        const done = function (url, revoke) {
+          const a = document.createElement('a');
+          a.href = url; a.download = name;
+          document.body.appendChild(a); a.click();
+          setTimeout(function () {
+            if (revoke) URL.revokeObjectURL(url);
+            if (a.parentNode) a.parentNode.removeChild(a);
+          }, 1200);
+          finish(true);
+        };
+        if (cv.toBlob) {
+          cv.toBlob(function (blob) {
+            if (!blob) { done(cv.toDataURL('image/png'), false); return; }
+            done(URL.createObjectURL(blob), true);
+          }, 'image/png');
+        } else {
+          done(cv.toDataURL('image/png'), false);
+        }
+      } catch (e) { finish(false); }
+    };
+    img.onerror = function () { finish(false); };
+    img.src = dataUrl;
+
+    function finish(okFlag) {
+      if (btn) { btn.removeAttribute('data-busy'); btn.disabled = false; }
+      if (label) {
+        label.textContent = okFlag ? t('tl.exportDone') : t('tl.exportFail');
+        setTimeout(function () { if (label.isConnected) label.textContent = oldTx; }, 1600);
+      }
     }
   };
 
@@ -2439,20 +2574,25 @@
   const MD = [
     {
       id: 'overview', h: ['六维模型总览', 'Six-dimension overview'], g: null,
-      simple: ['总分由六个维度加权合成：每维先算出自己的「维度分」（本站刻度满分 1000），再乘权重 w 求和。六维各管一件事——守纪录、上领奖台、在大赛破纪录、长期占据世界前列、与纪录的绝对差距、把人类极限推远多少。旧七模块模型（M1–M7，含 Elo 对战强度）已整体停用。',
-        'A total is the weighted sum of six dimensions. Each dimension first produces its own score on the site scale (full mark 1000), then is multiplied by its weight. The six cover holding records, podium finishes, records broken at championships, long tenure near the top, absolute distance to the WR, and how far the frontier was pushed. The old seven-module model, including Elo head-to-head, is retired.'],
-      f: ['$$t=\\sum_{d}w_{d}\\,s_{d},\\qquad s_{d}=1000\\cdot\\frac{x_{d}}{\\max_{p}x_{d}},\\qquad \\sum_{d}w_{d}=1$$',
-        '$$w=(\\underbrace{0.42}_{M1},\\underbrace{0.10}_{M3},\\underbrace{0.20}_{M2},\\underbrace{0.14}_{M4},\\underbrace{0.08}_{M6},\\underbrace{0.06}_{M5})$$'],
+      simple: [
+        '总分是六维的**线性加权合成量**：`t = Σ_d w_d·s_d`，`Σ_d w_d = 1`，默认 `w = (0.42, 0.20, 0.10, 0.14, 0.06, 0.08)`，依次对应 M1…M6。每个维度分 `s_d` 由逐项目小计累加得到：在单项目 e 内，先把选手成绩除以**当前筛选范围内该项目榜首值**得到相对值 `v/v*`（M5 例外，用 Kinch 绝对刻度），再乘项目系数 `κ_e = 1/rank_e` 与刻度常数 1000，最后对全部项目求和。因此维度分不是百分制，而是一把**可跨项目累加的成就总量尺**：单项目单维满分 `1000·κ_e`，整维理论上限 `1000·Σκ ≈ 3395.1`。六维职能互不重叠：M1 纪录持有、M2 领奖台、M3 大赛表现、M4 统治力、M5 纪录比、M6 突破幅度。旧七模块模型（M1–M7，含 Elo 对战强度）已于 2026-11 整体停用，不参与任何口径。',
+        'The total is a **linear weighted composite**: `t = Σ_d w_d·s_d` with `Σ_d w_d = 1` and defaults `w = (0.42, 0.20, 0.10, 0.14, 0.06, 0.08)` for M1…M6. Each dimension score `s_d` accumulates event by event: inside one event e the result is divided by **the event leader inside the current filter** to give `v/v*` (M5 excepted, on the absolute Kinch scale), multiplied by the event coefficient `κ_e = 1/rank_e` and the scale constant 1000, then summed over events. Dimension scores are therefore not percentages but an **additive achievement scale spanning events**: one event contributes at most `1000·κ_e`, so a full dimension caps at `1000·Σκ ≈ 3395.1`. The six roles do not overlap: M1 record holding, M2 podiums, M3 championship performance, M4 dominance, M5 WR ratio, M6 breakthrough margin. The previous seven-module model (M1–M7, including Elo head-to-head) was retired in November 2026 and takes part in nothing.'
+      ],
+      f: ['$$t=\\sum_{d=1}^{6}w_{d}\\,s_{d},\\qquad \\sum_{d=1}^{6}w_{d}=1,\\qquad s_{d}=1000\\sum_{e}\\kappa_{e}\\,\\frac{v_{d,e}}{v_{d,e}^{*}}$$',
+        '$$\\kappa_{e}=\\frac{1}{\\mathrm{rank}_{e}},\\qquad \\sum_{e}\\kappa_{e}=3.3951,\\qquad w=(\\underbrace{0.42}_{M1},\\underbrace{0.20}_{M2},\\underbrace{0.10}_{M3},\\underbrace{0.14}_{M4},\\underbrace{0.06}_{M5},\\underbrace{0.08}_{M6})$$'],
       detail: [
-        ['M1 与 M6 是同一件事实的两面，刻意拆开：M1 只问「这条纪录被你独占了多少天」（持有），M6 只问「你把它往前推了多深」（幅度）。上一版把两者混在一条公式里，等于同一份数学算两遍，2026-10-25 起分家。',
-          'M1 and M6 are two sides of one fact, deliberately split: M1 asks only how long a record was held outright, M6 asks only how far it was pushed. The previous version mixed both into one formula, double-counting the same mathematics, and they were separated on 2026-10-25.'],
-        ['维度分是「相对刻度」：每个维度都按**当前筛选范围内的榜首**归一成 1000，因此总榜、各项目榜、女子榜、某年截止榜各自有一套基准，跨榜之间不能直接比数值大小，只能比同一榜内的顺序。唯一的例外是 M5：它用 Kinch 绝对刻度，不随筛选范围变化。',
-          'Dimension scores are relative: each is normalised so that the leader inside the current filter scores 1000. The overall board, per-event boards, the womens board and any as-of cut therefore each have their own baseline, so numbers are comparable only inside one board, not across boards. M5 is the only exception, being on the absolute Kinch scale.'],
-        ['数据来自 WCA 官方导出（2026-10-15 快照）。性别、项目、成绩口径（单次 / 平均 / 合计）与 as-of 年份都不是对总分做截断，而是在六维引擎里逐维重算，因此每一种切法都与总榜同一套口径。',
-          'Data comes from the official WCA export (2026-10-15 snapshot). Gender, event, result track (single / average / combined) and as-of date all recompute every dimension inside the engine rather than truncating a total, so every cut shares one definition.'],
-        ['跨维相关性逐对审查过（只在两维都非零的人身上算）：M1 × M6 = 0.769（仅 281 人，M6 权重只有 4%）、M1 × M4 = 0.732。两对都是语义近邻（破纪录多 ⇔ 推得狠 / 在榜久），分年代桶内不降，判为真实机制而非时代混杂，处置方式是标注 + 在权重上压制。',
-          'All dimension pairs were checked on players non-zero in both: M1 x M6 = 0.769 (only 281 players, M6 weighted 4%) and M1 x M4 = 0.732. Both are semantic neighbours (more records vs. bigger margins / longer tenure), stable inside decade buckets, so they are documented and discounted by weight rather than merged.']
-      ]
+        ['M1 与 M6 是同一件事实的两个侧面，刻意拆开计分：M1 只问「这条纪录被独占了多少天」，M6 只问「人类前沿被推远了多少」。上一版把两者压进一条公式，等于同一份信息计两次，2026-10-25 起分家。',
+          'M1 and M6 are two sides of one fact and are scored separately on purpose: M1 asks only how long a record was held outright, M6 only how far the frontier moved. The previous version folded both into one formula, double-counting the same information, and they were separated on 2026-10-25.'],
+        ['维度分是**相对刻度**：每一维都按当前筛选范围内的该项目榜首归一，因此总榜、各项目榜、女子榜、任意 as-of 截止各自有一套基准，跨榜数值不可直接比较，只能比较同一榜内的序关系。唯一例外是 M5：它用 Kinch 绝对刻度，不随筛选范围漂移。',
+          'Dimension scores are **relative**: every dimension is normalised against the event leader inside the current filter, so the overall board, per-event boards, the womens board and any as-of cut each carry their own baseline. Numbers are comparable only inside one board, never across boards. M5 is the sole exception, sitting on the absolute Kinch scale and immune to the filter.'],
+        ['量纲差在合成层解决，不在事实层：项目系数 `κ_e = 1/rank_e` 让三阶的权重是十七阶多盲的 18 倍，避免了「刷满 17 个小项目」压过一个世界纪录。κ 只出现在合成层，改动它不需要重算任何事实表。',
+          'The dimension gap is resolved at the composition layer, not in facts: `κ_e = 1/rank_e` makes 3x3 worth 18 times 17-event multiblind, so farming many minor events cannot outweigh one world record. κ lives only in the composition step, so changing it needs no fact-table rebuild.'],
+        ['相关性逐对审查过（只在两维都非零的选手身上计算）：M1 × M6 = 0.769（仅 281 人有 M6，权重 8%）、M1 × M4 = 0.732。两对都是语义近邻，分年代桶内不降，判为真实机制而非时代混杂，处置方式是标注 + 权重压制，不做维度合并。',
+          'Correlation was audited pair by pair on players non-zero in both: M1 x M6 = 0.769 (only 281 players carry M6, weighted 8 percent) and M1 x M4 = 0.732. Both are semantic neighbours and stay correlated inside decade buckets, so they are real mechanisms rather than era artefacts; they are documented and discounted by weight instead of merged.'],
+        ['筛选一律在引擎内重算：性别、项目、成绩口径（单次 / 平均 / 合计）与 as-of 年份都作用于每个维度的原始输入，而不是对总分做截断，因此任何切法与总榜同一口径。数据为 WCA 官方导出（2026-10-15 快照）。',
+          'Every cut is recomputed inside the engine: gender, event, result track (single / average / combined) and as-of year act on each dimension raw input rather than truncating a total, so every slice shares one definition. Data comes from the official WCA export (2026-10-15 snapshot).']
+      ],
+      ex: true
     },
     {
       id: 'm1', h: ['M1 · 纪录持有（权重 45%）', 'M1 · Record ownership (45%)'], g: 'm1',
@@ -2725,6 +2865,139 @@
     x = x.replace(/`([^`]+)`/g, '<code>$1</code>');
     return x;
   }
+  /* ============ 六维总览下方的算分实例（2026-11-29 新增） ============
+     用户要求：「在下方加一个部分，利用 Feliks 选手计算具体的分数做举例，
+     公式、数值都要写清楚」。所有数字取自 2026-11-05 重建的交付表
+     （sixdim_by_event.tsv / sixdim_site.tsv），可以在「六维分数细则」逐格核对：
+       s_d（Feliks, 全量口径）= 1992.4320 / 2058.2465 / 2699.7213 / 2072.8286 / 524.7813 / 2212.8992
+       t = 2017.1577（= Σ w_d s_d，逐项相乘后相加，误差为 0）
+     三段递进：单项目 → 维度 → 总分，每段都给算式与代入值。 */
+  function feliksExample(en) {
+    const L = en ? {
+      tag: 'Worked example',
+      title: 'How Feliks Zemdegs arrives at 2017.16',
+      lead: 'Scope: full field, all events, combined track, as-of 2026, all genders, default weights. Every figure below is taken from the delivered tables (2026-11-05 rebuild) and can be checked cell by cell on the Score breakdown page.',
+      s1h: 'Step 1 · one event: 3x3x3 (κ = 1.0000)',
+      s1p: 'Inside an event, each dimension divides the player value by the event leader in scope. Feliks leads M1, M3, M4 and M6 on 3x3x3, so those ratios are 1.0000 and the dimension subtotal hits the single-event ceiling 1000·κ. M2 is 0.9191 of the leader; M5 does not use the ratio at all, it uses his Kinch k = 63.47.',
+      cols1: ['Dimension', 'v / v*', 'κ (333)', 'Event subtotal'],
+      rows1: [
+        ['M1 Record holding', '1.0000', '1.0000', '1000.00'],
+        ['M2 Podiums', '0.9191', '1.0000', '919.12'],
+        ['M3 Major events', '1.0000', '1.0000', '1000.00'],
+        ['M4 Dominance', '1.0000', '1.0000', '1000.00'],
+        ['M5 WR ratio', 'Kinch k = 63.47', '1.0000', '37.34'],
+        ['M6 Breakthrough', '1.0000', '1.0000', '1000.00']
+      ],
+      sum1: 'Six-dimension subtotal',
+      calc1: '0.42×1.0000 + 0.20×0.9191 + 0.10×1.0000 + 0.14×1.0000 + 0.06×0.0373 + 0.08×1.0000 = 0.9261 → × κ(333) 1.0000 × 1000 = **926.06**',
+      sum1v: '926.06',
+      s2h: 'Step 2 · sum the events into dimension scores',
+      s2p: 'The per-event subtotals are added over all events Feliks has entered. As an illustration, 3x3x3 alone accounts for 1000.00 of his M1 total of 1992.43, i.e. 50.2%. The six dimension scores below are what the leaderboard reads.',
+      cols2: ['Dimension', 'Score s_d', 'Weight w_d', 'Contribution w_d·s_d', 'Share'],
+      rows2: [
+        ['M1 Record holding', '1992.43', '0.42', '836.82', '41.49%'],
+        ['M2 Podiums', '2058.25', '0.20', '411.65', '20.41%'],
+        ['M3 Major events', '2699.72', '0.10', '269.97', '13.38%'],
+        ['M4 Dominance', '2072.83', '0.14', '290.20', '14.39%'],
+        ['M5 WR ratio', '524.78', '0.06', '31.49', '1.56%'],
+        ['M6 Breakthrough', '2212.90', '0.08', '177.03', '8.78%']
+      ],
+      sum2: 'Weighted total t',
+      sum2v: '2017.16',
+      calc2: '836.8214 + 411.6493 + 269.9721 + 290.1960 + 31.4869 + 177.0319 = **2017.1577**',
+      s3h: 'Step 3 · cross-checks',
+      s3list: [
+        'The theoretical ceiling of the scale is 1000·Σκ = 3395.11, so 2017.16 fills 59.4% of a fully-maxed six-dimension profile.',
+        'M5 is absolute: s5 = 10·K with K = (1/17)Σk, so 524.78 corresponds to K = 52.478%, matching the Kinch board once divided by ten.',
+        'Weights only recombine: raising M1 to 60% rescales the other five proportionally and changes t, but leaves every s_d untouched.'
+      ]
+    } : {
+      tag: '算分实例',
+      title: 'Feliks Zemdegs：2017.16 分是怎么算出来的',
+      lead: '口径：全量、全部项目、合计轨、as-of 2026、不筛性别、默认权重。下列每个数字都取自交付表（2026-11-05 重建），可在「六维分数细则」逐格核对。',
+      s1h: '① 单项目层：三阶（κ = 1.0000）',
+      s1p: '在单项目内，每一维都用「本人值 ÷ 本范围该项目榜首值」得到相对值。Feliks 在三阶的 M1、M3、M4、M6 都是该项目第一，比值为 1.0000，因此该项目小计直接顶到 `1000·κ`；M2 是榜首的 0.9191；M5 不走比值，用他的 Kinch 值 k = 63.47。',
+      cols1: ['维度', '本项目 v / v*', '项目系数 κ(333)', '本项目维度分'],
+      rows1: [
+        ['M1 纪录持有', '1.0000', '1.0000', '1000.00'],
+        ['M2 领奖台', '0.9191', '1.0000', '919.12'],
+        ['M3 大赛表现', '1.0000', '1.0000', '1000.00'],
+        ['M4 统治力', '1.0000', '1.0000', '1000.00'],
+        ['M5 纪录比', 'Kinch k = 63.47', '1.0000', '37.34'],
+        ['M6 突破幅度', '1.0000', '1.0000', '1000.00']
+      ],
+      sum1: '六维加权小计',
+      calc1: '0.42×1.0000 + 0.20×0.9191 + 0.10×1.0000 + 0.14×1.0000 + 0.06×0.0373 + 0.08×1.0000 = 0.9261 → × κ(333) 1.0000 × 1000 = **926.06**',
+      sum1v: '926.06',
+      s2h: '② 维度层：逐项目累加，再加权合成',
+      s2p: '各项目小计按维度累加即得维度分。以 M1 为例：三阶一项就贡献 1000.00，占 1992.43 里的 50.2%。下表六个数就是榜单实际读取的 `s_d`，右两列是合成过程。',
+      cols2: ['维度', '维度分 s_d', '权重 w_d', '加权贡献 w_d·s_d', '占总分'],
+      rows2: [
+        ['M1 纪录持有', '1992.43', '0.42', '836.82', '41.49%'],
+        ['M2 领奖台', '2058.25', '0.20', '411.65', '20.41%'],
+        ['M3 大赛表现', '2699.72', '0.10', '269.97', '13.38%'],
+        ['M4 统治力', '2072.83', '0.14', '290.20', '14.39%'],
+        ['M5 纪录比', '524.78', '0.06', '31.49', '1.56%'],
+        ['M6 突破幅度', '2212.90', '0.08', '177.03', '8.78%']
+      ],
+      sum2: '六维总分 t',
+      sum2v: '2017.16',
+      calc2: '836.8214 + 411.6493 + 269.9721 + 290.1960 + 31.4869 + 177.0319 = **2017.1577**',
+      s3h: '③ 三点校验',
+      s3list: [
+        '刻度上限 = 1000·Σκ = 3395.11，2017.16 相当于把六维潜力用满了 59.4%。',
+        'M5 是绝对刻度：`s5 = 10·K`，`K = (1/17)Σk`，所以 524.78 对应 K = 52.478%，除以 10 即 Kinch 榜上的 52.48。',
+        '权重只重排合成：把 M1 调到 60%，其余五维等比缩放，t 会变、各维 `s_d` 不变。'
+      ]
+    };
+    const esc2 = esc;
+    function tbl(cols, rows, sumLab, sumVal) {
+      let h = '<div class="table-wrap md-ex-wrap"><table class="data mini md-ex-t"><thead><tr>' +
+        cols.map(function (c, i) { return '<th scope="col" class="' + (i ? 'num' : 'tl') + '">' + esc2(c) + '</th>'; }).join('') +
+        '</tr></thead><tbody>';
+      rows.forEach(function (r) {
+        h += '<tr>' + r.map(function (c, i) {
+          return '<td class="' + (i ? 'num' : 'tl') + '">' + esc2(c) + '</td>';
+        }).join('') + '</tr>';
+      });
+      if (sumLab) {
+        h += '<tr class="md-ex-sumrow"><td class="tl">' + esc2(sumLab) + '</td><td class="num" colspan="' +
+          Math.max(1, cols.length - 2) + '"></td><td class="num"><b>' + esc2(sumVal) + '</b></td></tr>';
+      }
+      return h + '</tbody></table></div>';
+    }
+    let h = '<div class="md-ex">';
+    h += '<div class="md-ex-head"><span class="md-ex-tag">' + esc2(L.tag) + '</span>' +
+      '<h3>' + esc2(L.title) + '</h3></div>';
+    h += '<p class="md-ex-lead">' + esc2(L.lead) + '</p>';
+
+    h += '<div class="md-ex-step">' + esc2(L.s1h) + '</div>';
+    h += '<p>' + mdInline(L.s1p) + '</p>';
+    h += tbl(L.cols1, L.rows1, L.sum1, L.sum1v);
+    h += '<div class="md-ex-calc">' + mdInline(L.calc1) + '</div>';
+
+    h += '<div class="md-ex-step">' + esc2(L.s2h) + '</div>';
+    h += '<p>' + mdInline(L.s2p) + '</p>';
+    let h2 = '<div class="table-wrap md-ex-wrap"><table class="data mini md-ex-t"><thead><tr>' +
+      L.cols2.map(function (c, i) { return '<th scope="col" class="' + (i ? 'num' : 'tl') + '">' + esc2(c) + '</th>'; }).join('') +
+      '</tr></thead><tbody>';
+    L.rows2.forEach(function (r) {
+      h2 += '<tr>' + r.map(function (c, i) {
+        return '<td class="' + (i ? 'num' : 'tl') + (i === 3 ? ' md-ex-hot' : '') + '">' + esc2(c) + '</td>';
+      }).join('') + '</tr>';
+    });
+    h2 += '<tr class="md-ex-sumrow"><td class="tl">' + esc2(L.sum2) + '</td><td class="num"></td>' +
+      '<td class="num">1.00</td><td class="num"></td><td class="num"><b>' + esc2(L.sum2v) + '</b></td></tr>';
+    h2 += '</tbody></table></div>';
+    h += h2;
+    h += '<div class="md-ex-calc">' + mdInline(L.calc2) + '</div>';
+
+    h += '<div class="md-ex-step">' + esc2(L.s3h) + '</div>';
+    h += '<ul class="md-ex-list">' + L.s3list.map(function (x) { return '<li>' + mdInline(x) + '</li>'; }).join('') + '</ul>';
+    h += '</div>';
+    return h;
+  }
+
   function mdSectionHtml(s, en, state) {
     const key = s.id;
     const detail = state.mdDetail && state.mdDetail[key] === 'detail';
@@ -2738,6 +3011,8 @@
     (s.detail || []).forEach(function (d) { h += '<p>' + mdInline(d[en ? 1 : 0]) + '</p>'; });
     if (s.warn) h += '<div class="warnbox"><b>' + esc(t('md.warn')) + '</b> ' + mdInline(s.warn[en ? 1 : 0]) + '</div>';
     h += '</div>';
+    /* 2026-11-29：总览下方固定展示算分实例（不随「简要 / 详细」切换隐藏） */
+    if (s.ex) h += feliksExample(en);
     /* 外部参考链接（目前只有 M5 的 Kinch 参考榜）：opt-in，只有章节自己声明才渲染 */
     if (s.link) {
       h += '<p class="md-ext"><a href="' + esc(s.link[0]) + '" target="_blank" rel="noopener">' +

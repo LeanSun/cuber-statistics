@@ -1168,6 +1168,12 @@
         if (tx) tx.textContent = st === 'pause' ? t('tl.pause') : (st === 'replay' ? t('tl.replay') : t('tl.play'));
       }
       if (range) range.addEventListener('input', function () { setFyFromRange(range); setPlayBtn(); });
+      /* 2026-11-29：导出图片。实际绘制在 pages-extra 的 P.tlExport 里（拿到 ECharts 实例
+         才能取到 2x 画布），这里只负责把按钮事件接上；两种视图都有按钮，节点不一定存在。 */
+      const expBtn = document.getElementById('tlExport');
+      if (expBtn) expBtn.addEventListener('click', function () {
+        if (P.tlExport) P.tlExport(box, expBtn);
+      });
       /* ★ 播放循环抽成具名函数（2026-11-01 用户反馈「播放中改筛选，竞速图就停住了」）：
          render() 会把整页 innerHTML 换掉，range / box / lab 全部变成新节点，而旧的
          rAF 循环闭包里还攥着上一批**已经脱离文档**的节点 —— 它仍在跑，但画的、写的

@@ -47,7 +47,7 @@
       range: 'Rows {a}–{b} of {n}', rowLabel: 'Player',
       loading: 'Loading six-dimension scores (about 7 MB)…',
       fail: 'Could not load the score data. Please check your connection and refresh.',
-      rank: '#', player: 'Player', totalCol: 'Weighted total',
+      rank: '#', player: 'Player', totalCol: 'Weighted total', idCol: 'WCA ID',
       snapshot: 'Snapshot {d} · {n} players',
       snapshotStale: 'Live leaderboard data is {d} days newer — the ranking takes precedence',
       weights: 'Weights',
@@ -66,7 +66,7 @@
       range: '第 {a}–{b} 人 / 共 {n} 人', rowLabel: '选手',
       loading: '正在加载六维分数数据（约 7 MB）…',
       fail: '分数数据加载失败，请检查网络后刷新重试。',
-      rank: '#', player: '选手', totalCol: '六维总分',
+      rank: '#', player: '选手', totalCol: '六维总分', idCol: 'WCA ID',
       snapshot: '数据快照 {d} · {n} 名选手',
       snapshotStale: '榜单数据比本快照新 {d} 天，排名请以榜单为准',
       weights: '权重',
@@ -88,9 +88,12 @@
      2026-11-04 晚（第十三轮）：色条整块删除，改为「数字本身用该维度颜色」，
      所以这里不再有 bar 标记，列宽也随之收窄。 */
   function colsFor(dim, l, metaLabels) {
+    /* 2026-11-29：WCA ID 从姓名单元格里的小字拆成独立一列，紧跟姓名；
+       姓名本身改成指向 #/player/<id> 的链接（原先是纯文本，进不了选手主页）。 */
     const cols = [
       { key: 'rk', label: l.rank, cls: 'sd-rk tl', cur: false },
-      { key: 'nm', label: l.player, cls: 'sd-nm tl', cur: false }
+      { key: 'nm', label: l.player, cls: 'sd-nm tl', cur: false },
+      { key: 'id', label: l.idCol, cls: 'sd-id tl', cur: false }
     ];
     if (dim !== 'total') {
       cols.push({ key: dim, label: dimName(dim, l, metaLabels), cls: 'sd-cur', cur: true });
@@ -183,7 +186,11 @@
           return '<td class="sd-rk tl' + (no <= 3 ? ' sd-top3' : '') + '">' + no + '</td>';
         }
         if (c.key === 'nm') {
-          return '<td class="sd-nm tl"><span>' + esc(r.n) + '</span><small>' + esc(r.id) + '</small></td>';
+          return '<td class="sd-nm tl"><a class="linkish" href="#/player/' + encodeURIComponent(r.id) + '">' + esc(r.n) + '</a></td>';
+        }
+        /* WCA ID 单独一列（等宽字体，便于逐字核对） */
+        if (c.key === 'id') {
+          return '<td class="sd-id tl">' + esc(r.id) + '</td>';
         }
         /* 分数：数字即颜色（该维度主色），当前排序列加粗放大 */
         return '<td class="' + c.cls + ' sd-num" style="color:' + colorOf(c.key) + '">' +

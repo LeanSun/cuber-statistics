@@ -1046,6 +1046,15 @@ tr:hover .pname .linkish,tr:hover .pname .pname-txt{
   background:var(--bg-elev);border:1px solid var(--border);
   border-radius:999px;box-shadow:var(--shadow)}
 .tl-ctl .tl-jump input{height:24px;padding:0 4px}
+/* ---- 导出图片（2026-11-29）----
+   竞速 / 名次视图放在播放托盘里，与「时间跳跃」同高同底色；
+   纪录时间轴视图没有托盘，放在图表下方的缩放提示条右侧。
+   导出中按钮置灰：重复点击会连下多张半成品图。 */
+.tl-ctl .tl-export{height:34px;box-sizing:border-box;padding:0 13px;gap:6px;font-size:12.5px;
+  background:var(--bg-elev);border:1px solid var(--border);border-radius:999px;box-shadow:var(--shadow)}
+.tl-export .ic,.tl-export .gl-ic{width:15px;height:15px;flex:none}
+.tl-export[disabled]{opacity:.62;cursor:progress}
+.tl-zoom-bar .tl-export{margin-left:auto;padding:5px 12px!important;font-size:12.5px!important}
 /* 窄屏：按钮内边距收一档、标签间距收一档，给徽标让出空间（绝不换行）。 */
 @media (max-width:1300px){
   .tl-top{gap:12px 8px}
@@ -1240,6 +1249,40 @@ tr:hover .pname .linkish,tr:hover .pname .pname-txt{
 .md-params-body{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:7px}
 .md-params .prow{grid-template-columns:1fr 96px}
 .md-sec.flash{animation:flash 1.4s ease}
+
+/* ---- 六维总览下方的算分实例（2026-11-29）----
+   三段递进（单项目 → 维度 → 总分），表格用站点通用 .data.mini，
+   算式条用等宽字体 + 左侧强调色竖线，读起来像「手算过程」。 */
+.md-ex{margin-top:16px;padding:15px 17px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--bg-soft)}
+.md-ex-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.md-ex-tag{flex:none;font-size:11px;font-weight:700;letter-spacing:.04em;color:#fff;background:var(--accent);
+  border-radius:999px;padding:2px 9px}
+.md-ex-head h3{font-size:14.5px;font-weight:700;line-height:1.4}
+.md-ex-lead{margin:0 0 6px;font-size:12.5px;color:var(--text-3);line-height:1.7}
+.md-ex p{font-size:13px;color:var(--text-2);line-height:1.75}
+.md-ex-step{margin:15px 0 6px;font-size:13px;font-weight:700;color:var(--text);
+  padding-left:9px;border-left:3px solid var(--accent)}
+.md-ex-wrap{margin:8px 0;background:var(--bg-elev);border:1px solid var(--border);border-radius:10px}
+table.md-ex-t{min-width:0;font-size:12.5px;font-variant-numeric:tabular-nums}
+/* 首列给名字固定宽度，其余数字列按内容分宽 —— 否则四列表里两列数字会被拉得很散 */
+table.md-ex-t th:first-child,table.md-ex-t td:first-child{width:34%;white-space:nowrap}
+table.md-ex-t thead th{position:static;background:var(--bg-soft);padding:7px 12px}
+table.md-ex-t tbody td{padding:6px 12px;border-bottom:1px dashed var(--border)}
+table.md-ex-t tbody tr:last-child td{border-bottom:none}
+.md-ex-hot{color:var(--accent);font-weight:700}
+.md-ex-sumrow td{border-top:1px solid var(--border-2)!important;font-weight:650;background:var(--bg-soft)}
+.md-ex-calc{margin:8px 0 4px;padding:9px 12px;border-radius:9px;background:var(--bg-elev);
+  border:1px solid var(--border);border-left:3px solid var(--accent);
+  font-family:var(--mono);font-size:11.8px;line-height:1.8;color:var(--text-2);overflow-x:auto}
+.md-ex-calc b{color:var(--accent);font-weight:800}
+.md-ex-list{margin:6px 0 0;padding-left:18px;font-size:12.5px;color:var(--text-2);line-height:1.8}
+.md-ex-list li{margin:3px 0}
+.md-ex-list li code,.md-ex p code{font-family:var(--mono);font-size:11.5px;padding:1px 5px;border-radius:5px;
+  background:var(--bg-elev);border:1px solid var(--border);color:var(--text)}
+@media (max-width:720px){
+  .md-ex{padding:12px 12px}
+  .md-ex-calc{font-size:11px}
+}
 @keyframes flash{0%,100%{box-shadow:var(--shadow)}20%{box-shadow:0 0 0 3px var(--accent-soft),var(--shadow-lg)}}
 
 /* ============ 六维分数细则（参数设置子页面） ============
@@ -1272,7 +1315,7 @@ tr:hover .pname .linkish,tr:hover .pname .pname-txt{
 /* 分页之后每页固定 20 行，不再需要内层滚动条（70vh 会把最后一行切成半截、
    再叠一条内层滚动条）；改成整页滚动，和「历史地位排名」的表格一致 */
 .sd-wrap{max-height:none;overflow-x:auto}
-table.sd-table{min-width:640px;font-variant-numeric:tabular-nums}
+table.sd-table{min-width:720px;font-variant-numeric:tabular-nums}
 table.sd-table thead th{top:0;background:var(--bg-soft);cursor:default}
 table.sd-table thead th:hover{color:var(--text-2)}
 /* 数字列右对齐 → 表头也跟着右对齐，否则「纪录持有」这类长标题会把列推歪 */
@@ -1284,6 +1327,11 @@ table.sd-table tbody td{padding:7px 11px}
    加粗只留给分数列：.sd-num/.sd-off=700，当前排序列 .sd-cur.sd-num=800。 */
 .sd-nm{font-weight:400;max-width:250px;overflow:hidden;text-overflow:ellipsis}
 .sd-nm small{display:inline-block;margin-left:7px;color:var(--text-3);font-size:11px;font-weight:400}
+/* 2026-11-29：WCA ID 独立成列（紧跟姓名），等宽字体便于逐字核对；
+   姓名是可点击链接，悬停变强调色（与榜单页 .linkish 一致）。 */
+.sd-id{width:104px;font-family:var(--mono);font-size:11.5px;color:var(--text-3);white-space:nowrap}
+.sd-nm a{color:var(--text)}
+.sd-nm a:hover{color:var(--accent);text-decoration:none}
 /* ★ 单维分数统一加粗（2026-11-05 用户要求）：六维分数细则里每位选手的
    M1–M6 分数全部 700 字重，当前排序列再加重到 800 + 放大字号保持层级。
    颜色由 HTML 内联给出（var(--m1..m6) / var(--accent)），这里只管排版 ——

@@ -611,6 +611,23 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
   try { cmp = P.playerCompare ? P.playerCompare(M.ranked[0]) : null; } catch (e) { cmp = null; }
   ok(cmp && cmp.series && cmp.series.length === 1,
     '六维雷达只画选手本人（1 条序列，不与历史第一人对比）');
+  /* 2026-11-29：单序列雷达在轴名第二行标出该维度真实分数；多序列（PK）不标，
+     否则「一条」分数对不上人。 */
+  if (window.Charts && window.Charts.radar && cmp) {
+    const AXm = [1000, 1000, 1000, 1000, 1000, 1000];
+    const o1 = window.Charts.radar({ rows: cmp.series, indicators: cmp.indicators }, { max: AXm, valueLabels: true });
+    const n0 = o1 && o1.radar && o1.radar.indicator && o1.radar.indicator[0].name;
+    /* 分数标注在轴名同一行（两行文本会压到多边形顶点上，见 charts.js 注释）。 */
+    ok(!!n0 && n0.indexOf('\n') < 0 && /\d+\.\d/.test(n0) && n0.indexOf(cmp.indicators[0]) === 0,
+      '单序列雷达轴名带真实分数（' + String(n0) + '）');
+    const o2 = window.Charts.radar({
+      rows: cmp.series.concat([{ name: 'B', color: '#888', values: cmp.series[0].values.map(function () { return 1; }) }]),
+      indicators: cmp.indicators
+    }, { max: AXm, valueLabels: true });
+    ok(o2 && o2.radar.indicator[0].name === cmp.indicators[0], '多序列雷达不标单值（PK 页保持原样）');
+    const psrc = fs.readFileSync(path.join(ROOT, 'js/pages-player.js'), 'utf8');
+    ok(/valueLabels: true/.test(psrc), '选手页横向对比雷达启用 valueLabels');
+  }
 }
 
 /* —— 选手页排名胶囊 / 主项：三项曾反复回归的问题，这里加死断言 ——
@@ -933,8 +950,9 @@ ok(M.meta && M.meta.sixWeights && M.meta.sixWeights.m1 > 0, 'meta 下发六维�
     /\.sd-cur\.sd-num\{font-weight:800\}/.test(css),
     '六维分数细则单维分数加粗、当前排序列更重');
   const sixSrc = fs.readFileSync(path.join(ROOT, 'js/pages-sixdim.js'), 'utf8');
+  /* 2026-11-29：姓名改成链接，仍不加粗（.sd-nm a 只给颜色，不给字重） */
   ok(/\.sd-nm\{font-weight:400/.test(css) && !/class="sd-nm tl"><b>/.test(sixSrc) &&
-    /class="sd-nm tl"><span>/.test(sixSrc),
+    /class="sd-nm tl"><a class="linkish"/.test(sixSrc) && !/\.sd-nm a\{[^}]*font-weight/.test(css),
     '六维分数细则选手名字不加粗（只有分数列加粗）');
 }
 ok(M.meta && M.meta.sixNames && Object.keys(M.meta.sixNames).length === 6, 'meta 下发六维名称 sixNames');
@@ -1338,6 +1356,23 @@ console.log('== 默认值：停办项目计入 / 竞速图速率 ==');
 {
   const hR = tryRender('图表可视化（分数竞速图）', () => P.timeline(Object.assign({}, base, { tlView: 'race' })));
   ok(hR.indexOf('tlSmooth') < 0, '已删除「3 期滑动平滑」开关');
+  /* 2026-11-29：时间轴导出图片 —— 两种视图都要有按钮，且绘制函数已导出 */
+  {
+    const hL = tryRender('图表可视化（纪录时间轴）', () => P.timeline(Object.assign({}, base, { tlView: 'lane' })));
+    ok(hR.indexOf('id="tlExport"') >= 0, '分数演进图带「导出图片」按钮');
+    ok(hL.indexOf('id="tlExport"') >= 0, '纪录时间轴带「导出图片」按钮');
+    ok(hR.indexOf('id="tlExport"') > hR.indexOf('class="tl-ctl"'), '按钮在播放托盘内（不是孤零零浮在页面上）');
+    ok(typeof P.tlExport === 'function', 'P.tlExport 已导出（app.js 直接调用）');
+    const appSrc0 = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
+    ok(/const expBtn = document\.getElementById\('tlExport'\)/.test(appSrc0) && /P\.tlExport\(box, expBtn\)/.test(appSrc0),
+      '点击导出按钮把图表容器与按钮一起交给 P.tlExport');
+    const exSrc = fs.readFileSync(path.join(ROOT, 'js/pages-extra.js'), 'utf8');
+    ok(/getDataURL\(\{[\s\S]{0,120}pixelRatio: RATIO/.test(exSrc) && /pixelRatio: RATIO/.test(exSrc),
+      '导出走 ECharts getDataURL 的 2 倍像素画布');
+    ok(/fillText\(t\('tl.exportTitle'/.test(exSrc) && /fillText\(subtitle/.test(exSrc) && /fillText\(footer/.test(exSrc),
+      '合成图带标题 / 筛选口径 / 数据来源三行文字');
+    ok(t('tl.export') === '导出图片' && t('tl.exporting') === '生成中…', '导出按钮的中文文案已接入 i18n');
+  }
   /* ★ 2026-11-04 用户要求：速率只保留「时间跳跃」，且删掉滑杆；动画时长 / 重绘间隔不再开放 */
   ok(hR.indexOf('id="tlRatejump"') >= 0, '保留「时间跳跃」数字输入框');
   ok(hR.indexOf('tlRatejumpCap') < 0, '时间跳跃的滑杆已删除（只留数字框）');
@@ -2048,8 +2083,9 @@ if (P.sixdimTableHtml) {
     const r = P.sixdimTableHtml(fake, { dim: dim, g: 'all', q: '', page: 1, per: 20 }, l);
     const thN = (r.head.match(/<th\b/g) || []).length;
     const per = r.body.split('<tr>').slice(1).map(function (x) { return (x.match(/<td\b/g) || []).length; });
-    ok(thN === 9 && r.cols === 9 && per.length === 3 && per.every(function (n) { return n === 9; }),
-      dim + ' 视图表头 9 列、每行 9 列（实得 ' + per.join('/') + '）');
+    /* 2026-11-29：WCA ID 独立成列（姓名后），9 列 → 10 列 */
+    ok(thN === 10 && r.cols === 10 && per.length === 3 && per.every(function (n) { return n === 10; }),
+      dim + ' 视图表头 10 列、每行 10 列（实得 ' + per.join('/') + '）');
     /* 2026-11-04 晚（第十三轮）：分数条整块删除 —— 单元格里只有数字，颜色即维度 */
     ok((r.body.match(/class="bar-grow"/g) || []).length === 0, dim + ' 视图已无分数条（.bar-grow）');
     ok((r.body.match(/class="sd-bar"/g) || []).length === 0, dim + ' 视图无旧的 absolute 色块 .sd-bar');
@@ -2061,6 +2097,10 @@ if (P.sixdimTableHtml) {
       ok(r.body.indexOf('var(--' + d.toLowerCase() + ')') >= 0, dim + ' 视图的 ' + d + ' 数字用该维主色');
     });
     ok(r.body.indexOf('var(--accent)') >= 0, dim + ' 视图的六维总分数字用强调色');
+    /* WCA ID 独立列 + 姓名可点击进选手主页 */
+    ok(r.head.indexOf('<th scope="col" class="sd-id tl">WCA ID</th>') >= 0, dim + ' 视图表头有独立的 WCA ID 列');
+    ok(/<td class="sd-nm tl"><a class="linkish" href="#\/player\/2009ZEMD01">Feliks<\/a><\/td><td class="sd-id tl">2009ZEMD01<\/td>/.test(r.body),
+      dim + ' 视图姓名是 #/player/<id> 链接，WCA ID 紧随其后单独成格');
   });
   /* ★ 2026-11-04：每页 20 人 + 底部分页 */
   {
@@ -2094,9 +2134,63 @@ if (P.sixdimTableHtml) {
   ok(hPage.indexOf('id="sdRoot"') >= 0, '子页面含懒加载容器 #sdRoot');
   ok(hPage.indexOf('id="sdHead"') >= 0 && hPage.indexOf('id="sdBody"') >= 0, '子页面含表头 / 表体容器');
   ok(hPage.indexOf('六维实验榜') < 0 && hPage.indexOf('六维分数细则') >= 0, '子页面使用新名称「六维分数细则」');
+  /* ===== 细则页数据自洽：Σ w_d·M_d 必须等于 t =====
+     2026-11-29 修复：这张表原先写的是各维**原始值**（Feliks 的 M1 是 38.72），
+     无法加权、也无法和其他维横向比较，最大偏差 1925.92 分。 */
+  {
+    const sdp = path.join(ROOT, 'js/sixdim_data.js');
+    if (fs.existsSync(sdp)) {
+      const txt = fs.readFileSync(sdp, 'utf8');
+      const page = JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1));
+      const W = page.meta && page.meta.weights ? page.meta.weights : { M1: .42, M2: .2, M3: .1, M4: .14, M5: .06, M6: .08 };
+      let worst = 0, bad = 0;
+      page.rows.slice(0, 500).forEach(function (r) {
+        let v = 0;
+        ['M1', 'M2', 'M3', 'M4', 'M5', 'M6'].forEach(function (k) { v += (W[k] || 0) * (r[k] || 0); });
+        const d = Math.abs(v - r.t);
+        if (d > 0.05) bad++;
+        if (d > worst) worst = d;
+      });
+      ok(bad === 0, '细则页 Σ w_d·M_d = t（抽查 500 人，最大偏差 ' + worst.toFixed(4) + '）');
+      const f = page.rows[0];
+      ok(f.id === '2009ZEMD01' && Math.abs(f.M1 - 1992.432) < 0.01 && Math.abs(f.t - 2017.1577) < 0.01,
+        '榜首 Feliks 的维度分与总分为归一口径（M1 ' + f.M1 + ' / t ' + f.t + '）');
+    }
+  }
   const hDoc = tryRender('参数设置页（二级导航）', () => P.model(Object.assign({}, base)));
   ok(hDoc.indexOf('#/model/sixdim') >= 0, '参数设置页可进入六维分数细则子页面');
   ok(t('sd.title') === '六维分数细则', 'i18n 中文名已改为「六维分数细则」');
+
+  /* ===== 2026-11-29：总览下方的 Feliks 算分实例 =====
+     文档里的数字必须与交付表一致，否则「举例」会变成第二套口径。
+     这里直接从 sixdim_site.tsv 取 Feliks 的六维分，按默认权重重算总分，
+     再逐项核对页面里写出的两位小数。 */
+  {
+    const hOv = tryRender('参数设置页总览（算分实例）', () => P.model(Object.assign({}, base, { mdSection: 'overview' })));
+    ok(hOv.indexOf('class="md-ex"') >= 0, '六维总览下方有算分实例板块');
+    ok(hOv.indexOf('926.06') >= 0 && hOv.indexOf('2017.1577') >= 0 && hOv.indexOf('2017.16') >= 0,
+      '实例写出项目层小计 926.06 与维度层总分 2017.1577 / 2017.16');
+    ok(hOv.indexOf('3395.11') >= 0 && hOv.indexOf('3.3951') >= 0, '实例给出项目系数和 Σκ 与刻度上限 1000·Σκ');
+    ok(hOv.indexOf('52.478') >= 0, '实例用 Kinch 值 52.478 对账 M5');
+    ok((hOv.match(/md-ex-calc/g) || []).length === 2, '实例有两条算式条（项目层 / 维度层）');
+    ok((hOv.match(/md-ex-step/g) || []).length === 3, '实例分三步递进（单项目 → 维度 → 总分）');
+    const tsv = path.join(ROOT, 'etl/score/sixdim_site.tsv');
+    if (fs.existsSync(tsv)) {
+      const row = fs.readFileSync(tsv, 'utf8').split('\n').filter(function (x) { return x.indexOf('2009ZEMD01\t') === 0; })[0];
+      if (row) {
+        const c = row.split('\t');
+        const ss = [1, 2, 3, 4, 5, 6].map(function (i) { return Number(c[i]); });
+        const W = [0.42, 0.20, 0.10, 0.14, 0.06, 0.08];
+        const sum = ss.reduce(function (a, v, i) { return a + v * W[i]; }, 0);
+        ok(Math.abs(sum - Number(c[7])) < 0.01, '交付表自洽：Σ w_d·s_d = t（' + sum.toFixed(4) + ' vs ' + c[7] + '）');
+        ok(Math.abs(sum - 2017.1577) < 0.01, 'Feliks 六维总分仍为 2017.1577');
+        ok(ss.every(function (v) { return hOv.indexOf(v.toFixed(2)) >= 0; }),
+          '实例里的六个维度分与 sixdim_site.tsv 逐项一致（' + ss.map(function (v) { return v.toFixed(2); }).join(' / ') + '）');
+      } else {
+        console.log('  · sixdim_site.tsv 里没有 Feliks 行，跳过实例数值核对');
+      }
+    }
+  }
 } else {
   console.error('FAIL: P.sixdimTableHtml 未导出（pages-sixdim.js 未加载？）');
   fail++;

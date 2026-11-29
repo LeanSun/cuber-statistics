@@ -518,13 +518,23 @@ if (OPT.csv && noFilter) {
     console.log(`→ 已写 etl/score/sixdim_nat.tsv（${nPid} 位换籍选手 / ${natRows.length - 1} 段，`
       + `拆分后与总分最大相对偏差 ${(worst * 100).toFixed(4)}%${worstPid ? ' @' + worstPid : ''}）`);
   }
+  /* ★ 2026-11-29：这里必须写**归一后的维度分** s_d（与 sixdim_site.tsv 同一公式），
+     不能写 Σ_ev dmap[dim] 的原始值。
+     原始值各维量纲毫不相干（Feliks 的 M1 原始和 38.72，M2 是 244.63），
+     既不能横向比较，Σ w_d·M_d 也不等于 t —— 而页面底部「口径说明」写的正是
+     「Σ 维度分 × 权重」，两行数字看起来互相矛盾。
+     归一后满足 Σ_d w_d·M_d = t（精确复原），细则页与榜单、选手页三处同源。 */
+  const normS = (x, dim) => {
+    let acc = 0;
+    for (const [ev, dmap] of x.perEv) {
+      const v = dmap[dim] || 0, mx = maxOf[dim].get(ev) || 0;
+      if (v > 0 && mx > 0) acc += (v / mx) * evW(ev) * FULL / wSum;
+    }
+    return acc;
+  };
   const compact = siteRows.map((x, i) => {
     const d = {};
-    for (const dim of DIM_KEYS) {
-      let s = 0;
-      for (const [, dmap] of x.perEv) s += dmap[dim] || 0;
-      d[dim] = +s.toFixed(4);
-    }
+    for (const dim of DIM_KEYS) d[dim] = +normS(x, dim).toFixed(4);
     return { r: i + 1, id: x.pid, n: x.name, g: x.gender, t: +x.total.toFixed(4), ...d };
   });
   if (OPT.track === 'both') {
