@@ -778,8 +778,9 @@
   }
 
   /* 从容器上的 data-* 重建当前这一帧的 option：导出用另一块画布重排，配置必须同源，
-     否则导出图与屏幕上的图会差一个筛选条件。 */
-  function tlOptFromBox(box) {
+     否则导出图与屏幕上的图会差一个筛选条件。
+     exp=true 时进入「导出模式」：泳道块加高、名字全量外置标注（见 charts.lanes exportMode）。 */
+  function tlOptFromBox(box, exp) {
     const evs = (box.getAttribute('data-ev') || '').split(',').filter(Boolean);
     const tlEnd = tlEndFromEvs(evs);
     const fy = Math.min(parseFloat(box.getAttribute('data-fy')) || tlEnd, tlEnd);
@@ -787,7 +788,7 @@
       box.getAttribute('data-smooth') === '1', box.getAttribute('data-metric') || 'overall',
       box.getAttribute('data-tlregion') || '', box.getAttribute('data-tlcountry') || '',
       box.getAttribute('data-lane') || 'single', evs, box.getAttribute('data-tlgender') || 'all',
-      box.getAttribute('data-tltype') || 'all', box, box.getAttribute('data-tldimv') || '');
+      box.getAttribute('data-tltype') || 'all', box, box.getAttribute('data-tldimv') || '', !!exp);
   }
 
   P.tlExport = function (box, btn, fmt) {
@@ -855,21 +856,27 @@
       }
     }
 
-    /* ---------- SVG：离屏重排 → 取字符串 → 包页眉页脚 ---------- */
-    function buildSvg() {
+    /* ---------- 导出画布（SVG 与 PNG 共用一次离屏重排） ----------
+       2026-11-30 放宽尺寸并统一双格式：
+       · 宽度 2400–6000px（屏幕逻辑宽的 2 倍起步）—— 用户要求「导出的文件可以很大」；
+       · 泳道图按 laneH=64 重算画布高度（泳道数×64 + 轴与页边距），
+         段内/段外的持有者标注才有地方画；
+       · PNG 不再从屏幕实例 getDataURL，而是把同一份 SVG 光栅化成 2 倍像素位图 ——
+         两种格式出自同一布局，重排结果完全一致。 */
+    function buildSvgString() {
       const bw = box.clientWidth || 900, bh = box.clientHeight || 480;
-      /* 横向至少 2000px，且不超过 4.2 倍高（再宽就成一根扁铅笔，反而不像图）；
-         高度沿用屏幕上的画幅 —— 变宽不变高，就是把图「摊开」。 */
-      const W = Math.min(Math.max(2000, Math.round(bw * 1.6)), Math.round(bh * 4.2));
-      const H = bh;
+      const W = Math.min(Math.max(2400, Math.round(bw * 2)), 6000);
+      const opt = tlOptFromBox(box, true);
+      if (!opt) return '';
+      /* 泳道视图：每条泳道 64px + 轴/页边距，画布高度跟着泳道数走 */
+      const nL = (opt.yAxis && opt.yAxis.data && opt.yAxis.data.length) || 0;
+      const H = (view === 'lane' && nL) ? Math.max(bh, nL * 64 + 150) : bh;
       const host = document.createElement('div');
       host.style.cssText = 'position:fixed;left:-100000px;top:0;width:' + W + 'px;height:' + H + 'px;pointer-events:none';
       document.body.appendChild(host);
       let ghost = null, inner = '';
       try {
         ghost = window.echarts.init(host, null, { renderer: 'svg', width: W, height: H });
-        const opt = tlOptFromBox(box);
-        if (!opt) throw new Error('no option');
         opt.animation = false;
         opt.backgroundColor = bg;
         /* 字体给一份「不带引号」的列表：ECharts 默认字体串里带 "Segoe UI" 这类
@@ -891,11 +898,11 @@
       if (/"[A-Za-z][A-Za-z ]{1,24}"[,;]/.test(inner)) {
         inner = inner.replace(/"([A-Za-z][A-Za-z ]{1,24})"(?=[,;])/g, "'$1'");
       }
-      if (!inner) { finish(false); return; }
+      if (!inner) return '';
 
       const pad = 30, head = 84, foot = 46;
       const TW = W + pad * 2, TH = head + H + foot;
-      const out = '<?xml version="1.0" encoding="UTF-8"?>\n' +
+      return '<?xml version="1.0" encoding="UTF-8"?>\n' +
         '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" ' +
         'width="' + TW + '" height="' + TH + '" viewBox="0 0 ' + TW + ' ' + TH + '" font-family=\'' + FONT + '\'>' +
         '<rect width="100%" height="100%" fill="' + bg + '"/>' +
@@ -905,66 +912,47 @@
         '<g transform="translate(' + pad + ',' + head + ')">' + inner + '</g>' +
         '<text x="' + pad + '" y="' + (head + H + 29) + '" font-size="14.5" fill="' + cText3 + '">' + xmlEsc(footer) + '</text>' +
         '</svg>';
+    }
+
+    function buildSvg() {
+      const out = buildSvgString();
+      if (!out) { finish(false); return; }
       const blob = new Blob([out], { type: 'image/svg+xml;charset=utf-8' });
       saveBlob(URL.createObjectURL(blob), baseName + '.svg', true);
       finish(true);
     }
 
-    /* ---------- PNG：画布快照 → 按最长文字撑开宽度 ---------- */
+    /* ---------- PNG：同一份 SVG 光栅化成 2 倍像素位图 ---------- */
     function buildPng() {
-      const RATIO = 2;
-      let dataUrl = '';
-      try {
-        dataUrl = inst.getDataURL({ type: 'png', pixelRatio: RATIO, backgroundColor: bg });
-      } catch (e) { dataUrl = ''; }
-      if (!dataUrl) { finish(false); return; }
-
+      const out = buildSvgString();
+      if (!out) { finish(false); return; }
+      const url = URL.createObjectURL(new Blob([out], { type: 'image/svg+xml;charset=utf-8' }));
       const img = new Image();
       img.onload = function () {
         try {
-          const pad = 26 * RATIO, head = 74 * RATIO, foot = 40 * RATIO;
+          /* 2 倍像素；超大树限总面积 36MP，防一次性吃爆内存 */
+          const sc = Math.min(2, Math.sqrt(36e6 / ((img.width || 1) * (img.height || 1))));
           const cv = document.createElement('canvas');
+          cv.width = Math.max(1, Math.round((img.width || 1) * sc));
+          cv.height = Math.max(1, Math.round((img.height || 1) * sc));
           const ctx = cv.getContext('2d');
-          /* 先量文字：副标题常常比图还宽（长项目名 / 女子 / as-of 日期叠在一起），
-             以前固定按图宽画布，口径行会在右边被切掉。 */
-          ctx.font = '600 ' + (16 * RATIO) + 'px ' + FONT;
-          let textW = ctx.measureText(title).width;
-          ctx.font = (12 * RATIO) + 'px ' + FONT;
-          textW = Math.max(textW, ctx.measureText(subtitle).width);
-          ctx.font = (10.5 * RATIO) + 'px ' + FONT;
-          textW = Math.max(textW, ctx.measureText(footer).width);
-          cv.width = Math.max(img.width + pad * 2, Math.ceil(textW) + pad * 2);
-          cv.height = head + img.height + foot;
           ctx.fillStyle = bg;
           ctx.fillRect(0, 0, cv.width, cv.height);
-          /* 顶部一条强调色细线，与站点卡片标题的气质一致 */
-          ctx.fillStyle = cAcc;
-          ctx.fillRect(0, 0, cv.width, 3 * RATIO);
-          ctx.textBaseline = 'alphabetic';
-          ctx.fillStyle = cText;
-          ctx.font = '600 ' + (16 * RATIO) + 'px ' + FONT;
-          ctx.fillText(title, pad, 32 * RATIO);
-          ctx.fillStyle = cText2;
-          ctx.font = (12 * RATIO) + 'px ' + FONT;
-          ctx.fillText(subtitle, pad, 54 * RATIO);
-          ctx.drawImage(img, pad, head);
-          ctx.fillStyle = cText3;
-          ctx.font = (10.5 * RATIO) + 'px ' + FONT;
-          ctx.fillText(footer, pad, head + img.height + 24 * RATIO);
+          ctx.drawImage(img, 0, 0, cv.width, cv.height);
+          const dl = function (u) { saveBlob(u, baseName + '.png', true); finish(true); };
           if (cv.toBlob) {
-            cv.toBlob(function (blob) {
-              if (!blob) { saveBlob(cv.toDataURL('image/png'), baseName + '.png', false); finish(true); return; }
-              saveBlob(URL.createObjectURL(blob), baseName + '.png', true);
-              finish(true);
+            cv.toBlob(function (b) {
+              if (b) dl(URL.createObjectURL(b));
+              else dl(cv.toDataURL('image/png'));
             }, 'image/png');
           } else {
-            saveBlob(cv.toDataURL('image/png'), baseName + '.png', false);
-            finish(true);
+            dl(cv.toDataURL('image/png'));
           }
         } catch (e) { finish(false); }
+        URL.revokeObjectURL(url);
       };
-      img.onerror = function () { finish(false); };
-      img.src = dataUrl;
+      img.onerror = function () { URL.revokeObjectURL(url); finish(false); };
+      img.src = url;
     }
 
     if (fmt === 'svg') buildSvg(); else buildPng();
@@ -1750,7 +1738,7 @@
     return out;
   }
 
-  function tlOption(view, mode, fy, smooth, metric, region, country, lane, evs, gender, rtype, box, dim) {
+  function tlOption(view, mode, fy, smooth, metric, region, country, lane, evs, gender, rtype, box, dim, exp) {
     if (window.Charts.setLaneI18n) window.Charts.setLaneI18n({
       mo: (t.isEn() ? 'mo' : '个月'), y: (t.isEn() ? 'y' : '年'), day: (t.isEn() ? 'd' : '天'),
       refresh: t('tl.rec.refresh'), times: t('tl.rec.times'),
@@ -1937,9 +1925,11 @@
         if (w1 - w0 > 0.5) { v0 = w0; v1 = w1; }
       }
       const opt = window.Charts.lanes(lanes, {
-        y0: v0, y1: v1, laneH: 34,
+        y0: v0, y1: v1, laneH: exp ? 64 : 34,
         empty: t(hasChains && !srcLanes.length ? 'tl.laneNoScope' : 'tl.laneEmpty'),
-        recLabel: recScopeLabel(scope, gen)
+        recLabel: recScopeLabel(scope, gen),
+        /* 导出模式：块加高 + 持有者全量标注（含短段外置标签），tooltip 信息进图 */
+        exportMode: !!exp
       });
       /* 纪录持有图不再画重大事件的竖向标注线（用户反馈不好看）；重大事件仅在「分数竞速图」中以弹入/淡出动效呈现 */
       return opt;
@@ -2693,10 +2683,10 @@
         ['筛选一律在引擎内重算：性别、项目、成绩口径（单次 / 平均 / 合计）与 as-of 年份都作用于每个维度的原始输入，而不是对总分做截断，因此任何切法与总榜同一口径。数据为 WCA 官方导出（2026-10-15 快照）。',
           'Every cut is recomputed inside the engine: gender, event, result track (single / average / combined) and as-of year act on each dimension raw input rather than truncating a total, so every slice shares one definition. Data comes from the official WCA export (2026-10-15 snapshot).']
       ],
-      ex: true
+      ex: 'sum'
     },
     {
-      id: 'm1', h: ['M1 · 纪录持有（权重 42%）', 'M1 · Record ownership (42%)'], g: 'm1',
+      id: 'm1', h: ['M1 · 纪录持有（权重 42%）', 'M1 · Record ownership (42%)'], g: 'm1', ex: 1,
       simple: ['不看「你破了几次」，看「你破完之后独自占着这条纪录多少天」。把每条纪录阶梯按选手切成「占有段」，段内刷几次都不进公式——从破纪录那天算起，直到被别人打破为止。级别越高（WR > CR > NR）、属地竞争越激烈、年代越晚，同样的天数越值钱。',
         'It is not about how many times you broke a record but how many days you held the line outright. Every record ladder is cut into ownership runs; refreshes inside a run never enter the formula. The clock starts on the day you break it and stops when someone else does. Higher tiers, deeper fields and later eras make the same days worth more.'],
       f: ['$$M_{1}=\\sum_{\\text{段}}\\frac{\\min(T,30\\,\\text{y})}{365}\\,V_{L}\\,\\rho_{s}\\,f_{L}\\,w_{e}$$',
@@ -2717,7 +2707,7 @@
       ]
     },
     {
-      id: 'm2', h: ['M2 · 领奖台（权重 20%）', 'M2 · Podiums (20%)'], g: 'm2',
+      id: 'm2', h: ['M2 · 领奖台（权重 20%）', 'M2 · Podiums (20%)'], g: 'm2', ex: 2,
       simple: ['锦标赛决赛的官方名次：冠军 1、亚军 0.6、季军 0.4，再乘赛事级别的价格（世锦 1.0 / 洲锦 0.4 / 国锦 0.15）、属地规模与时代折算。只认官方名次，不另按单次或平均重排——名次只有一个。',
         'Official final placings at championships: gold 1, silver 0.6, bronze 0.4, multiplied by the event tier price (worlds 1.0, continental 0.4, national 0.15), field size and an era factor. Only the official placing counts; it is not re-derived from single or average, because a placing is a single fact.'],
       f: ['$$M_{2}=\\sum_{i}P(r_{i})\\;T_{L}\\;\\rho_{s}\\;f(y)\\;w_{e},\\qquad P(1):P(2):P(3)=1:0.6:0.4$$',
@@ -2734,7 +2724,7 @@
       ]
     },
     {
-      id: 'm3', h: ['M3 · 大赛表现（权重 10%）', 'M3 · Championship performance (10%)'], g: 'm3',
+      id: 'm3', h: ['M3 · 大赛表现（权重 10%）', 'M3 · Championship performance (10%)'], g: 'm3', ex: 3,
       simple: ['只奖励「在锦标赛现场把纪录打出来」这个动作：同样的 WR，在世锦赛上打出比在周末公开赛上打出更难。按纪录级别（WR/CR/NR）× 赛事级别（世锦/洲锦/国锦）计价，单次与平均各计一次。',
         'Rewards one specific act: breaking a record on a championship floor, where the same WR is harder than at a weekend open. Priced by record tier (WR / CR / NR) times championship tier (worlds / continental / national), counted once for single and once for average.'],
       f: ['$$M_{3}=\\sum_{k}W_{\\text{REC}}(L_{k})\\;W_{\\text{TIER}}(T_{k})\\;f(y,e)^{1}$$',
@@ -2751,7 +2741,7 @@
       ]
     },
     {
-      id: 'm4', h: ['M4 · 统治力（权重 14%）', 'M4 · Dominance (14%)'], g: 'm4',
+      id: 'm4', h: ['M4 · 统治力（权重 14%）', 'M4 · Dominance (14%)'], g: 'm4', ex: 4,
       simple: ['对「坐在世界前十」这件事做时间积分：不是看你某天排第几，而是看你在前十里待了多少天、以什么名次待着、那个年代有多少人在竞争。名次用 r 的负一次幂加权（第 1 名是第 10 名的十倍），项目之间按项目价加权。',
         'Integrates time spent inside the world top ten: not where you rank on one day, but how many days you stayed there, at what rank, and how deep the field was then. Rank is weighted by the inverse first power (first is worth ten times tenth), and events are weighted by their price.'],
       f: ['$$M_{4}=\\sum_{e,t}w_{e}\\sum_{\\text{段}}\\frac{\\text{段长}}{365}\\,g(r)\\,f(y),\\qquad g(r)=r^{-1.0}$$',
@@ -2768,7 +2758,7 @@
       ]
     },
     {
-      id: 'm5', h: ['M5 · 纪录比（权重 6%）', 'M5 · WR ratio (6%)'], g: 'm5',
+      id: 'm5', h: ['M5 · 纪录比（权重 6%）', 'M5 · WR ratio (6%)'], g: 'm5', ex: 5,
       simple: ['唯一用「绝对刻度」的维度：你的最好成绩离世界纪录有多近。每个项目按 k = 100 × WR ÷ PB 打分，世界纪录本人 100 分、慢一倍 50 分；17 个现役项目等权平均，没打过的项目记 0。',
         'The only dimension on an absolute scale: how close your personal best is to the world record. Each event scores k = 100 x WR / PB, so the WR holder gets 100 and twice as slow gets 50. The 17 active events are averaged equally and events you never entered count as zero.'],
       f: ['$$K=\\frac{1}{17}\\sum_{e=1}^{17}k_{e},\\qquad k_{e}=100\\times\\frac{WR_{e}}{PB_{e}},\\qquad s_{5}=10\\,K$$'],
@@ -2785,7 +2775,7 @@
       link: ['https://wca.cuber.pro/', 'Kinch 参考榜：wca.cuber.pro']
     },
     {
-      id: 'm6', h: ['M6 · 突破幅度（权重 8%）', 'M6 · Breakthrough margin (8%)'], g: 'm6',
+      id: 'm6', h: ['M6 · 突破幅度（权重 8%）', 'M6 · Breakthrough margin (8%)'], g: 'm6', ex: 6,
       simple: ['每次刷新世界纪录，你究竟把人类前沿往前推了多远。只看相对幅度：从 5.00 打到 4.00 是把极限推远 22%，从 4.00 打到 3.90 只有 2.5%。并且按同时代难度归一——早期随便一推就是大幅度的时代，不该天然占便宜。',
         'How far each world record pushed the frontier. Only the relative margin counts: 5.00 to 4.00 is 22 percent while 4.00 to 3.90 is 2.5 percent. It is then normalised by the typical margin of its own era, so an age of easy gains does not get a free head start.'],
       f: ['$$M_{6}=\\sum_{i}\\min\\!\\left(\\frac{\\text{rawNorm}_{i}}{\\text{eraMedian}},\\;5\\right),\\qquad \\text{rawNorm}_{i}=\\frac{\\min\\bigl(\\ln\\frac{v_{\\text{前}}}{v_{\\text{后}}},0.5\\bigr)}{\\text{ref}_{i}}$$',
@@ -2802,7 +2792,7 @@
       ]
     },
     {
-      id: 'weights', h: ['维度权重与合成', 'Dimension weights'], g: 'weights',
+      id: 'weights', h: ['维度权重与合成', 'Dimension weights'], g: 'weights', ex: 'w',
       simple: ['权重由「信息量 + 抗刷分 + 覆盖度」三条原则确定：M1 是主币（45%），M3 次之（20%，只覆盖锦标赛但含金量高），M2 与 M4 并列（各 15%），M6 因为只有 281 人能得分压到 4%，M5 是纯截面快照给最低的 1%。六者之和恒为 1，可在页面顶部实时调整。',
         'Weights follow three principles: information content, resistance to farming and coverage. M1 is the main coin at 45 percent, M3 next at 20 percent since it is narrow but dense, M2 and M4 tie at 15 percent, M6 is cut to 4 percent because only 281 players score at all, and M5 gets the floor of 1 percent as a pure cross-section. They always sum to one and are adjustable at the top of this page.'],
       f: ['$$t=0.42\\,s_{M1}+0.10\\,s_{M3}+0.20\\,s_{M2}+0.14\\,s_{M4}+0.08\\,s_{M6}+0.06\\,s_{M5}$$'],
@@ -2816,7 +2806,7 @@
       ]
     },
     {
-      id: 'uncertainty', h: ['不确定度与敏感性', 'Uncertainty'], g: null,
+      id: 'uncertainty', h: ['不确定度与敏感性', 'Uncertainty'], g: null, ex: 'u',
       simple: ['模型里有若干主观设定的参数。那就要问：换一套同样讲得通的主观设定，榜单会不会大变？做法是把参数在「同样合理」的区间内扰动、反复重算，看名次抖不抖。',
         'Several parameters are subjective, so the real question is whether an equally defensible alternative would reshuffle the board. Parameters are perturbed inside equally reasonable ranges and the model is recomputed repeatedly.'],
       f: ['$$\\Pr(\\text{rank}_{i}\\le 10)\\ \\text{由多次重抽样的经验分布给出}$$'],
@@ -2828,7 +2818,7 @@
       ]
     },
     {
-      id: 'dataprep', h: ['数据口径与边界', 'Data conventions'], g: null,
+      id: 'dataprep', h: ['数据口径与边界', 'Data conventions'], g: null, ex: 'd',
       simple: ['数据源为 WCA 官方数据库导出（TSV 永久链接）。锦标赛识别直接用官方 championships 表，不靠比赛名猜测；旧规则多盲可从数值编码自动判别；纪录历史没有现成表，需要从 results 逐条重建。',
         'The source is the official WCA export as a permanent TSV link. Championships come from the official table rather than guesswork on competition names, old-style multiblind is detected from its numeric encoding, and record history has to be rebuilt from the raw results.'],
       f: ['$$\\text{old MBLD}=1SSAATTTTT\\ (\\ge10^{10}),\\qquad \\text{new MBLD}=0DDTTTTTMM\\ (<10^{10})$$'],
@@ -2966,100 +2956,261 @@
     x = x.replace(/`([^`]+)`/g, '<code>$1</code>');
     return x;
   }
-  /* ============ 六维总览下方的算分实例（2026-11-29 新增；11-30 改成公式体） ============
-     用户要求：「M1–M6 都要对 Feliks 做分数计算的举例」，「写成和公式相同的格式」。
-     所以这里不用表格罗列，而是逐维给出与模型公式**同构**的推导：
-        s_d = 1000 · Σ_e κ_e · v_e/v_e*   →  代入逐项目值  →  s_d
-     每个维度取贡献最大的 4 个项目（\underbrace 标项目），其余合并成一项「其余 N」；
-     末项按「维度总分 − 前四项」反算，保证屏幕上的数字加起来正好等于结果
-     （各项各自四舍五入会让 0.0001 漂到结果上，读者一加就发现对不上）。
-     数字全部来自 2026-11-05 重建的 sixdim_by_event.tsv.gz，冒烟脚本会从
-     那张表重算并逐串比对 —— 手改这里的数字必然报错。
-     维度分的公式、κ 的定义、w 的默认值与「六维模型总览」保持同一套符号。 */
-  function feliksExample(en) {
-    const other = en ? 'other' : '其余';
-    /* terms = [显示值（千分位单位的 v/v*·κ）, 项目标签]；rest 为其余项目合计 */
-    const D = [
-      { n: 1, name: en ? 'Record holding' : '纪录持有',
-        v: en ? 'v = weighted days held outright (run length x tier price x field density x era)'
-              : 'v = 独占纪录的加权天数（段长 × 级别价 × 密度 × 时代）',
-        terms: [['1.0000', '3\\times3'], ['0.2500', '5\\times5'], ['0.2472', '4\\times4'], ['0.1451', '2\\times2']],
-        rest: '0.3501', restN: 12, total: '1992.43' },
-      { n: 2, name: en ? 'Podiums' : '领奖台',
-        v: en ? 'v = final placing score (1 / 0.6 / 0.4 x championship tier x density x era)'
-              : 'v = 决赛名次分（1 / 0.6 / 0.4 × 赛事级别价 × 密度 × 时代）',
-        terms: [['0.9191', '3\\times3'], ['0.3042', '2\\times2'], ['0.2347', '5\\times5'], ['0.1729', '4\\times4']],
-        rest: '0.4273', restN: 14, total: '2058.25' },
-      { n: 3, name: en ? 'Major events' : '大赛表现',
-        v: en ? 'v = championship performance (worlds / continental / multi-region, by round and placing)'
-              : 'v = 大赛表现分（世锦 / 洲锦 / 多区赛，按轮次与名次计价）',
-        terms: [['1.0000', '3\\times3'], ['0.4038', '2\\times2'], ['0.3333', '4\\times4'], ['0.2500', '5\\times5']],
-        rest: '0.7126', restN: 9, total: '2699.72' },
-      { n: 4, name: en ? 'Dominance' : '统治力',
-        v: en ? 'v = time integrated inside the world top ten, weighted by rank r^-1'
-              : 'v = 坐在世界前十的时间积分，名次按 r^-1 加权',
-        terms: [['1.0000', '3\\times3'], ['0.2695', '4\\times4'], ['0.2500', '5\\times5'], ['0.1802', '2\\times2']],
-        rest: '0.3731', restN: 7, total: '2072.83' },
-      { n: 5, name: en ? 'WR ratio' : '纪录比', custom: true,
-        v: en ? 'absolute scale: k_e = 100 x WR / PB, s5 = 10 x the 17-event mean'
-              : '绝对刻度：k_e = 100 × WR ÷ PB，s5 = 10 × 17 项均值' },
-      { n: 6, name: en ? 'Breakthrough' : '突破幅度',
-        v: en ? 'v = how far the human frontier was pushed (log improvement over the standing record)'
-              : 'v = 把人类前沿推远多少（相对原纪录的对数进步）',
-        terms: [['1.0000', '3\\times3'], ['0.3419', '2\\times2'], ['0.2500', '5\\times5'], ['0.2036', '4\\times4']],
-        rest: '0.4174', restN: 4, total: '2212.90' }
-    ];
-    function eqOf(d) {
-      const parts = d.terms.map(function (x) { return '\\underbrace{' + x[0] + '}_{' + x[1] + '}'; });
-      parts.push('\\underbrace{' + d.rest + '}_{\\text{' + other + ' ' + d.restN + '}}');
-      const i = d.n;
-      return '$$s_{' + i + '}=1000\\sum_{e}\\kappa_{e}\\frac{v_{' + i + ',e}}{v_{' + i + ',e}^{*}}' +
-        '=1000\\Big[' + parts.join('+') + '\\Big]=' + d.total + '$$';
-    }
-    /* M5 不是比值——它是「离世界纪录多近」的绝对刻度，公式形状不同，单独写：
-       单项目贡献 s5,e = (10/17)·k_e（333：k = 63.47 → 37.34），17 项平均后再乘 10。 */
-    const EQ_M5 = en
-      ? ['$$s_{5}=10K,\\qquad K=\\frac{1}{17}\\sum_{e=1}^{17}k_{e}=52.478,\\qquad s_{5}=10\\times52.478=524.78$$',
-         '$$\\text{one event: }k_{3\\times3}=63.47\\;\\Longrightarrow\\;s_{5,e}=\\frac{10}{17}k_{e}=\\frac{10}{17}\\times63.47=37.34$$']
-      : ['$$s_{5}=10K,\\qquad K=\\frac{1}{17}\\sum_{e=1}^{17}k_{e}=52.478,\\qquad s_{5}=10\\times52.478=524.78$$',
-         '$$\\text{单项目：}k_{3\\times3}=63.47\\;\\Longrightarrow\\;s_{5,e}=\\frac{10}{17}k_{e}=\\frac{10}{17}\\times63.47=37.34$$'];
-
-    const L = en ? {
-      tag: 'Worked example', title: 'Feliks Zemdegs: verifying 2017.16 dimension by dimension',
-      lead: 'Scope: full field, all events, combined track, as-of 2026, all genders, default weights 42:20:10:14:6:8. Each line below goes from per-event contributions to the dimension score using the same symbols as the model; every figure is read from the 2026-11-05 delivery tables and can be checked cell by cell on the Score breakdown page.',
-      composite: 'Compose: the total is the weighted sum, not the plain sum',
-      check: 'Four cross-checks'
-    } : {
-      tag: '算分实例', title: 'Feliks Zemdegs：六维 2017.16 的逐维验算',
-      lead: '口径：全量 · 全部项目 · 合计轨 · as-of 2026 · 不筛性别 · 默认权重 42:20:10:14:6:8。下面每一维都从逐项目贡献推到维度分，符号与上面的公式表一致；所有数字取自 2026-11-05 重建的交付表，可在「六维分数细则」逐格核对。',
-      composite: '合成：六维按权重加起来才等于总分',
-      check: '四点校验'
+  /* ============ Feliks 算分实例（2026-11-30 第三版：逐维拆分 + 全项展开） ============
+     需求演进：
+       · 11-29 在总览下方集中展示 M1–M6 算例 → 11-30 用户要求「分散到各个维度里面，
+         总览仅保留对六维各个分项分再加权计算的总分」；
+       · 「其余 N 项」合并被否决 —— 17 现役 + 1 停办全部逐项展开写全；
+       · 「维度权重与合成 / 不确定度与敏感性 / 数据口径与边界」三章也要有具体计算；
+       · 每个系数与数字写清来源（rank → κ → v/v* → 贡献，逐列成表）。
+     数据源：etl/score/sixdim_by_event.tsv.gz（2026-11-05 交付快照）。每行
+       [项目id, 中文名, 英文名, rank, κ, v/v*, 贡献]（M5 为 [.., k_e, 贡献]），
+     κ = 10/rank（停办项按 retiredRank=190 再 ×0.85）。
+     冒烟脚本会从交付表重算求和并逐串比对 —— 手改这里的数字必然报错。 */
+  const FX_TOT = { 1: 1992.432, 2: 2058.2465, 3: 2699.7213, 4: 2072.8286, 5: 524.7813, 6: 2212.8992 };
+  const FX_DIMS = {
+    1: [
+      ['333', '3×3', '3x3', 10, 1.000000, 1.000000, 1000.0000],
+      ['222', '2×2', '2x2', 20, 0.500000, 0.290275, 145.1374],
+      ['444', '4×4', '4x4', 30, 0.333333, 0.741579, 247.1929],
+      ['555', '5×5', '5x5', 40, 0.250000, 1.000000, 250.0000],
+      ['666', '6×6', '6x6', 50, 0.200000, 0.636892, 127.3784],
+      ['777', '7×7', '7x7', 60, 0.166667, 0.745600, 124.2667],
+      ['333bf', '三盲', '3BLD', 70, 0.142857, 0.000208, 0.0297],
+      ['333fm', '最少步', 'FMC', 80, 0.125000, 0.005846, 0.7308],
+      ['333oh', '3×3 单手', '3x3 OH', 90, 0.111111, 0.829525, 92.1694],
+      ['clock', '魔表', 'Clock', 110, 0.090909, 0.001474, 0.1340],
+      ['minx', '五魔', 'Mega', 120, 0.083333, 0.008352, 0.6960],
+      ['pyram', '金字塔', 'Pyra', 130, 0.076923, 0.002383, 0.1833],
+      ['skewb', '斜转', 'Skewb', 140, 0.071429, 0.000000, 0.0000],
+      ['sq1', 'SQ1', 'SQ1', 150, 0.066667, 0.003136, 0.2091],
+      ['444bf', '四盲', '4BLD', 160, 0.062500, 0.068010, 4.2506],
+      ['555bf', '五盲', '5BLD', 170, 0.058824, 0.000000, 0.0000],
+      ['333mbf', '多盲', 'MBLD', 180, 0.055556, 0.000765, 0.0425],
+      ['magic', '魔板', 'Magic', 997, 0.044737, 0.000253, 0.0113]
+    ],
+    2: [
+      ['333', '3×3', '3x3', 10, 1.000000, 0.919122, 919.1224],
+      ['222', '2×2', '2x2', 20, 0.500000, 0.608396, 304.1982],
+      ['444', '4×4', '4x4', 30, 0.333333, 0.518849, 172.9496],
+      ['555', '5×5', '5x5', 40, 0.250000, 0.938861, 234.7153],
+      ['666', '6×6', '6x6', 50, 0.200000, 0.623668, 124.7337],
+      ['777', '7×7', '7x7', 60, 0.166667, 0.656935, 109.4891],
+      ['333bf', '三盲', '3BLD', 70, 0.142857, 0.078089, 11.1556],
+      ['333fm', '最少步', 'FMC', 80, 0.125000, 0.125258, 15.6572],
+      ['333oh', '3×3 单手', '3x3 OH', 90, 0.111111, 0.678779, 75.4199],
+      ['clock', '魔表', 'Clock', 110, 0.090909, 0.009173, 0.8339],
+      ['minx', '五魔', 'Mega', 120, 0.083333, 0.783346, 65.2788],
+      ['pyram', '金字塔', 'Pyra', 130, 0.076923, 0.098944, 7.6111],
+      ['skewb', '斜转', 'Skewb', 140, 0.071429, 0.009401, 0.6715],
+      ['sq1', 'SQ1', 'SQ1', 150, 0.066667, 0.095344, 6.3563],
+      ['444bf', '四盲', '4BLD', 160, 0.062500, 0.037154, 2.3221],
+      ['555bf', '五盲', '5BLD', 170, 0.058824, 0.015773, 0.9278],
+      ['333mbf', '多盲', 'MBLD', 180, 0.055556, 0.103023, 5.7235],
+      ['magic', '魔板', 'Magic', 997, 0.044737, 0.024148, 1.0803]
+    ],
+    3: [
+      ['333', '3×3', '3x3', 10, 1.000000, 1.000000, 1000.0000],
+      ['222', '2×2', '2x2', 20, 0.500000, 0.807690, 403.8449],
+      ['444', '4×4', '4x4', 30, 0.333333, 1.000000, 333.3333],
+      ['555', '5×5', '5x5', 40, 0.250000, 1.000000, 250.0000],
+      ['666', '6×6', '6x6', 50, 0.200000, 1.000000, 200.0000],
+      ['777', '7×7', '7x7', 60, 0.166667, 1.000000, 166.6667],
+      ['333bf', '三盲', '3BLD', 70, 0.142857, 0.076146, 10.8780],
+      ['333fm', '最少步', 'FMC', 80, 0.125000, 0.613356, 76.6695],
+      ['333oh', '3×3 单手', '3x3 OH', 90, 0.111111, 1.000000, 111.1111],
+      ['clock', '魔表', 'Clock', 110, 0.090909, 0.335443, 30.4948],
+      ['minx', '五魔', 'Mega', 120, 0.083333, 0.904936, 75.4113],
+      ['pyram', '金字塔', 'Pyra', 130, 0.076923, 0.237078, 18.2368],
+      ['skewb', '斜转', 'Skewb', 140, 0.071429, 0.000000, 0.0000],
+      ['sq1', 'SQ1', 'SQ1', 150, 0.066667, 0.346125, 23.0750],
+      ['444bf', '四盲', '4BLD', 160, 0.062500, 0.000000, 0.0000],
+      ['555bf', '五盲', '5BLD', 170, 0.058824, 0.000000, 0.0000],
+      ['333mbf', '多盲', 'MBLD', 180, 0.055556, 0.000000, 0.0000],
+      ['magic', '魔板', 'Magic', 997, 0.044737, 0.000000, 0.0000]
+    ],
+    4: [
+      ['333', '3×3', '3x3', 10, 1.000000, 1.000000, 1000.0000],
+      ['222', '2×2', '2x2', 20, 0.500000, 0.360500, 180.2498],
+      ['444', '4×4', '4x4', 30, 0.333333, 0.808559, 269.5196],
+      ['555', '5×5', '5x5', 40, 0.250000, 1.000000, 250.0000],
+      ['666', '6×6', '6x6', 50, 0.200000, 0.667276, 133.4552],
+      ['777', '7×7', '7x7', 60, 0.166667, 0.654820, 109.1367],
+      ['333bf', '三盲', '3BLD', 70, 0.142857, 0.000000, 0.0000],
+      ['333fm', '最少步', 'FMC', 80, 0.125000, 0.001843, 0.2304],
+      ['333oh', '3×3 单手', '3x3 OH', 90, 0.111111, 0.960870, 106.7633],
+      ['clock', '魔表', 'Clock', 110, 0.090909, 0.000000, 0.0000],
+      ['minx', '五魔', 'Mega', 120, 0.083333, 0.226489, 18.8741],
+      ['pyram', '金字塔', 'Pyra', 130, 0.076923, 0.000000, 0.0000],
+      ['skewb', '斜转', 'Skewb', 140, 0.071429, 0.000874, 0.0624],
+      ['sq1', 'SQ1', 'SQ1', 150, 0.066667, 0.000000, 0.0000],
+      ['444bf', '四盲', '4BLD', 160, 0.062500, 0.072594, 4.5371],
+      ['555bf', '五盲', '5BLD', 170, 0.058824, 0.000000, 0.0000],
+      ['333mbf', '多盲', 'MBLD', 180, 0.055556, 0.000000, 0.0000],
+      ['magic', '魔板', 'Magic', 997, 0.044737, 0.000000, 0.0000]
+    ],
+    6: [
+      ['333', '3×3', '3x3', 10, 1.000000, 1.000000, 1000.0000],
+      ['222', '2×2', '2x2', 20, 0.500000, 0.683718, 341.8589],
+      ['444', '4×4', '4x4', 30, 0.333333, 0.610840, 203.6133],
+      ['555', '5×5', '5x5', 40, 0.250000, 1.000000, 250.0000],
+      ['666', '6×6', '6x6', 50, 0.200000, 0.872652, 174.5303],
+      ['777', '7×7', '7x7', 60, 0.166667, 0.761463, 126.9105],
+      ['333bf', '三盲', '3BLD', 70, 0.142857, 0.000000, 0.0000],
+      ['333fm', '最少步', 'FMC', 80, 0.125000, 0.000000, 0.0000],
+      ['333oh', '3×3 单手', '3x3 OH', 90, 0.111111, 1.000000, 111.1111],
+      ['clock', '魔表', 'Clock', 110, 0.090909, 0.000000, 0.0000],
+      ['minx', '五魔', 'Mega', 120, 0.083333, 0.000000, 0.0000],
+      ['pyram', '金字塔', 'Pyra', 130, 0.076923, 0.000000, 0.0000],
+      ['skewb', '斜转', 'Skewb', 140, 0.071429, 0.000000, 0.0000],
+      ['sq1', 'SQ1', 'SQ1', 150, 0.066667, 0.000000, 0.0000],
+      ['444bf', '四盲', '4BLD', 160, 0.062500, 0.078000, 4.8750],
+      ['555bf', '五盲', '5BLD', 170, 0.058824, 0.000000, 0.0000],
+      ['333mbf', '多盲', 'MBLD', 180, 0.055556, 0.000000, 0.0000],
+      ['magic', '魔板', 'Magic', 997, 0.044737, 0.000000, 0.0000]
+    ],
+    5: [
+      ['333', '3×3', '3x3', 10, 63.4721, 37.3365],
+      ['222', '2×2', '2x2', 20, 59.3103, 34.8884],
+      ['444', '4×4', '4x4', 30, 86.0455, 50.6150],
+      ['555', '5×5', '5x5', 40, 82.7681, 48.6871],
+      ['666', '6×6', '6x6', 50, 83.5047, 49.1204],
+      ['777', '7×7', '7x7', 60, 84.5347, 49.7263],
+      ['333bf', '三盲', '3BLD', 70, 33.6340, 19.7847],
+      ['333fm', '最少步', 'FMC', 80, 69.5207, 40.8945],
+      ['333oh', '3×3 单手', '3x3 OH', 90, 72.8125, 42.8309],
+      ['clock', '魔表', 'Clock', 110, 18.1356, 10.6680],
+      ['minx', '五魔', 'Mega', 120, 63.8472, 37.5572],
+      ['pyram', '金字塔', 'Pyra', 130, 27.1429, 15.9664],
+      ['skewb', '斜转', 'Skewb', 140, 26.9685, 15.8638],
+      ['sq1', 'SQ1', 'SQ1', 150, 36.8045, 21.6497],
+      ['444bf', '四盲', '4BLD', 160, 23.8568, 14.0334],
+      ['555bf', '五盲', '5BLD', 170, 16.5629, 9.7429],
+      ['333mbf', '多盲', 'MBLD', 180, 43.2077, 25.4163],
+      ['magic', '魔板', 'Magic', 997, 0.0000, 0.0000]
+    ]
+  };
+  /* M5 选轨（与 M5 章节「选轨与参考站一致」同源）：多盲/四盲/五盲只有单次榜 → 单次；
+     三盲/最少步 → 单次与平均取优；其余 12 项 → 平均。 */
+  const FX_TRACK = { '333bf': '取优', '333fm': '取优', '333mbf': '单次', '444bf': '单次', '555bf': '单次' };
+  /* 预设权重下的 Feliks 总分（由交付表 s_d × 权重直接算出，冒烟脚本会复核）。 */
+  const FX_PRESETS = [
+    ['默认（定稿权重）', 'Default weights', '42 / 20 / 10 / 14 / 6 / 8', 2017.16],
+    ['纪录持有优先', 'Record ownership first', '55 / 15 / 8 / 10 / 4 / 8', 2025.86],
+    ['领奖台优先', 'Podiums first', '22 / 36 / 12 / 14 / 8 / 8', 2012.48],
+    ['统治力优先', 'Dominance first', '20 / 18 / 8 / 34 / 12 / 8', 1929.72],
+    ['均衡型', 'Balanced', '18 / 18 / 16 / 16 / 16 / 16', 1930.76],
+    ['六维平均', 'Even', '1/6 × 6', 1926.82]
+  ];
+  function fx2(v) { return U.fmt(Math.round(v * 100) / 100, 2); }
+  function fxPct(r) {
+    const p = r * 100;
+    return U.fmt(p, p >= 10 ? 1 : (p >= 1 ? 2 : 3)) + '%';
+  }
+  /* 逐项显示值四舍五入后，「读者现场相加」可能与总分最多差 0.09；
+     把残差全部吸收进贡献最大的那一项（百位数量级，肉眼不可见），
+     保证屏幕上各项相加正好等于维度总分。 */
+  function fxDisp(rows, kIdx, tot) {
+    const d = rows.map(function (r) { return Math.round(r[kIdx] * 100) / 100; });
+    let mi = 0;
+    d.forEach(function (v, i) { if (d[mi] < v) mi = i; });
+    let s = 0;
+    d.forEach(function (v, i) { if (i !== mi) s += v; });
+    d[mi] = Math.round((tot - s) * 100) / 100;
+    return d;
+  }
+  function fxDimEq(dn, en) {
+    const rows = FX_DIMS[dn], disp = fxDisp(rows, 6, FX_TOT[dn]);
+    const PER = 6, terms = rows.map(function (r, i) {
+      return '\\underbrace{' + fx2(disp[i]) + '}_{' + (en ? '\\text{' + r[2] + '}' : '\\text{' + r[1] + '}') + '}';
+    });
+    const lines = [];
+    for (let i = 0; i < terms.length; i += PER) lines.push(terms.slice(i, i + PER).join('+'));
+    return '$$\\begin{aligned}s_{' + dn + '}&=1000\\sum_{e}\\kappa_{e}\\frac{v_{e}}{v_{e}^{*}}=1000\\Big[' + lines[0] +
+      '\\\\' + lines.slice(1).map(function (l) { return '&\\quad+' + l; }).join('\\\\') +
+      '\\Big]=' + fx2(FX_TOT[dn]) + '\\end{aligned}$$';
+  }
+  function fxDimTable(dn, en) {
+    const rows = FX_DIMS[dn], disp = fxDisp(rows, 6, FX_TOT[dn]);
+    let h = '<div class="md-ex-tbwrap"><table class="md-ex-tb"><thead><tr>' +
+      '<th scope="col">' + esc(en ? 'Event' : '项目') + '</th><th scope="col">' + esc(en ? 'rank' : 'rank（官方序位）') + '</th>' +
+      '<th scope="col">κ = 10/rank</th><th scope="col">v / v*</th><th scope="col">' + esc(en ? 'Contribution' : '贡献 = 1000·κ·(v/v*)') + '</th></tr></thead><tbody>';
+    rows.forEach(function (r, i) {
+      h += '<tr' + (r[3] >= 990 ? ' class="fx-retired"' : '') + '><td>' + esc(en ? r[2] : r[1]) + '</td><td class="num">' + r[3] + '</td>' +
+        '<td class="num">' + U.fmt(r[4], r[4] < 0.1 ? 4 : 4) + '</td><td class="num">' + fxPct(r[5]) + '</td>' +
+        '<td class="num"><b>' + fx2(disp[i]) + '</b></td></tr>';
+    });
+    h += '</tbody><tfoot><tr><td colspan="4">' + esc(en ? 'M' + dn + ' total (18 events, all expanded)' : 'M' + dn + ' 合计（18 项逐项相加）') + '</td>' +
+      '<td class="num"><b>' + fx2(FX_TOT[dn]) + '</b></td></tr></tfoot></table></div>';
+    return h;
+  }
+  function fxM5Table(en) {
+    const rows = FX_DIMS[5].filter(function (r) { return r[0] !== 'magic'; });
+    const disp = fxDisp(rows, 4, FX_TOT[5] * 1.7);   /* Σk = 17K = 892.13，展示值平衡到最大项 */
+    let h = '<div class="md-ex-tbwrap"><table class="md-ex-tb"><thead><tr>' +
+      '<th scope="col">' + esc(en ? 'Event' : '项目') + '</th><th scope="col">' + esc(en ? 'Track' : '选轨') + '</th>' +
+      '<th scope="col">k = 100·WR/PB</th><th scope="col">' + esc(en ? 'Contribution' : '贡献 = (10/17)·k') + '</th></tr></thead><tbody>';
+    rows.forEach(function (r, i) {
+      h += '<tr><td>' + esc(en ? r[2] : r[1]) + '</td><td>' + esc(en ? (FX_TRACK[r[0]] === '单次' ? 'single' : (FX_TRACK[r[0]] === '取优' ? 'best of' : 'average')) : FX_TRACK[r[0]]) + '</td>' +
+        '<td class="num">' + U.fmt(disp[i], 2) + '</td><td class="num"><b>' + fx2(r[5]) + '</b></td></tr>';
+    });
+    h += '</tbody><tfoot><tr><td colspan="2">' + esc(en ? 'Σk (17 active events)' : 'Σk（17 个现役项目）') + '</td>' +
+      '<td class="num"><b>' + fx2(FX_TOT[5] * 1.7) + '</b></td><td class="num"><b>' + fx2(FX_TOT[5]) + '</b></td></tr></tfoot></table></div>';
+    return h;
+  }
+  /* 单维算例块（挂在 M1–M6 各章正文下方） */
+  function feliksDim(en, dn) {
+    const V = {
+      1: en ? 'v = weighted days held outright (run length × tier price × field density × era)'
+            : 'v = 独占纪录的加权天数（段长 × 级别价 × 密度 × 时代）',
+      2: en ? 'v = final placing score (1 / 0.6 / 0.4 × tier price × density × era)'
+            : 'v = 决赛名次分（1 / 0.6 / 0.4 × 赛事级别价 × 密度 × 时代）',
+      3: en ? 'v = record bonus (WR/CR/NR × worlds / continental / national, once per track)'
+            : 'v = 破纪录计分（WR/CR/NR × 世锦/洲锦/国锦，单次与平均各计一次）',
+      4: en ? 'v = time integrated inside the world top ten (rank weighted r⁻¹, era factor)'
+            : 'v = 坐世界前十的时间积分（名次按 r⁻¹ 加权 × 时代折算）',
+      6: en ? 'v = frontier push (ln(prev/next) ÷ typical gain ÷ era median, capped at 5)'
+            : 'v = 前沿推进量（ln(前/后) ÷ 该事件典型增益 ÷ 纪元中位数，截顶 5）'
     };
-
-    const LEAD_EQ = '$$t=\\sum_{d=1}^{6}w_{d}\\,s_{d},\\qquad s_{d}=1000\\sum_{e}\\kappa_{e}\\frac{v_{d,e}}{v_{d,e}^{*}},\\qquad \\kappa_{e}=\\frac{10}{\\mathrm{rank}_{e}}$$';
-    /* 六项 × 权重一行放不下（会顶出卡片右边界、被裁掉），拆成三行 aligned：
-       第一行前三维、第二行后三维、第三行换成各自乘积再求和。 */
+    let h = '<div class="md-ex">';
+    h += '<div class="md-ex-head"><span class="md-ex-tag">' + esc(en ? 'Worked example' : '算分实例') + '</span>' +
+      '<h3>' + esc(en ? 'Feliks Zemdegs · M' + dn + ' = ' + fx2(FX_TOT[dn]) : 'Feliks Zemdegs · M' + dn + ' = ' + fx2(FX_TOT[dn])) + '</h3></div>';
+    if (dn !== 5) {
+      h += '<p class="md-ex-lead">' + esc(en
+        ? 'Scope: full field, combined track, as-of 2026, all genders. κ = 10/rank from the official WCA event order (retired Magic uses rank band 190 then ×0.85); v* is the field leader of this event under the same scope; contribution = 1000 × κ × (v/v*). ' + V[dn]
+        : '口径：全量 · 合计轨 · as-of 2026 · 不筛性别。κ = 10 ÷ rank，rank 取 WCA 官方项目序位（停办的魔板按 190 档再 ×0.85）；v* 是同口径下该项目的全场榜首值；贡献 = 1000 × κ × (v/v*)。' + V[dn]) + '</p>';
+      h += '<div class="md-ex-eq">' + fxDimEq(dn, en) + '</div>';
+      h += fxDimTable(dn, en);
+    } else {
+      const SUMK = fx2(FX_TOT[5] * 1.7);
+      h += '<p class="md-ex-lead">' + esc(en
+        ? 'M5 does not normalise against the field leader: it uses the absolute Kinch scale k = 100 × WR ÷ PB (track per the table below), averaged equally over the 17 active events and ×10. Retired Magic is excluded from the mean.'
+        : 'M5 不按榜首归一，用 Kinch 绝对刻度：k = 100 × WR ÷ PB（选轨见下表），17 个现役项目等权平均后 ×10；魔板已停办，不计入均值。') + '</p>';
+      h += '<div class="md-ex-eq">$$s_{5}=10K,\\qquad K=\\frac{1}{17}\\sum_{e=1}^{17}k_{e}=\\frac{' + SUMK + '}{17}=52.478,\\qquad s_{5}=10\\times52.478=524.78$$</div>';
+      h += '<div class="md-ex-eq">$$' + (en ? '\\text{one event: }' : '\\text{单项目：}') + 'k_{3\\times3}=100\\times\\frac{\\text{WR}}{\\text{PB}}=63.47\\;\\Longrightarrow\\;s_{5,e}=\\frac{10}{17}\\times63.47=37.34$$</div>';
+      h += fxM5Table(en);
+    }
+    return h;
+  }
+  /* 总览：只保留「六维分项分 → 加权合成总分」 */
+  function feliksSum(en) {
+    const LEAD_EQ = '$$t=\\sum_{d=1}^{6}w_{d}\\,s_{d},\\qquad \\sum_{d=1}^{6}w_{d}=1,\\qquad w=(\\underbrace{0.42}_{M1},\\underbrace{0.20}_{M2},\\underbrace{0.10}_{M3},\\underbrace{0.14}_{M4},\\underbrace{0.06}_{M5},\\underbrace{0.08}_{M6})$$';
     const SUM_EQ = ['$$\\begin{aligned}' +
       't&=\\sum_{d=1}^{6}w_{d}s_{d}\\\\' +
       '&=0.42\\times1992.43+0.20\\times2058.25+0.10\\times2699.72\\\\' +
       '&\\quad+0.14\\times2072.83+0.06\\times524.78+0.08\\times2212.90\\\\' +
       '&=836.82+411.65+269.97+290.20+31.49+177.03=\\mathbf{2017.16}' +
       '\\end{aligned}$$'];
-
     let h = '<div class="md-ex">';
-    h += '<div class="md-ex-head"><span class="md-ex-tag">' + esc(L.tag) + '</span><h3>' + esc(L.title) + '</h3></div>';
-    h += '<p class="md-ex-lead">' + esc(L.lead) + '</p>';
+    h += '<div class="md-ex-head"><span class="md-ex-tag">' + esc(en ? 'Worked example' : '算分实例') + '</span>' +
+      '<h3>' + esc(en ? 'Feliks Zemdegs: composing 2017.16 from six dimension scores'
+                        : 'Feliks Zemdegs：六维分项分 → 加权合成总分 2017.16') + '</h3></div>';
+    h += '<p class="md-ex-lead">' + esc(en
+      ? 'Scope: full field, all events, combined track, as-of 2026, default weights 42:20:10:14:6:8. The overview only composes: t is the weighted sum of the six dimension scores, nothing else. How each s_d accumulates from per-event contributions is worked out dimension by dimension in the M1–M6 chapters below (all 17 active events plus retired Magic, fully expanded); the weight, sensitivity and data-scope calculations live in their own chapters.'
+      : '口径：全量 · 全部项目 · 合计轨 · as-of 2026 · 默认权重 42:20:10:14:6:8。总览只做合成这一件事：t 是六个维度分的加权和。每一维 s_d 内部怎么从逐项目贡献累加出来，在左侧目录 M1–M6 各章的「算分实例」里逐项展开（17 个现役项目 + 停办魔板全部写全）；权重、敏感性与口径本身的计算，分别在「维度权重与合成」「不确定度与敏感性」「数据口径与边界」三章。') + '</p>';
     h += '<div class="md-ex-eq md-ex-eq-lead">' + LEAD_EQ + '</div>';
-    D.forEach(function (d) {
-      h += '<div class="md-ex-dim">';
-      h += '<div class="md-ex-dh"><b>M' + d.n + '</b><span>' + esc(d.name) + '</span><i>' + esc(d.v) + '</i></div>';
-      if (d.custom) EQ_M5.forEach(function (e) { h += '<div class="md-ex-eq">' + e + '</div>'; });
-      else h += '<div class="md-ex-eq">' + eqOf(d) + '</div>';
-      h += '</div>';
-    });
-    h += '<div class="md-ex-step">' + esc(L.composite) + '</div>';
     SUM_EQ.forEach(function (e) { h += '<div class="md-ex-eq">' + e + '</div>'; });
-    h += '<div class="md-ex-step">' + esc(L.check) + '</div>';
+    h += '<div class="md-ex-step">' + esc(en ? 'Four cross-checks' : '四点校验') + '</div>';
     h += '<ul class="md-ex-list">' + (en ? [
       'The scale ceiling is 1000·Σκ = 3395.11, so 2017.16 means 59.4% of a fully-maxed six-dimension profile.',
       'M5 is absolute: s5 = 10K with K = (1/17)Σk, so 524.78 corresponds to K = 52.478%, which is 52.48 on the Kinch board (divide by ten).',
@@ -3073,6 +3224,75 @@
     ]).map(function (x) { return '<li>' + mdInline(x) + '</li>'; }).join('') + '</ul>';
     h += '</div>';
     return h;
+  }
+  /* 「维度权重与合成」章：同一套 s_d、六套权重 */
+  function feliksWeights(en) {
+    let h = '<div class="md-ex">';
+    h += '<div class="md-ex-head"><span class="md-ex-tag">' + esc(en ? 'Worked example' : '算分实例') + '</span>' +
+      '<h3>' + esc(en ? 'Feliks Zemdegs under six weight presets' : 'Feliks Zemdegs：同一套六维分、六套权重') + '</h3></div>';
+    h += '<p class="md-ex-lead">' + esc(en
+      ? 'The six dimension scores are fixed (1992.43 / 2058.25 / 2699.72 / 2072.83 / 524.78 / 2212.90); only the weights move. When one weight is edited the other five rescale proportionally so Σw stays 1 — no s_d is ever recomputed.'
+      : '六个维度分固定不动（1992.43 / 2058.25 / 2699.72 / 2072.83 / 524.78 / 2212.90），动的只有权重。改任一维时其余五维按原比例缩放、Σw 恒为 1 —— 任何 s_d 都不会被重算。') + '</p>';
+    h += '<div class="md-ex-tbwrap"><table class="md-ex-tb"><thead><tr>' +
+      '<th scope="col">' + esc(en ? 'Preset' : '预设') + '</th><th scope="col">' + esc(en ? 'w (M1/M2/M3/M4/M5/M6, %)' : 'w（M1/M2/M3/M4/M5/M6，%）') + '</th><th scope="col">t</th></tr></thead><tbody>';
+    FX_PRESETS.forEach(function (p) {
+      h += '<tr><td>' + esc(en ? p[1] : p[0]) + '</td><td class="num">' + p[2] + '</td><td class="num"><b>' + U.fmt(p[3], 2) + '</b></td></tr>';
+    });
+    h += '</tbody></table></div>';
+    h += '<ul class="md-ex-list">' + (en ? [
+      'Spread across all six presets: 2025.86 − 1926.82 = 99.04 points, about 4.9% of t. Weights change the emphasis, not the facts.',
+      'The default preset wins on this player, but every preset re-ranks the whole board — compare the same players under different presets from the chips at the top of this page.'
+    ] : [
+      '六套取向的极差 = 2025.86 − 1926.82 = 99.04 分，约为 t 的 4.9% —— 权重改变的是「取向」，不是事实。',
+      '默认权重对这个选手最高，但每套预设都会重排整个榜单：用页面顶部的预设 chips 可以直接对比同一批选手在不同取向下的名次变化。'
+    ]).map(function (x) { return '<li>' + mdInline(x) + '</li>'; }).join('') + '</ul>';
+    h += '</div>';
+    return h;
+  }
+  /* 「不确定度与敏感性」章：M1 权重扫描的具体数值 */
+  function feliksUncertainty(en) {
+    let h = '<div class="md-ex">';
+    h += '<div class="md-ex-head"><span class="md-ex-tag">' + esc(en ? 'Worked example' : '算分实例') + '</span>' +
+      '<h3>' + esc(en ? 'Sweeping the M1 weight: how much can t move?' : 'M1 权重扫描：Feliks 的总分最多动多少？') + '</h3></div>';
+    h += '<p class="md-ex-lead">' + esc(en
+      ? 'The weight-sensitivity chart sweeps w(M1) from 0.05 to 0.55 while the other five weights rescale proportionally (Σw stays 1). For Feliks the sweep evaluates exactly to:'
+      : '「权重敏感性」图把 M1 权重从 0.05 扫到 0.55，其余五维等比缩放（Σw 恒为 1）。对 Feliks，这条扫描线上的三个端点与中点是：') + '</p>';
+    h += '<div class="md-ex-eq">$$t(w_{1})=w_{1}\\,s_{M1}+(1-w_{1})\\cdot\\frac{\\sum_{d\\ne1}w_{d}\\,s_{d}}{1-w_{M1}},\\qquad \\sum_{d\\ne1}w_{d}\\,s_{d}=1180.34$$</div>';
+    h += '<div class="md-ex-eq">$$w_{1}=0.05\\Rightarrow2032.93,\\qquad w_{1}=0.42\\Rightarrow2017.16,\\qquad w_{1}=0.55\\Rightarrow2011.62$$</div>';
+    h += '<ul class="md-ex-list">' + (en ? [
+      'Total swing across the whole sweep: 2032.93 − 2011.62 = **21.31 points ≈ 1.1% of t** — the curve is nearly flat.',
+      'The runner-up (Max Park, 1319.69) trails by 697 points, far wider than the 21-point swing, so the leader is insensitive to this subjective parameter. That is exactly what the weight-sensitivity chart is for: a ranking gap narrower than the sweep band would be an artefact, not a fact.'
+    ] : [
+      '整条扫描线的波幅 = 2032.93 − 2011.62 = **21.31 分，约为 t 的 1.1%** —— 曲线近乎水平。',
+      '第 2 名（Max Park，1319.69）落后 697 分，远大于 21 分的波幅：榜首对「纪录到底该占多重」这个主观参数不敏感。这正是权重敏感性图的用途 —— 名次差若窄于扫描波幅，那只是参数选择的产物，不是事实。'
+    ]).map(function (x) { return '<li>' + mdInline(x) + '</li>'; }).join('') + '</ul>';
+    h += '</div>';
+    return h;
+  }
+  /* 「数据口径与边界」章：口径如何进算例 */
+  function feliksDataprep(en) {
+    let h = '<div class="md-ex">';
+    h += '<div class="md-ex-head"><span class="md-ex-tag">' + esc(en ? 'Worked example' : '算分实例') + '</span>' +
+      '<h3>' + esc(en ? 'Which scope decisions Feliks\u2019 numbers encode' : 'Feliks 的数字里编码了哪些口径决定') + '</h3></div>';
+    h += '<ul class="md-ex-list">' + (en ? [
+      'Snapshot: official WCA export 2026-10-15, delivery tables rebuilt 2026-11-05. Example scope: full field, combined track, as-of 2026, all genders — every figure in the M1–M6 examples is read under exactly this scope.',
+      'M5 track choice changes the input of k = 100×WR/PB: multiblind / 4BLD / 5BLD only have single boards (k = 43.21 / 23.86 / 16.56), 3BLD and FMC take the better of single and average (33.63 / 69.52), the other twelve use average (3x3: 100×3.681÷5.80 = 63.47).',
+      'Retired events are priced out structurally: κ = 10/190 × 0.85 = 0.0447, so Magic contributes 1000×0.0447×0.000253 = **0.01 points** to M1 — a dead event can never be farmed.'
+    ] : [
+      '快照：WCA 官方导出 2026-10-15，交付表 2026-11-05 重建。算例口径 = 全量 · 合计轨 · as-of 2026 · 不筛性别 —— M1–M6 各章实例里的每个数字都严格按这个口径读取。',
+      'M5 的选轨决定 k = 100×WR/PB 的输入：多盲 / 四盲 / 五盲只有单次榜（k = 43.21 / 23.86 / 16.56），三盲与最少步取单次/平均较优（33.63 / 69.52），其余 12 项用平均（3×3：100×3.681÷5.80 = 63.47）。',
+      '停办项在结构上被定价封死：κ = 10/190 × 0.85 = 0.0447，魔板对 M1 的贡献 = 1000×0.0447×0.000253 = **0.01 分** —— 项目死了就刷不动。'
+    ]).map(function (x) { return '<li>' + mdInline(x) + '</li>'; }).join('') + '</ul>';
+    h += '<div class="md-ex-eq">$$\\kappa_{\\text{停办}}=\\frac{10}{190}\\times0.85=0.0447,\\qquad \\text{魔板}M_{1}=1000\\times0.0447\\times0.000253=0.01$$</div>';
+    h += '</div>';
+    return h;
+  }
+  function feliksExample(en, kind) {
+    if (kind === 'sum') return feliksSum(en);
+    if (kind === 'w') return feliksWeights(en);
+    if (kind === 'u') return feliksUncertainty(en);
+    if (kind === 'd') return feliksDataprep(en);
+    return feliksDim(en, kind);
   }
 
   function mdSectionHtml(s, en, state) {
@@ -3088,8 +3308,9 @@
     (s.detail || []).forEach(function (d) { h += '<p>' + mdInline(d[en ? 1 : 0]) + '</p>'; });
     if (s.warn) h += '<div class="warnbox"><b>' + esc(t('md.warn')) + '</b> ' + mdInline(s.warn[en ? 1 : 0]) + '</div>';
     h += '</div>';
-    /* 2026-11-29：总览下方固定展示算分实例（不随「简要 / 详细」切换隐藏） */
-    if (s.ex) h += feliksExample(en);
+    /* 2026-11-30：算例分散到各章 —— 总览只留加权合成（'sum'），
+       M1–M6 各章挂自己的逐维展开（1–6），权重/敏感/口径三章各挂 'w'/'u'/'d'。 */
+    if (s.ex) h += feliksExample(en, s.ex);
     /* 外部参考链接（目前只有 M5 的 Kinch 参考榜）：opt-in，只有章节自己声明才渲染 */
     if (s.link) {
       h += '<p class="md-ext"><a href="' + esc(s.link[0]) + '" target="_blank" rel="noopener">' +

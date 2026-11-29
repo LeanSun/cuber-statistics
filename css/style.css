@@ -1311,6 +1311,17 @@ tr:hover .pname .linkish,tr:hover .pname .pname-txt{
 .md-ex-list li{margin:3px 0}
 .md-ex-list li code,.md-ex p code{font-family:var(--mono);font-size:11.5px;padding:1px 5px;border-radius:5px;
   background:var(--bg-elev);border:1px solid var(--border);color:var(--text)}
+/* 2026-11-30 逐维算例的「逐项目来源表」：rank → κ → v/v* → 贡献，全部展开 */
+.md-ex-tbwrap{margin:10px 0 2px;overflow-x:auto;border:1px solid var(--border);border-radius:9px}
+.md-ex-tb{width:100%;border-collapse:collapse;font-size:12px}
+.md-ex-tb th,.md-ex-tb td{padding:5px 10px;border-bottom:1px solid var(--border);white-space:nowrap}
+.md-ex-tb th{text-align:left;font-weight:600;color:var(--text-3);background:var(--bg-elev);font-size:11.5px}
+.md-ex-tb td{color:var(--text-2)}
+.md-ex-tb td.num,.md-ex-tb th.num{text-align:right;font-variant-numeric:tabular-nums;font-family:var(--mono);font-size:11.5px}
+.md-ex-tb td b{color:var(--text);font-weight:700}
+.md-ex-tb tbody tr:last-child td{border-bottom:none}
+.md-ex-tb tfoot td{border-top:1px solid var(--border);border-bottom:none;font-weight:700;color:var(--text);background:var(--bg-elev)}
+.md-ex-tb .fx-retired td{color:var(--text-3)}
 @media (max-width:720px){
   .md-ex{padding:12px 12px}
   .md-ex-eq{padding:2px 6px}
