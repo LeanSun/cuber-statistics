@@ -868,9 +868,9 @@
       const W = Math.min(Math.max(2400, Math.round(bw * 2)), 6000);
       const opt = tlOptFromBox(box, true);
       if (!opt) return '';
-      /* 泳道视图：每条泳道 64px + 轴/页边距，画布高度跟着泳道数走 */
+      /* 泳道视图：每条泳道 130px（色块 + 上下各 3 层外置标签）+ 轴/页边距 */
       const nL = (opt.yAxis && opt.yAxis.data && opt.yAxis.data.length) || 0;
-      const H = (view === 'lane' && nL) ? Math.max(bh, nL * 64 + 150) : bh;
+      const H = (view === 'lane' && nL) ? Math.max(bh, nL * 130 + 150) : bh;
       const host = document.createElement('div');
       host.style.cssText = 'position:fixed;left:-100000px;top:0;width:' + W + 'px;height:' + H + 'px;pointer-events:none';
       document.body.appendChild(host);
@@ -1925,7 +1925,7 @@
         if (w1 - w0 > 0.5) { v0 = w0; v1 = w1; }
       }
       const opt = window.Charts.lanes(lanes, {
-        y0: v0, y1: v1, laneH: exp ? 64 : 34,
+        y0: v0, y1: v1, laneH: exp ? 130 : 34,
         empty: t(hasChains && !srcLanes.length ? 'tl.laneNoScope' : 'tl.laneEmpty'),
         recLabel: recScopeLabel(scope, gen),
         /* 导出模式：块加高 + 持有者全量标注（含短段外置标签），tooltip 信息进图 */
@@ -3132,9 +3132,9 @@
   }
   function fxDimTable(dn, en) {
     const rows = FX_DIMS[dn], disp = fxDisp(rows, 6, FX_TOT[dn]);
-    let h = '<div class="md-ex-tbwrap"><table class="md-ex-tb"><thead><tr>' +
-      '<th scope="col">' + esc(en ? 'Event' : '项目') + '</th><th scope="col">' + esc(en ? 'rank' : 'rank（官方序位）') + '</th>' +
-      '<th scope="col">κ = 10/rank</th><th scope="col">v / v*</th><th scope="col">' + esc(en ? 'Contribution' : '贡献 = 1000·κ·(v/v*)') + '</th></tr></thead><tbody>';
+    let h = '<div class="md-ex-tbwrap"><table class="md-ex-tb md-ex-tb-fx"><thead><tr>' +
+      '<th scope="col">' + esc(en ? 'Event' : '项目') + '</th><th scope="col" class="num">' + esc(en ? 'rank' : 'rank（官方序位）') + '</th>' +
+      '<th scope="col" class="num">κ = 10/rank</th><th scope="col" class="num">v / v*</th><th scope="col" class="num">' + esc(en ? 'Contribution' : '贡献 = 1000·κ·(v/v*)') + '</th></tr></thead><tbody>';
     rows.forEach(function (r, i) {
       h += '<tr' + (r[3] >= 990 ? ' class="fx-retired"' : '') + '><td>' + esc(en ? r[2] : r[1]) + '</td><td class="num">' + r[3] + '</td>' +
         '<td class="num">' + U.fmt(r[4], r[4] < 0.1 ? 4 : 4) + '</td><td class="num">' + fxPct(r[5]) + '</td>' +
@@ -3147,9 +3147,9 @@
   function fxM5Table(en) {
     const rows = FX_DIMS[5].filter(function (r) { return r[0] !== 'magic'; });
     const disp = fxDisp(rows, 4, FX_TOT[5] * 1.7);   /* Σk = 17K = 892.13，展示值平衡到最大项 */
-    let h = '<div class="md-ex-tbwrap"><table class="md-ex-tb"><thead><tr>' +
+    let h = '<div class="md-ex-tbwrap"><table class="md-ex-tb md-ex-tb-m5"><thead><tr>' +
       '<th scope="col">' + esc(en ? 'Event' : '项目') + '</th><th scope="col">' + esc(en ? 'Track' : '选轨') + '</th>' +
-      '<th scope="col">k = 100·WR/PB</th><th scope="col">' + esc(en ? 'Contribution' : '贡献 = (10/17)·k') + '</th></tr></thead><tbody>';
+      '<th scope="col" class="num">k = 100·WR/PB</th><th scope="col" class="num">' + esc(en ? 'Contribution' : '贡献 = (10/17)·k') + '</th></tr></thead><tbody>';
     rows.forEach(function (r, i) {
       h += '<tr><td>' + esc(en ? r[2] : r[1]) + '</td><td>' + esc(en ? (FX_TRACK[r[0]] === '单次' ? 'single' : (FX_TRACK[r[0]] === '取优' ? 'best of' : 'average')) : FX_TRACK[r[0]]) + '</td>' +
         '<td class="num">' + U.fmt(disp[i], 2) + '</td><td class="num"><b>' + fx2(r[5]) + '</b></td></tr>';
@@ -3157,6 +3157,22 @@
     h += '</tbody><tfoot><tr><td colspan="2">' + esc(en ? 'Σk (17 active events)' : 'Σk（17 个现役项目）') + '</td>' +
       '<td class="num"><b>' + fx2(FX_TOT[5] * 1.7) + '</b></td><td class="num"><b>' + fx2(FX_TOT[5]) + '</b></td></tr></tfoot></table></div>';
     return h;
+  }
+  /* M1 专用：解释 v / v* 列（用户 2026-11-30 追问「四阶 74.2% 怎么来的」）。
+     v 是选手在该项目的原始积分（M1 = 独占纪录的加权天数积分），
+     v* 是同口径下该项目全场最高的原始积分（榜首）；v/v* 是「达到榜首的百分之几」。
+     以 4×4 为例：Feliks 原始 6.0665、该项目榜首 2012PARK03 为 8.1805 → 74.16%，
+     再乘 κ=10/30 与 1000 得贡献 247.19。数字来自 M1_facts.tsv，冒烟脚本会重算核对。 */
+  function fxVVStarNote(en) {
+    return '<div class="md-ex-note">' +
+      '<b>' + esc(en ? 'How to read v / v*' : '怎么读 v / v* 这一列') + '</b>' +
+      '<p>' + mdInline(en
+        ? 'v is the raw score in that event (M1 = weighted days held outright); v* is the highest raw score of that event under the same scope (the field leader). So v/v* is the share of the leader the player reached — it is **not** a win rate, and it is computed per event, not across the whole dimension.'
+        : 'v 是选手在该项目上的原始积分（M1 即独占纪录的加权天数积分）；v* 是同口径下该项目的全场最高原始积分（榜首）。所以 v/v* 表示选手「达到榜首的百分之几」——它**不是**胜率，也不是跨项目平均，而是逐项目算的。') + '</p>' +
+      '<p>' + mdInline(en
+        ? 'Take 4×4: Feliks raw = 6.0665, the event leader 2012PARK03 raw = 8.1805, so v/v* = 6.0665 / 8.1805 = 74.16%. The contribution column then is 1000 × (10/30) × 0.7416 = 247.19. The 3×3 shows 100% because Feliks is the 3×3 leader.'
+        : '以 4×4 为例：Feliks 原始积分 6.0665，该项目榜首 2012PARK03 为 8.1805，故 v/v* = 6.0665 ÷ 8.1805 = 74.16%；再乘 κ = 10/30、再乘 1000，就是表里的贡献 247.19。3×3 显示 100%，是因为 3×3 的榜首正是 Feliks 本人。') + '</p>' +
+      '</div>';
   }
   /* 单维算例块（挂在 M1–M6 各章正文下方） */
   function feliksDim(en, dn) {
@@ -3181,6 +3197,7 @@
         : '口径：全量 · 合计轨 · as-of 2026 · 不筛性别。κ = 10 ÷ rank，rank 取 WCA 官方项目序位（停办的魔板按 190 档再 ×0.85）；v* 是同口径下该项目的全场榜首值；贡献 = 1000 × κ × (v/v*)。' + V[dn]) + '</p>';
       h += '<div class="md-ex-eq">' + fxDimEq(dn, en) + '</div>';
       h += fxDimTable(dn, en);
+      if (dn === 1) h += fxVVStarNote(en);
     } else {
       const SUMK = fx2(FX_TOT[5] * 1.7);
       h += '<p class="md-ex-lead">' + esc(en

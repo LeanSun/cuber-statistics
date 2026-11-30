@@ -948,8 +948,58 @@
      所以：块加高、名字放得下就进块（附持有天数/日期区间），放不下就画到段外
      （同一泳道上下交替 + 引线），tooltip 里的天数也一并画进图。 */
   const EXP = !!opts.exportMode;
-  /* 短段外置标签的上下交替计数器（按泳道分组，避免相邻短段标签互相压字） */
-  const laneFlip = {};
+  /* 导出模式：所有段外置标签的全局布局（预计算一次，renderItem 逐段查表）。
+     老办法用「上下交替两行」，几十个密集短段的标签会全堆在一起互相压字；
+     这里按泳道分组、按 x 排序，贪心分配到 6 个垂直层（上1/下1/上2/下2/上3/下3），
+     同层内保证水平间距 —— 再密的段也能逐条读清。 */
+  let expLayout = null;
+  function computeExpLayout(api) {
+    const nameFont = '600 12.5px "Segoe UI",system-ui,sans-serif';
+    const outFont = '600 11px "Segoe UI",system-ui,sans-serif';
+    const rowH = api.size([0, 1])[1] || 64;
+    const h = Math.max(26, Math.min(40, rowH * 0.6));
+    const items = data.map(function (d, i) {
+      const v = d.value, catIdx = v[1];
+      const s = api.coord([v[0], catIdx]), e = api.coord([v[2], catIdx]);
+      const x0 = Math.min(s[0], e[0]), x1 = Math.max(s[0], e[0]);
+      const w = x1 - x0;
+      const name = String(v[4] || '');
+      const nameW = name ? textW(name, nameFont) : 0;
+      const inside = !!(name && w >= nameW + 14);
+      const daysTxt = (v[6] || 0) + (LANE_I18N.day || '天');
+      const lab = name + ' · ' + daysTxt;
+      return { i: i, catIdx: catIdx, x0: x0, x1: x1, w: w, cx: (x0 + x1) / 2,
+        name: name, inside: inside, lab: inside ? '' : lab,
+        labW: inside ? 0 : textW(lab, outFont), level: 0, h: h };
+    });
+    /* 每条泳道独立分层：不同泳道在不同 y 行，彼此不会重叠 */
+    const byLane = {};
+    items.forEach(function (it) { (byLane[it.catIdx] = byLane[it.catIdx] || []).push(it); });
+    const LEVELS = [-1, 1, -2, 2, -3, 3];
+    Object.keys(byLane).forEach(function (k) {
+      const arr = byLane[k].filter(function (it) { return !it.inside && it.lab; });
+      arr.sort(function (a, b) { return a.cx - b.cx; });
+      const right = {};
+      LEVELS.forEach(function (L) { right[L] = -Infinity; });
+      arr.forEach(function (it) {
+        const half = it.labW / 2 + 5;
+        let chosen = LEVELS[0];
+        for (let li = 0; li < LEVELS.length; li++) {
+          const L = LEVELS[li];
+          if (right[L] + 3 <= it.cx - half) { chosen = L; break; }
+        }
+        /* 6 层都放不下（极密）时选当前最空的一层，至少不会系统性堆在同一点 */
+        if (right[chosen] + 3 > it.cx - half) {
+          let best = LEVELS[0];
+          LEVELS.forEach(function (L) { if (right[L] < right[best]) best = L; });
+          chosen = best;
+        }
+        right[chosen] = it.cx + half;
+        it.level = chosen;
+      });
+    });
+    return items;
+  }
     const data = [];
     const colorRows = laneSegColors(laneData);
     laneData.forEach(function (L, li) {
@@ -980,8 +1030,11 @@
       const catIdx = api.value(1);
       const start = api.coord([api.value(0), catIdx]);
       const end = api.coord([api.value(2), catIdx]);
-      /* 导出时块加高到行高的 60%（上下留出外置标签的空间），屏幕路径保持原样 */
-      const h = EXP ? Math.max(26, Math.min(40, api.size([0, 1])[1] * 0.6))
+      /* 导出：布局只算一次，后续每段查表（renderItem 会被 echarts 反复调用） */
+      if (EXP && !expLayout) expLayout = computeExpLayout(api);
+      const lay = EXP && expLayout ? expLayout[params.dataIndex] : null;
+      /* 导出时块加高到行高的 44%（行高已加到 130，上下各留 ~37px 给 6 层标签），屏幕路径保持原样 */
+      const h = EXP ? Math.max(26, Math.min(40, api.size([0, 1])[1] * 0.44))
                     : Math.min(laneH, api.size([0, 1])[1] * 0.78);
       const rect = window.echarts.graphic.clipRectByRect(
         { x: start[0], y: start[1] - h / 2, width: Math.max(2, end[0] - start[0]), height: h },
@@ -1055,7 +1108,8 @@
         const txtFill = onDark ? '#fff' : '#16202c';
         const badgeLabel2 = nRef ? '×' + nRef : '';
         const badgeW2 = badgeLabel2 ? Math.round(textW(badgeLabel2, '700 10px "Segoe UI",system-ui,sans-serif') + 10) : 0;
-        if (name && w >= nameW + 14) {
+        const inside = lay ? lay.inside : (name && w >= nameW + 14);
+        if (inside) {
           /* 进块：居中竖排 name（+ 天数 + 日期区间，行数由块高/块宽决定） */
           const lines = [{ t: name, f: nameFont, s: 600 }];
           if (h >= 30 && w >= 110) lines.push({ t: dayTxt, f: '500 10.5px "Segoe UI",system-ui,sans-serif' });
@@ -1081,17 +1135,25 @@
               fill: txtFill, font: '700 10px "Segoe UI",system-ui,sans-serif', textAlign: 'center', textVerticalAlign: 'middle', textBaseline: 'middle' } });
           }
         } else if (name) {
-          /* 段外：完整名字 + 天数，上下交替 + 同色引线 */
-          const flip = (laneFlip[catIdx] = (laneFlip[catIdx] || 0) + 1) % 2;
-          const lab = name + ' · ' + dayTxt;
+          /* 段外：完整名字 + 天数。level 来自全局预布局（±1/±2/±3 六层），
+             同泳道同层已保证水平不重叠；引线为折线（竖→横→竖）连回段中心，避免斜穿标签。 */
+          const level = lay ? lay.level : 1;
+          const above = level < 0;
+          const mag = Math.abs(level);
+          const labelFont = '600 11px "Segoe UI",system-ui,sans-serif';
+          /* 每层垂直间距 15px：第 1 层离块 10px，往外每层 +15 */
+          const gap = 10 + (mag - 1) * 15;
+          const ty = above ? rect.y - gap : rect.y + h + gap;
           const cx = rect.x + w / 2;
-          const above = flip === 0;
-          const ty = above ? rect.y - 8 : rect.y + h + 14;
-          kids.push({ type: 'line', silent: true,
-            shape: { x1: cx, y1: above ? rect.y - 2 : rect.y + h + 2, x2: cx, y2: above ? rect.y - 5 : rect.y + h + 5 },
-            style: { stroke: segCol, lineWidth: 1.2, fill: 'none' } });
+          const tx = lay ? lay.cx : cx;
+          /* 引线：从块边出发，竖 4px → 水平到标签正下/上 → 竖到标签 */
+          const y1 = above ? rect.y - 2 : rect.y + h + 2;
+          const ym = above ? ty + 6 : ty - 6;
+          kids.push({ type: 'polyline', silent: true,
+            shape: { points: [[cx, y1], [cx, ym], [tx, ym], [tx, above ? ty + 5 : ty - 5]] },
+            style: { stroke: segCol, lineWidth: 1.1, fill: 'none', opacity: 0.62 } });
           kids.push({ type: 'text', silent: true, style: {
-            text: lab, x: cx, y: ty, fill: T.text, font: '600 11px "Segoe UI",system-ui,sans-serif',
+            text: name + ' · ' + dayTxt, x: tx, y: ty, fill: T.text, font: labelFont,
             textAlign: 'center', textVerticalAlign: 'middle', textBaseline: 'middle'
           } });
         }

@@ -1384,19 +1384,25 @@ console.log('== 默认值：停办项目计入 / 竞速图速率 ==');
       'PNG 由同一份 SVG 光栅化（两种格式同一布局，2 倍像素）');
     ok(/Math\.max\(2400, Math\.round\(bw \* 2\)\)/.test(exSrc) && /6000/.test(exSrc),
       '导出宽度 2400–6000px（「导出的文件可以很大」）');
-    ok(/nL \* 64 \+ 150/.test(exSrc),
-      '泳道导出画布高度按 laneH=64 × 泳道数重算（段内/段外标注有地方画）');
-    ok(/exportMode: !!exp/.test(exSrc) && /laneH: exp \? 64 : 34/.test(exSrc),
+    ok(/nL \* 130 \+ 150/.test(exSrc),
+      '泳道导出画布高度按 130px × 泳道数重算（色块 + 上下各 3 层外置标注有地方画）');
+    ok(/exportMode: !!exp/.test(exSrc) && /laneH: exp \? 130 : 34/.test(exSrc),
       '导出模式透传到 Charts.lanes（块加高 + 名字全量标注）');
     ok(/viewBox/.test(exSrc) && /<\/svg>/.test(exSrc),
       'SVG 把图表嵌进带页眉页脚的外层 <svg>，viewBox 与总宽高一致');
     ok(t('tl.export') === '导出' && t('tl.export.svg') === '矢量 · 横版全幅', '导出菜单的中文文案已接入 i18n');
     /* 2026-11-30 泳道导出：短段的持有者名不许被省略号截断 —— charts.js 里要有
-       「段外上下交替 + 引线」的外置标注路径，且名字优先尝试进块 */
+       「全局预布局 + 6 层碰撞避让 + 引线」的外置标注路径，且名字优先尝试进块。
+       11-30 下午修复：旧的「上下交替两行」会让密集短段标签互相压字，改为按泳道分组、
+       按 x 排序贪心分配到 6 层，同层保证水平间距。 */
     const chSrc = fs.readFileSync(path.join(ROOT, 'js/charts.js'), 'utf8');
     ok(/const EXP = !!opts\.exportMode/.test(chSrc), 'Charts.lanes 支持导出模式');
-    ok(/name \+ ' · ' \+ dayTxt/.test(chSrc) && /laneFlip\[catIdx\]/.test(chSrc),
-      '段外标注 = 完整名字 + 天数，同泳道上下交替');
+    ok(/function computeExpLayout\(api\)/.test(chSrc) && /const LEVELS = \[-1, 1, -2, 2, -3, 3\]/.test(chSrc),
+      '导出标签做全局预布局：按泳道分组、6 层垂直分层避让');
+    ok(/arr\.sort\(function \(a, b\) \{ return a\.cx - b\.cx; \}\)/.test(chSrc) && /right\[L\] \+ 3 <= it\.cx - half/.test(chSrc),
+      '同泳道标签按 x 排序、同层内保证水平间距（不再上下交替堆一起）');
+    ok(/name \+ ' · ' \+ dayTxt/.test(chSrc) && /type: 'polyline'/.test(chSrc),
+      '段外标注 = 完整名字 + 天数，折线引线连回段中心');
     ok(/w >= nameW \+ 14/.test(chSrc), '名字放得下优先进块');
   }
   /* ★ 2026-11-04 用户要求：速率只保留「时间跳跃」，且删掉滑杆；动画时长 / 重绘间隔不再开放 */
@@ -2297,6 +2303,25 @@ if (P.sixdimTableHtml) {
       ok(exPart.indexOf('其余') < 0, sec + ' 章算例不出现「其余 N 项」合并');
       if (dn !== 5) ok((hh.match(/<tbody>/g) || []).length === 1 && /18 项逐项相加/.test(hh), sec + ' 章表格 18 项全展开');
       else ok(/选轨/.test(hh) && /17 个现役项目/.test(hh), 'M5 算例带选轨表与 17 项均值说明');
+      if (dn === 1) {
+        ok(hh.indexOf('md-ex-note') >= 0 && hh.indexOf('6.0665') >= 0 && hh.indexOf('8.1805') >= 0 && hh.indexOf('74.16') >= 0,
+          'M1 章有 v/v* 读表说明：4×4 = 6.0665 ÷ 8.1805 = 74.16%');
+        /* 从 M1_facts.tsv 独立重算 4×4：Feliks 原始和 ÷ 该项目榜首原始和，应等于文案里的 74.16% */
+        const mf = path.join(ROOT, 'etl/score/M1_facts.tsv');
+        if (fs.existsSync(mf)) {
+          const sum = {};
+          fs.readFileSync(mf, 'utf8').split('\n').slice(1).forEach(function (ln) {
+            const c = ln.split('\t');
+            if (c[1] !== '444') return;
+            sum[c[0]] = (sum[c[0]] || 0) + (Number(c[7]) || 0);
+          });
+          const fx = sum['2009ZEMD01'] || 0;
+          const mx = Math.max.apply(null, Object.keys(sum).map(function (k) { return sum[k]; }));
+          const ratio = fx / mx * 100;
+          ok(Math.abs(fx - 6.0665) < 0.01 && Math.abs(mx - 8.1805) < 0.01 && Math.abs(ratio - 74.16) < 0.1,
+            'v/v* 说明数字与 M1_facts.tsv 自洽（Feliks 4×4 ' + fx.toFixed(4) + ' / 榜首 ' + mx.toFixed(4) + ' = ' + ratio.toFixed(2) + '%）');
+        }
+      }
     });
     const hW = tryRender('参数设置页权重章', () => P.model(Object.assign({}, base, { mdSection: 'weights' })));
     ok(hW.indexOf('2025.86') >= 0 && hW.indexOf('1926.82') >= 0 && hW.indexOf('99.04') >= 0,
