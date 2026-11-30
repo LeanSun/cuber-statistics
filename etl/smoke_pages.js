@@ -2366,9 +2366,16 @@ if (P.sixdimTableHtml) {
   ok(dead.every((k) => peSrc4.indexOf(k) < 0),
     '爆发曲线已整体回滚：无残留函数 / 常量 / 探针');
   ok(/function seriesCum\(/.test(peSrc4) && /function dimRatioAt\(/.test(peSrc4) &&
-    /s \+= v \* frac/.test(peSrc4) &&
+    /v \* frac/.test(peSrc4) &&
     /dimRatioAt\(p, dimCurveKey\(p, dim\), fy\)/.test(peSrc4),
     '恢复年度累计 seriesCum + 单维 dimRatioAt 的年内线性插值');
+  /* ★ 2026-11-30 锚点修正守卫：采样点 (y,累计) = 「截至 y 年末」，年内插值必须是
+     rs[idx−1]→rs[idx]（本年内进度）、分母必须是「快照年 + 1」。
+     旧实现整条曲线提前一年播放 → 快照年（2026）内纹丝不动。 */
+  ok(/const v = yv\[yi\] \|\| 0;/.test(peSrc4) && /const prev = idx > 0 \? rs\[idx - 1\] : 0;/.test(peSrc4),
+    'seriesCum/dimRatioAt 锚点已修正为「年内从上一年末涨向本年末」');
+  ok(/END_Y = \(parseInt\(\(M\.meta && M\.meta\.updated\)/.test(peSrc4),
+    '归一化分母 END_Y 取快照年 + 1（含快照年增量，不再硬编码砍尾年）');
   /* 逐季度取分：同一年内的季度增量应近似相等（匀速），且每一段都 > 0（无平台）。
      只在全量数据上做，CI 的 8 人样本选手太少。 */
   const SAMPLE4 = M.ranked.length < 1000;

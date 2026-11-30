@@ -1293,16 +1293,23 @@
     return s;
   }
   function seriesCum(ser, f) {
-    const ys = ser.ys;
-    let lo = 0, hi = ys.length - 1, idx = -1;
-    while (lo <= hi) { const m = (lo + hi) >> 1; if (ys[m] <= f) { idx = m; lo = m + 1; } else hi = m - 1; }
-    /* ★ 首次有成绩之前必须返回 0。旧实现只把 s 记成 0，却照样 `s += yv[yi+1]*frac`
-       —— 于是「2012 年才首次参赛」的人，在 2011.25 就已经有 25% 的分（凭空早了一年）。 */
-    if (idx < 0) return 0;
-    let s = ser.cs[idx];
+    const ys = ser.ys, yv = ser.yv, cs = ser.cs;
     const yi = Math.floor(f), frac = f - yi;
-    if (frac > 0) { const v = ser.yv[yi + 1]; if (v) s += v * frac; }
-    return s;
+    /* ★ 2026-11-30 修正锚点错位：采样点 (y, 累计) 的语义是「截至 y 年末」，
+       到达时刻应是 y+1（年末）。f = yi + frac 是「yi 年内过 frac」的时刻，
+       正确值 = 截至 (yi−1) 年末累计 + yi 年增量 × frac —— 年内匀速。
+       旧实现 s = cs[yi]（yi 年末累计）+ yv[yi+1]×frac：整条曲线提前一年播放，
+       快照年（2026）的真实增长全部显示在 2025 年里、2026 年内纹丝不动 ——
+       用户报的「进入 2026 年就没有变化」正是它。仍是纯匀速年内线性，
+       不恢复比赛日曲线（红线保留）。 */
+    let prev = 0;
+    {
+      let lo = 0, hi = ys.length - 1, idx = -1;
+      while (lo <= hi) { const m = (lo + hi) >> 1; if (ys[m] <= yi - 1) { idx = m; lo = m + 1; } else hi = m - 1; }
+      if (idx >= 0) prev = cs[idx];
+    }
+    const v = yv[yi] || 0;
+    return prev + v * frac;
   }
 
   /* ================= 六维各自的年度曲线（ETL 下发 p.sy[dim]） =================
@@ -1329,19 +1336,20 @@
   function dimRatioAt(p, dim, fy) {
     const c = dimCurve(p, dim);
     if (!c) return null;
-    const ys = c.ys;
+    const ys = c.ys, rs = c.rs;
     if (fy < ys[0] - 1e-9) return 0;       /* 该维事实发生之前一律 0（不再「提前出现」） */
     let lo = 0, hi = ys.length - 1, idx = -1;
     while (lo <= hi) { const m = (lo + hi) >> 1; if (ys[m] <= fy + 1e-9) { idx = m; lo = m + 1; } else hi = m - 1; }
     if (idx < 0) return 0;
-    let r = c.rs[idx];
-    /* 年内线性插值到下一年（曲线是年度采样，播放时条形才会连续增长）；
-       但绝不越过第一个采样点，所以不会「提前」给出下一年的值。 */
-    if (idx < ys.length - 1) {
-      const span = ys[idx + 1] - ys[idx];
-      const f = span > 0 ? Math.max(0, Math.min(1, (fy - ys[idx]) / span)) : 0;
-      r = r + (c.rs[idx + 1] - r) * f;
-    }
+    /* ★ 2026-11-30 修正锚点错位（与 seriesCum 同病）：
+       采样点 (y, r) 的语义是「截至 y 年末，占比 r/1000」，应在 fy = y+1 到达。
+       fy 落在年 ys[idx] 内（frac = 年内进度）→ 从 rs[idx−1]（上一年末）
+       匀速涨向 rs[idx]（本年末）。旧实现在 [ys[idx], ys[idx+1]) 区间就播
+       rs[idx]→rs[idx+1]，整条曲线提前一年：快照年 2026 的增长全显示在
+       2025、2026 年内恒定 —— 用户报的「进入 2026 年就没有变化」。 */
+    const frac = Math.max(0, Math.min(1, fy - ys[idx]));
+    const prev = idx > 0 ? rs[idx - 1] : 0;   /* 首年：当年年内从 0 涨到首值 */
+    const r = prev + (rs[idx] - prev) * frac;
     return Math.max(0, r / 1000);
   }
   /* 生涯进度（0→1）：只给「该维没有任何事实」的极少数人兜底用。
@@ -1405,7 +1413,10 @@
     }
     /* 六维权重每帧只取一次（原来在 evScopeT 里每人取一次） */
     const W6 = (P.util && P.util.sixW) ? P.util.sixW() : { m1: 0.42, m2: 0.20, m3: 0.10, m4: 0.14, m5: 0.06, m6: 0.08 };
-    const END_Y = 2026;
+    /* 归一化分母的截止年：旧值硬编码 2026，配合 seriesCum 的年末锚点
+       （f=2026.0 = 截至 2025 年末），2026 全年增量被排除在分母之外，
+       播放中 ratio 提前封顶。改为「快照年 + 1」（f=2027.0 = 截至 2026 年末）。 */
+    const END_Y = (parseInt((M.meta && M.meta.updated) || '', 10) || 2026) + 1;
     /* 六维单独筛选：直接用该维度的维度分作为基准分，再乘同一条年度进度曲线，
        这样「只看 M3」的竞速图里条形只按大赛表现这一维比拼。 */
     const dimMode = (dim && ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'].indexOf(dim) >= 0);
