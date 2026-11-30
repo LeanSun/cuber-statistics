@@ -3119,26 +3119,33 @@
     d[mi] = Math.round((tot - s) * 100) / 100;
     return d;
   }
+  /* 公式区（2026-11-30 第五轮重设）：只放与模型同构的核心定义式。
+     此前把 18 项用 underbrace 全塞进公式，标签互相叠压、挤成三行，而且与下方
+     表格的「贡献」列完全重复。逐项代入交给表格承担——每一行就是一条
+     「1000 × κ × (v/v*) = 贡献」的代入式，既直观又不会挤。 */
   function fxDimEq(dn, en) {
-    const rows = FX_DIMS[dn], disp = fxDisp(rows, 6, FX_TOT[dn]);
-    const PER = 6, terms = rows.map(function (r, i) {
-      return '\\underbrace{' + fx2(disp[i]) + '}_{' + (en ? '\\text{' + r[2] + '}' : '\\text{' + r[1] + '}') + '}';
-    });
-    const lines = [];
-    for (let i = 0; i < terms.length; i += PER) lines.push(terms.slice(i, i + PER).join('+'));
-    return '$$\\begin{aligned}s_{' + dn + '}&=1000\\sum_{e}\\kappa_{e}\\frac{v_{e}}{v_{e}^{*}}=1000\\Big[' + lines[0] +
-      '\\\\' + lines.slice(1).map(function (l) { return '&\\quad+' + l; }).join('\\\\') +
-      '\\Big]=' + fx2(FX_TOT[dn]) + '\\end{aligned}$$';
+    return '$$s_{' + dn + '}=1000\\sum_{e}\\kappa_{e}\\frac{v_{e}}{v_{e}^{*}},\\qquad ' +
+      '\\kappa_{e}=\\frac{10}{\\mathrm{rank}_{e}},\\qquad v_{e}^{*}=\\text{' + (en ? 'field leader' : '该项目榜首') + '}$$';
   }
+  /* 带数据条的分析表：贡献列内嵌横条（长度 = 该项 ÷ 全表最大项），
+     榜首项高亮、停办项淡化；v/v* 单元格里画一条细进度线，
+     这样「1000.00 vs 0.01」「100% vs 0.025%」一眼就能读出量级。 */
   function fxDimTable(dn, en) {
     const rows = FX_DIMS[dn], disp = fxDisp(rows, 6, FX_TOT[dn]);
+    const maxC = Math.max.apply(null, rows.map(function (r) { return r[6]; }));
+    const maxR = Math.max.apply(null, rows.map(function (r) { return r[5]; }));
     let h = '<div class="md-ex-tbwrap"><table class="md-ex-tb md-ex-tb-fx"><thead><tr>' +
-      '<th scope="col">' + esc(en ? 'Event' : '项目') + '</th><th scope="col" class="num">' + esc(en ? 'rank' : 'rank（官方序位）') + '</th>' +
-      '<th scope="col" class="num">κ = 10/rank</th><th scope="col" class="num">v / v*</th><th scope="col" class="num">' + esc(en ? 'Contribution' : '贡献 = 1000·κ·(v/v*)') + '</th></tr></thead><tbody>';
+      '<th scope="col">' + esc(en ? 'Event' : '项目') + '</th><th scope="col" class="num">' + esc(en ? 'rank' : 'rank') + '</th>' +
+      '<th scope="col" class="num">κ = 10/rank</th><th scope="col" class="num">v / v*</th>' +
+      '<th scope="col" class="num">' + esc(en ? 'Contribution = 1000·κ·(v/v*)' : '贡献 = 1000·κ·(v/v*)') + '</th></tr></thead><tbody>';
     rows.forEach(function (r, i) {
-      h += '<tr' + (r[3] >= 990 ? ' class="fx-retired"' : '') + '><td>' + esc(en ? r[2] : r[1]) + '</td><td class="num">' + r[3] + '</td>' +
-        '<td class="num">' + U.fmt(r[4], r[4] < 0.1 ? 4 : 4) + '</td><td class="num">' + fxPct(r[5]) + '</td>' +
-        '<td class="num"><b>' + fx2(disp[i]) + '</b></td></tr>';
+      const c = disp[i], cb = Math.max(0, Math.min(100, c / maxC * 100));
+      const vb = Math.max(0, Math.min(100, r[5] / maxR * 100));
+      const cls = (r[3] >= 990 ? 'fx-retired' : '') + (c >= maxC * 0.5 ? ' fx-peak' : '');
+      h += '<tr' + (cls ? ' class="' + cls.trim() + '"' : '') + '><td class="fx-ev">' + esc(en ? r[2] : r[1]) + '</td>' +
+        '<td class="num">' + r[3] + '</td><td class="num">' + U.fmt(r[4], 4) + '</td>' +
+        '<td class="num fx-vr"><span class="fx-vbar" style="width:' + vb.toFixed(1) + '%"></span><span>' + fxPct(r[5]) + '</span></td>' +
+        '<td class="num fx-cr"><span class="fx-cbar" style="width:' + cb.toFixed(1) + '%"></span><b>' + fx2(c) + '</b></td></tr>';
     });
     h += '</tbody><tfoot><tr><td colspan="4">' + esc(en ? 'M' + dn + ' total (18 events, all expanded)' : 'M' + dn + ' 合计（18 项逐项相加）') + '</td>' +
       '<td class="num"><b>' + fx2(FX_TOT[dn]) + '</b></td></tr></tfoot></table></div>';
@@ -3147,12 +3154,17 @@
   function fxM5Table(en) {
     const rows = FX_DIMS[5].filter(function (r) { return r[0] !== 'magic'; });
     const disp = fxDisp(rows, 4, FX_TOT[5] * 1.7);   /* Σk = 17K = 892.13，展示值平衡到最大项 */
+    const maxC = Math.max.apply(null, rows.map(function (r) { return r[5]; }));
     let h = '<div class="md-ex-tbwrap"><table class="md-ex-tb md-ex-tb-m5"><thead><tr>' +
       '<th scope="col">' + esc(en ? 'Event' : '项目') + '</th><th scope="col">' + esc(en ? 'Track' : '选轨') + '</th>' +
-      '<th scope="col" class="num">k = 100·WR/PB</th><th scope="col" class="num">' + esc(en ? 'Contribution' : '贡献 = (10/17)·k') + '</th></tr></thead><tbody>';
+      '<th scope="col" class="num">k = 100·WR/PB</th><th scope="col" class="num">' + esc(en ? 'Contribution = (10/17)·k' : '贡献 = (10/17)·k') + '</th></tr></thead><tbody>';
     rows.forEach(function (r, i) {
-      h += '<tr><td>' + esc(en ? r[2] : r[1]) + '</td><td>' + esc(en ? (FX_TRACK[r[0]] === '单次' ? 'single' : (FX_TRACK[r[0]] === '取优' ? 'best of' : 'average')) : FX_TRACK[r[0]]) + '</td>' +
-        '<td class="num">' + U.fmt(disp[i], 2) + '</td><td class="num"><b>' + fx2(r[5]) + '</b></td></tr>';
+      const cb = Math.max(0, Math.min(100, r[5] / maxC * 100));
+      const cls = r[5] >= maxC * 0.5 ? ' fx-peak' : '';
+      h += '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td class="fx-ev">' + esc(en ? r[2] : r[1]) + '</td>' +
+        '<td class="fx-track">' + esc(en ? (FX_TRACK[r[0]] === '单次' ? 'single' : (FX_TRACK[r[0]] === '取优' ? 'best of' : 'average')) : FX_TRACK[r[0]]) + '</td>' +
+        '<td class="num">' + U.fmt(disp[i], 2) + '</td>' +
+        '<td class="num fx-cr"><span class="fx-cbar" style="width:' + cb.toFixed(1) + '%"></span><b>' + fx2(r[5]) + '</b></td></tr>';
     });
     h += '</tbody><tfoot><tr><td colspan="2">' + esc(en ? 'Σk (17 active events)' : 'Σk（17 个现役项目）') + '</td>' +
       '<td class="num"><b>' + fx2(FX_TOT[5] * 1.7) + '</b></td><td class="num"><b>' + fx2(FX_TOT[5]) + '</b></td></tr></tfoot></table></div>';
@@ -3196,6 +3208,10 @@
         ? 'Scope: full field, combined track, as-of 2026, all genders. κ = 10/rank from the official WCA event order (retired Magic uses rank band 190 then ×0.85); v* is the field leader of this event under the same scope; contribution = 1000 × κ × (v/v*). ' + V[dn]
         : '口径：全量 · 合计轨 · as-of 2026 · 不筛性别。κ = 10 ÷ rank，rank 取 WCA 官方项目序位（停办的魔板按 190 档再 ×0.85）；v* 是同口径下该项目的全场榜首值；贡献 = 1000 × κ × (v/v*)。' + V[dn]) + '</p>';
       h += '<div class="md-ex-eq">' + fxDimEq(dn, en) + '</div>';
+      h += '<div class="md-ex-hint">' + (en
+        ? 'Substitute event by event — each row below is 1000 × κ × (v / v*), and all ' + FX_DIMS[dn].length + ' rows add up to '
+        : '逐项代入 → 下表每一行就是 1000 × κ × (v / v*)，' + FX_DIMS[dn].length + ' 行相加正好等于 ') +
+        '<b>' + fx2(FX_TOT[dn]) + '</b>' + (en ? '. Bars are scaled to the largest event.' : '。横条长度按该项占最大项的比例绘制。') + '</div>';
       h += fxDimTable(dn, en);
       if (dn === 1) h += fxVVStarNote(en);
     } else {
@@ -3205,6 +3221,10 @@
         : 'M5 不按榜首归一，用 Kinch 绝对刻度：k = 100 × WR ÷ PB（选轨见下表），17 个现役项目等权平均后 ×10；魔板已停办，不计入均值。') + '</p>';
       h += '<div class="md-ex-eq">$$s_{5}=10K,\\qquad K=\\frac{1}{17}\\sum_{e=1}^{17}k_{e}=\\frac{' + SUMK + '}{17}=52.478,\\qquad s_{5}=10\\times52.478=524.78$$</div>';
       h += '<div class="md-ex-eq">$$' + (en ? '\\text{one event: }' : '\\text{单项目：}') + 'k_{3\\times3}=100\\times\\frac{\\text{WR}}{\\text{PB}}=63.47\\;\\Longrightarrow\\;s_{5,e}=\\frac{10}{17}\\times63.47=37.34$$</div>';
+      h += '<div class="md-ex-hint">' + (en
+        ? 'Substitute event by event — each row below is k = 100 × WR ÷ PB; the 17 active events average to '
+        : '逐项代入 → 下表每行就是 k = 100 × WR ÷ PB，17 个现役项目等权平均得 ') +
+        '<b>K = 52.478</b>' + (en ? ', then ×10. Bars are scaled to the largest event.' : '，再 ×10 就是 s₅。横条长度按该项占最大项的比例绘制。') + '</div>';
       h += fxM5Table(en);
     }
     return h;

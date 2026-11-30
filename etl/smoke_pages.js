@@ -2299,6 +2299,12 @@ if (P.sixdimTableHtml) {
       const dn = idx + 1;
       ok(hh.indexOf('class="md-ex"') >= 0, sec + ' 章有算分实例块');
       ok(hh.indexOf('md-ex-tb') >= 0, sec + ' 章有逐项目来源表');
+      /* 第五轮 UI：分析表必须有数据条（贡献 fx-cbar；v/v* 进度线 fx-vbar 仅比值维），
+         峰值项目高亮 fx-peak，公式→表格之间有逐项代入引导句 md-ex-hint。 */
+      ok(hh.indexOf('fx-cbar') >= 0, sec + ' 章贡献列内嵌数据条');
+      if (dn !== 5) ok(hh.indexOf('fx-vbar') >= 0, sec + ' 章 v/v* 列有达成进度线');
+      ok(hh.indexOf('fx-peak') >= 0, sec + ' 章高亮了占最大项 ≥50% 的峰值项目');
+      ok(hh.indexOf('md-ex-hint') >= 0, sec + ' 章有「逐项代入」引导句（公式与表格分层）');
       const exPart = hh.slice(hh.indexOf('class="md-ex"'));
       ok(exPart.indexOf('其余') < 0, sec + ' 章算例不出现「其余 N 项」合并');
       if (dn !== 5) ok((hh.match(/<tbody>/g) || []).length === 1 && /18 项逐项相加/.test(hh), sec + ' 章表格 18 项全展开');
@@ -2323,6 +2329,16 @@ if (P.sixdimTableHtml) {
         }
       }
     });
+    /* 第五轮排版重设：逐维公式精简为一条定义式，18 项 underbrace 展开已移除
+       （与表格贡献列重复且叠字）；CSS 用数据条填满原来右对齐数字列的空白走廊。 */
+    const exSrc5 = fs.readFileSync(path.join(ROOT, 'js/pages-extra.js'), 'utf8');
+    const eqFn = exSrc5.slice(exSrc5.indexOf('function fxDimEq'), exSrc5.indexOf('function fxDimTable'));
+    ok(eqFn.indexOf('underbrace') < 0 && eqFn.indexOf('field leader') >= 0,
+      '逐维公式已精简为一条定义式（不再 18 项 underbrace 挤成三行）');
+    const cssSrc5 = fs.readFileSync(path.join(ROOT, 'css/style.css'), 'utf8');
+    ok(/\.fx-cbar\{/.test(cssSrc5) && /\.fx-vbar\{/.test(cssSrc5) && /tr\.fx-peak/.test(cssSrc5) &&
+      /th:not\(:last-child\),\.md-ex-tb td:not\(:last-child\)\{border-right/.test(cssSrc5),
+      '分析表 CSS 含数据条 / v·v* 进度线 / 峰值高亮 / 纵向分隔线');
     const hW = tryRender('参数设置页权重章', () => P.model(Object.assign({}, base, { mdSection: 'weights' })));
     ok(hW.indexOf('2025.86') >= 0 && hW.indexOf('1926.82') >= 0 && hW.indexOf('99.04') >= 0,
       '权重章算例：六套预设 t 与极差 99.04');
