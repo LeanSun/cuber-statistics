@@ -169,6 +169,52 @@ def make_ico(path):
         f.write(ico)
 
 
+def read_cfg():
+    with open(DATA, encoding='utf-8') as f:
+        txt = f.read()
+    i = txt.find('var CFG = ')
+    return json.JSONDecoder().raw_decode(txt, i + len('var CFG = '))[0]
+
+
+def api_json(path, obj):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump(obj, f, ensure_ascii=False, separators=(',', ':'))
+
+
+def read_all_top(n=500):
+    """从 data.js 读出前 n 名（id / name / country / score），供静态页与 API 用。"""
+    with open(DATA, encoding='utf-8') as f:
+        s = f.read()
+    dec = json.JSONDecoder()
+    out = []
+    j = s.find('var COLS = ')
+    if j >= 0:
+        cols, _ = dec.raw_decode(s, j + len('var COLS = '))
+        k = s.rfind(')(PLAYERS, COLS, ')
+        keys, _ = dec.raw_decode(s, s.find('[', k))
+        ii, ni, ci, si = keys.index('id'), keys.index('name'), keys.index('country'), keys.index('six')
+        for r in range(min(len(cols[0]), n)):
+            six = cols[si][r]
+            score = (six[6] / 100.0) if isinstance(six, list) and len(six) > 6 else 0
+            out.append((cols[ii][r], cols[ni][r], cols[ci][r], score))
+    else:
+        j = s.find('var SLIM = ')
+        if j >= 0:
+            keys, _ = dec.raw_decode(s, s.find('[', s.find('var SLIM_KEYS = ')))
+            ii, ni, ci, si = keys.index('id'), keys.index('name'), keys.index('country'), keys.index('six')
+            for row in first_array('var SLIM = ', n):
+                six = row[si] if si < len(row) else None
+                score = six[6] if isinstance(six, list) and len(six) > 6 else 0
+                out.append((row[ii], row[ni], row[ci], score))
+    return out
+
+
+def vig(netloc_path, title, desc, body, spa_hash):
+    """与 page() 同款外壳，层级深两级（seo/xxx/）时把 ../ 换成 ../../。"""
+    return page(None, title, desc, body, spa_hash).replace('href="../', 'href="../../')
+
+
 def main():
     meta, rows = read_data()
     updated = meta.get('updated', '')
@@ -240,8 +286,114 @@ def main():
         with open(os.path.join(SEO_DIR, slug + '.html'), 'w', encoding='utf-8') as f:
             f.write(page(slug, title, desc, body, spa))
 
+    # ---- 静态 JSON API（无 JS 也能读：Top100 / meta / 项目榜） ----
+    full = read_all_top(500)
+    api_json(os.path.join(ROOT, 'api', 'top100.json'), {
+        'updated': updated, 'version': version,
+        'items': [{'rank': i + 1, 'id': pid, 'name': n, 'country': c, 'score': round(sc, 2)}
+                  for i, (pid, n, c, sc) in enumerate(full[:100])]})
+    api_json(os.path.join(ROOT, 'api', 'meta.json'), {
+        'updated': updated, 'version': version, 'players': players,
+        'events': meta.get('events'), 'comps': meta.get('comps'),
+        'weights': weights, 'names': meta.get('sixNames', {})})
+
+    # ---- 选手静态页（前 200 名） ----
+    player_dir = os.path.join(SEO_DIR, 'player')
+    os.makedirs(player_dir, exist_ok=True)
+    for i, (pid, n, c, sc) in enumerate(full[:200]):
+        body = ('<h2>历史地位</h2><table><thead><tr><th scope="col">指标</th><th scope="col">数值</th></tr></thead><tbody>'
+                '<tr><td>世界排名</td><td class="num">%d</td></tr>'
+                '<tr><td>国家 / 地区</td><td>%s</td></tr>'
+                '<tr><td>六维加权总分</td><td class="num">%s</td></tr></tbody></table>'
+                '<p>该选手的逐维分数、纪录链、领奖台与项目分布在交互版中查看。</p>' % (i + 1, esc(c), '%.2f' % sc))
+        with open(os.path.join(player_dir, pid + '.html'), 'w', encoding='utf-8') as f:
+            f.write(vig(None, '%s · 魔方历史地位' % n,
+                        '%s（%s）六维加权总分 %.2f，世界第 %d。' % (n, c, sc, i + 1),
+                        body, '#/player/' + pid))
+
+    # ---- 国家落地页（榜首所在国家，按 Top500 出现频次取前 40） ----
+    by_country = {}
+    for pid, n, c, sc in full:
+        by_country.setdefault(c, []).append((n, sc, pid))
+    country_dir = os.path.join(SEO_DIR, 'country')
+    os.makedirs(country_dir, exist_ok=True)
+    country_codes = []
+    cfg_countries = cfg.get('countries', {}) if 'cfg' in dir() else read_cfg().get('countries', {})
+    def iso2_of(name):
+        # countries 表双向都映射到「国家全名」：'AU'→'Australia'、'Australia'→'Australia'
+        # 所以只取长度为 2 的那一侧键作为 ISO2
+        if len(name) == 2 and name.upper() == name: return name
+        for k, val in cfg_countries.items():
+            if len(k) == 2 and k.upper() == k and val == name: return k
+        return None
+    for c, arr in sorted(by_country.items(), key=lambda kv: -len(kv[1]))[:40]:
+        iso = iso2_of(c)
+        if not iso: continue
+        code = iso
+        country_codes.append(code)
+        rows_c = '\n'.join('<tr><td class="num">%d</td><td>%s</td><td class="num">%.2f</td></tr>' % (j + 1, esc(nn), ss)
+                           for j, (nn, ss, _) in enumerate(arr[:20]))
+        body = ('<h2>该国历史前 20</h2><table><thead><tr><th scope="col" class="num">#</th>'
+                '<th scope="col">选手</th><th scope="col" class="num">总分</th></tr></thead><tbody>'
+                + rows_c + '</tbody></table><p>共 %d 位选手进入本站前 500。</p>' % len(arr))
+        with open(os.path.join(country_dir, code + '.html'), 'w', encoding='utf-8') as f:
+            f.write(vig(None, '%s · 魔方选手榜' % c,
+                        '%s 选手在 Cube GOAT 历史地位排名中的表现与国家榜摘要。' % c,
+                        body, '#/rank?country=' + code))
+
+    # ---- 项目落地页（CFG.eventBoards 里有交付的项目榜） ----
+    cfg = read_cfg()
+    event_boards = cfg.get('eventBoards', {})
+    event_dir = os.path.join(SEO_DIR, 'event')
+    os.makedirs(event_dir, exist_ok=True)
+    event_codes = []
+    for ev, board in sorted(event_boards.items()):
+        if not ev or not board:
+            continue
+        event_codes.append(ev)
+        items = board if isinstance(board, list) else (board.get('rows') or [])
+        rows_e = '\n'.join('<tr><td class="num">%d</td><td>%s</td><td class="num">%.2f</td></tr>' % (
+            j + 1, esc(str(x[0] if isinstance(x, (list, tuple)) else x.get('name', ''))),
+            float(x[1] if isinstance(x, (list, tuple)) else x.get('score', 0)) or 0)
+            for j, x in enumerate(items[:20]))
+        body = ('<h2>项目历史榜</h2><table><thead><tr><th scope="col" class="num">#</th>'
+                '<th scope="col">选手</th><th scope="col" class="num">总分</th></tr></thead><tbody>'
+                + rows_e + '</tbody></table>')
+        with open(os.path.join(event_dir, ev + '.html'), 'w', encoding='utf-8') as f:
+            f.write(vig(None, '%s · 项目历史榜' % ev,
+                        '%s 项目的历史最强选手与六维评分口径。' % ev,
+                        body, '#/rank?g=' + ev))
+
+    # ---- 变更日志 + RSS（每周数据更新的机器可读入口） ----
+    changelog_body = ('<h2>最近一次数据更新</h2><p>快照日期：%s · WCA 导出版本：%s · '
+                      '可排名选手 %s 人。</p><p>本站每周一自动从 WCA 官方导出重建全部评分与榜单；'
+                      '机器可读入口见 <a href="../api/top100.json">api/top100.json</a>。</p>' % (
+                          esc(updated), esc(version), f'{players:,}'))
+    with open(os.path.join(SEO_DIR, 'changelog.html'), 'w', encoding='utf-8') as f:
+        f.write(page('changelog', '数据更新日志', 'Cube GOAT 每周数据快照与评分重建的更新记录。',
+                     changelog_body, '#/rank'))
+    rss = ['<?xml version="1.0" encoding="UTF-8"?>',
+           '<rss version="2.0"><channel>',
+           '<title>Cube GOAT 数据更新</title>',
+           '<link>%s</link>' % SITE,
+           '<description>每周一从 WCA 官方导出重建的历史地位评分与榜单。</description>',
+           '<item><title>数据快照 %s</title>' % esc(updated),
+           '<link>%sseo/changelog.html</link>' % SITE,
+           '<guid isPermaLink="false">goat-%s</guid>' % esc(updated),
+           '<description>WCA 导出 %s，可排名选手 %s 人。</description>' % (esc(version), players),
+           '</item></channel></rss>']
+    with open(os.path.join(ROOT, 'feed.xml'), 'w', encoding='utf-8') as f:
+        f.write('\n'.join(rss) + '\n')
+
     urls = [(SITE, 'weekly', '1.0')] + [
         (SITE + 'seo/' + slug + '.html', 'weekly', '0.8') for slug, *_ in pages]
+    urls += [(SITE + 'seo/changelog.html', 'weekly', '0.6')]
+    urls += [(SITE + 'seo/player/' + pid + '.html', 'weekly', '0.5')
+             for pid, *_ in full[:200]]
+    urls += [(SITE + 'seo/country/' + c + '.html', 'weekly', '0.5')
+             for c in country_codes]
+    urls += [(SITE + 'seo/event/' + ev + '.html', 'weekly', '0.6')
+             for ev in event_codes]
     sitemap = ['<?xml version="1.0" encoding="UTF-8"?>',
                '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
     for loc, freq, pri in urls:
@@ -253,8 +405,8 @@ def main():
         f.write('\n'.join(sitemap) + '\n')
 
     make_ico(os.path.join(ROOT, 'favicon.ico'))
-    print('build_seo: 生成 %d 个静态页 + sitemap.xml + favicon.ico | Top20 %d 人 | 数据 %s' %
-          (len(pages), len(rows), updated))
+    print('build_seo: 生成 %d 主静态页 + %d 选手页 + %d 国家页 + %d 项目页 + API + RSS | 数据 %s' %
+          (len(pages), len(full[:200]), len(country_codes), len(event_codes), updated))
 
 
 if __name__ == '__main__':

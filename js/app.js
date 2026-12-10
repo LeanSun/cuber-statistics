@@ -126,7 +126,7 @@
     stackMode: '',
     scope: 'country', geo: '',
     pk: [], tlView: 'race', tlMode: 'cumulative', tlFy: 0, tlStep: 'day', tlMetric: 'overall', tlLane: 'single', tlSmooth: false, tlPlaying: false, tlRegion: '', tlCountry: '', tlDim: '', msPopOpen: false,
-    topicTab: 'rec', topicStat: '', otherTab: 'king', nationMetric: 'total', counterZero: 'wr', topicBoard: '', dimSel: '',
+    topicTab: 'rec', topicStat: '', otherTab: 'king', nationMetric: 'total', counterZero: 'wr', topicBoard: '', dimSel: '', cohort: 'all',
     /* 维度模式下的「只看有分」开关：默认 false = 保留全池（无分者垫底），
        因为 M1/M3/M4/M6 是成就型维度，全库只有几百到几千人有分，
        硬砍会让「单项目 + 单维度」只剩几个人，看起来像筛选坏了。 */
@@ -616,6 +616,8 @@
     if (route === 'rank' || route === 'timeline' || route === 'topics') {
       if (q.g) state.group = q.g;
       if (q.country) state.geo = q.country;
+      if (q.gender) state.gender = q.gender;
+      if (q.type) state.recType = q.type;
     }
     if (route === 'topics' && q.tab) state.topicTab = q.tab;
   }
@@ -937,6 +939,32 @@
     el.innerHTML = (geoLabel ? '<b>' + esc(geoLabel) + '</b> · ' : '') + esc(main) + (note ? ' <span class="muted">' + esc(note) + '</span>' : '');
   }
 
+  /* ---------- URL 状态同步 ----------
+     把三个榜单页的关键筛选写回 hash query，使「分享当前视图」得到真正一致的页面。
+     只在值变化时替换 history（replaceState），不产生新历史记录，也不触发 hashchange。 */
+  let urlSyncGuard = false;
+  function syncStateUrl(route, q) {
+    if (route !== 'rank' && route !== 'timeline' && route !== 'topics') return;
+    const next = {};
+    ['g', 'country', 'gender', 'type', 'tab'].forEach(function (k) {
+      if (q[k]) next[k] = q[k];
+    });
+    if (state.group && state.group !== 'all') next.g = state.group;
+    else if (state.evSel && state.evSel.length === 1) next.g = state.evSel[0];
+    if (state.geo) next.country = state.geo;
+    if (state.gender && state.gender !== 'all') next.gender = state.gender;
+    if (state.recType && state.recType !== 'all') next.type = state.recType;
+    if (route === 'topics' && state.topicTab && state.topicTab !== 'rec') next.tab = state.topicTab;
+    const qs = Object.keys(next).sort().map(function (k) {
+      return encodeURIComponent(k) + '=' + encodeURIComponent(next[k]);
+    }).join('&');
+    const base = '#/' + route + (qs ? '?' + qs : '');
+    if (location.hash === base) return;
+    urlSyncGuard = true;
+    try { history.replaceState(null, '', location.pathname + location.search + base); } catch (e) { }
+    setTimeout(function () { urlSyncGuard = false; }, 0);
+  }
+
   /* ---------- 主渲染 ---------- */
   function render(keepScroll) {
     const r = parseHash();
@@ -944,6 +972,7 @@
     const prev = lastRoute;
     if (route === 'model' && r.anchor) state.mdSection = r.anchor;
     applyRouteQuery(route, r.q, location.hash || '');
+    if (!urlSyncGuard) syncStateUrl(route, r.q);
 
     const sy = window.scrollY;
     applyStaticI18n();
@@ -1031,6 +1060,83 @@
     void el.offsetWidth;
     el.classList.add('flash');
   }
+
+  /* ---------- 收藏夹（localStorage，仅存 id，不依赖后端） ---------- */
+  const FAV_KEY = 'goat-favs-v1';
+  function getFavs() {
+    try { const a = JSON.parse(localStorage.getItem(FAV_KEY) || '[]'); return Array.isArray(a) ? a : []; }
+    catch (e) { return []; }
+  }
+  function setFavs(a) { try { localStorage.setItem(FAV_KEY, JSON.stringify(a)); } catch (e) { } }
+  function toggleFav(id) {
+    const a = getFavs(), i = a.indexOf(id);
+    if (i >= 0) a.splice(i, 1); else a.push(id);
+    setFavs(a);
+    return i < 0;
+  }
+  window.GOAT_FAVS = { get: getFavs, toggle: toggleFav };
+
+  /* ---------- Cmd+K 全局命令面板 ----------
+     复用 searchAll 的 O(n) 逻辑，不另起索引；页面任意位置按 Ctrl/⌘+K 打开。 */
+  let paletteEl = null;
+  function ensurePalette() {
+    if (paletteEl) return paletteEl;
+    const el = document.createElement('div');
+    el.className = 'cmd-palette'; el.id = 'cmdPalette'; el.hidden = true;
+    el.innerHTML = '<div class="cmd-backdrop"></div><div class="cmd-box" role="dialog" aria-modal="true" aria-label="' + esc(t('cmd.title')) + '">' +
+      '<div class="cmd-input-wrap"><span aria-hidden="true">⌕</span>' +
+      '<input id="cmdInput" type="search" autocomplete="off" placeholder="' + esc(t('cmd.ph')) + '"></div>' +
+      '<div id="cmdResults" class="cmd-results"></div>' +
+      '<div class="cmd-hint">' + esc(t('cmd.hint')) + '</div></div>';
+    document.body.appendChild(el);
+    el.querySelector('.cmd-backdrop').addEventListener('click', function () { el.hidden = true; });
+    const inp = el.querySelector('#cmdInput');
+    let timer = null, seq = 0;
+    inp.addEventListener('input', function () {
+      const q = (inp.value || '').trim().toLowerCase();
+      const my = ++seq;
+      const box = el.querySelector('#cmdResults');
+      clearTimeout(timer);
+      if (!q) { box.innerHTML = ''; return; }
+      timer = setTimeout(function () {
+        searchAll(q, q.replace(/^#/, ''), 10).then(function (hits) {
+          if (my !== seq) return;
+          box.innerHTML = hits.length ? hits.map(function (p) {
+            const go = p.roster ? '#' : '#/player/' + p.id;
+            return '<a class="cmd-item" href="' + go + '" data-cmd-close>' +
+              '<span class="cmd-name">' + esc(p.name) + '</span>' + P.util.flag(p.country) +
+              '<span class="tiny muted">' + U.fmt(p.overall, 1) + '</span></a>';
+          }).join('') : '<p class="tiny muted">' + esc(t('ui.noresult')) + '</p>';
+        });
+      }, 120);
+    });
+    boxAddQuick(el);
+    paletteEl = el;
+    return el;
+  }
+  function boxAddQuick(el) {
+    const box = el.querySelector('#cmdResults');
+    box.innerHTML = [
+      ['#/rank', 'nav.rank'], ['#/timeline', 'nav.timeline'],
+      ['#/topics', 'nav.topics'], ['#/model', 'nav.model']
+    ].map(function (x) {
+      return '<a class="cmd-item" href="' + x[0] + '" data-cmd-close><span class="cmd-name">' +
+        esc(t(x[1])) + '</span><span class="tiny muted">↵</span></a>';
+    }).join('');
+  }
+  document.addEventListener('keydown', function (e) {
+    if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) {
+      e.preventDefault();
+      const el = ensurePalette();
+      el.hidden = !el.hidden;
+      if (!el.hidden) { const i = el.querySelector('#cmdInput'); i.value = ''; boxAddQuick(el); i.focus(); }
+      return;
+    }
+    if (e.key === 'Escape' && paletteEl && !paletteEl.hidden) { paletteEl.hidden = true; return; }
+  });
+  document.addEventListener('click', function (e) {
+    if (e.target.closest && e.target.closest('[data-cmd-close]') && paletteEl) paletteEl.hidden = true;
+  });
 
   /* ---------- 页面交互挂载 ---------- */
   function mount(route) {
@@ -1168,8 +1274,6 @@
         if (tx) tx.textContent = st === 'pause' ? t('tl.pause') : (st === 'replay' ? t('tl.replay') : t('tl.play'));
       }
       if (range) range.addEventListener('input', function () { setFyFromRange(range); setPlayBtn(); });
-      /* 导出按钮（PNG / SVG）的点击统一由页尾的委托监听处理，见「时间轴导出菜单」——
-         菜单节点每次 render 都会重建，绑在这里会随 DOM 一起被丢掉。 */
       /* ★ 播放循环抽成具名函数（2026-11-01 用户反馈「播放中改筛选，竞速图就停住了」）：
          render() 会把整页 innerHTML 换掉，range / box / lab 全部变成新节点，而旧的
          rAF 循环闭包里还攥着上一批**已经脱离文档**的节点 —— 它仍在跑，但画的、写的
@@ -1726,7 +1830,7 @@
   /* ---------- 全局事件委托 ---------- */
   /* ⚠ 这里少一个选择器，对应的按钮就「点了没反应」——2026-10-27 的六维筛选按钮
      正是因为漏了 [data-dim]/[data-tldim]，事件委托根本收不到点击，才表现为「加了按钮但没功能」。 */
-  const DELEGATE = '[data-sort],[data-page],[data-expand],[data-prow],[data-tab],[data-type],[data-stack],[data-dim],[data-dimonly],[data-tldim],[data-pkadd],[data-pkrm],[data-pktrayrm],[data-pktrayclear],[data-toggle],[data-expandall],[data-goto],[data-group],[data-gender],[data-retired],[data-tlmode],[data-tlview],[data-tlstep],[data-tlmetric],[data-tllane],[data-topic],[data-topicboard],[data-other],[data-nation],[data-scope],[data-continent],[data-evpick],[data-evtab],[data-evtoggle],[data-evall],[data-evnone],[data-evsave],[data-gload],[data-gdel],[data-reclevel],[data-rectype],[data-podtier],[data-mdanchor],[data-mdsec],[data-msimport],[data-msreset],[data-msdel],[data-msedit],[data-msunhide],[data-msjump],[data-copy]';
+  const DELEGATE = '[data-sort],[data-page],[data-expand],[data-prow],[data-tab],[data-type],[data-stack],[data-dim],[data-dimonly],[data-tldim],[data-pkadd],[data-pkrm],[data-pktrayrm],[data-pktrayclear],[data-toggle],[data-expandall],[data-goto],[data-group],[data-gender],[data-retired],[data-tlmode],[data-tlview],[data-tlstep],[data-tlmetric],[data-tllane],[data-topic],[data-topicboard],[data-other],[data-nation],[data-scope],[data-continent],[data-evpick],[data-evtab],[data-evtoggle],[data-evall],[data-evnone],[data-evsave],[data-gload],[data-gdel],[data-reclevel],[data-rectype],[data-podtier],[data-mdanchor],[data-mdsec],[data-msimport],[data-msreset],[data-msdel],[data-msedit],[data-msunhide],[data-msjump],[data-copy],[data-fav],[data-share]';
 
   /* ★ 2026-11-07：纪录 / 领奖台明细行以前是纯 <div data-toggle>，可点却不可聚焦、
      也没有展开状态播报。抽成公用函数，让 click 与 Enter/Space 走同一条路径。 */
@@ -1747,58 +1851,6 @@
     toggleRec(el);
   });
 
-  /* ---- 时间轴导出菜单（2026-11-30 加 SVG）----
-     按钮 + 两个菜单项都挂在 #view 里，render() 一换 DOM 就全没了，
-     所以用 document 级委托：只注册一次，节点重建多少次都不影响。
-     真正的绘制在 pages-extra 的 P.tlExport（只有那边拿得到 ECharts 实例）。 */
-  document.addEventListener('click', function (e) {
-    const closeMenu = function () {
-      const m = document.getElementById('tlExpMenu');
-      if (m) m.hidden = true;
-      const b = document.getElementById('tlExport');
-      if (b) b.setAttribute('aria-expanded', 'false');
-    };
-    const item = e.target.closest ? e.target.closest('#tlExpMenu button[data-fmt]') : null;
-    const btn = e.target.closest ? e.target.closest('#tlExport') : null;
-    if (btn) {
-      const m = document.getElementById('tlExpMenu');
-      if (m) {
-        m.hidden = !m.hidden;
-        btn.setAttribute('aria-expanded', m.hidden ? 'false' : 'true');
-        /* 默认右对齐（贴按钮右边界）。窄屏上按钮靠左时，188px 的菜单会顶出屏幕左边，
-           这时改成左对齐；两端都放不下就夹在视口内。 */
-        if (!m.hidden) {
-          m.style.left = 'auto'; m.style.right = '0';
-          let r = m.getBoundingClientRect();
-          if (r.left < 8) {
-            m.style.right = 'auto'; m.style.left = '0';
-            r = m.getBoundingClientRect();
-            if (r.right > window.innerWidth - 8) {
-              m.style.left = Math.round(8 - r.left) + 'px';
-            }
-          }
-        }
-      }
-      return;
-    }
-    if (item) {
-      const fmt = item.getAttribute('data-fmt');
-      closeMenu();
-      const bx = document.getElementById('tlChart');
-      if (bx && P.tlExport) P.tlExport(bx, document.getElementById('tlExport'), fmt);
-      return;
-    }
-    closeMenu();
-  });
-  document.addEventListener('keydown', function (e) {
-    if (e.key !== 'Escape') return;
-    const m = document.getElementById('tlExpMenu');
-    if (!m || m.hidden) return;
-    m.hidden = true;
-    const b = document.getElementById('tlExport');
-    if (b) { b.setAttribute('aria-expanded', 'false'); b.focus(); }
-  });
-
   document.addEventListener('click', function (e) {
     const el = e.target.closest ? e.target.closest(DELEGATE) : null;
 
@@ -1815,6 +1867,22 @@
 
     if (!el) return;
     if (el.hasAttribute('data-copy')) { copyText(el.getAttribute('data-copy')); return; }
+    if (el.hasAttribute('data-fav')) {
+      const on = toggleFav(el.getAttribute('data-fav'));
+      el.classList.toggle('on', on);
+      el.setAttribute('aria-pressed', on ? 'true' : 'false');
+      toast(on ? t('fav.added') : t('fav.removed'));
+      return;
+    }
+    if (el.hasAttribute('data-share')) {
+      const url = location.href;
+      const txt = (M.meta && M.meta.sixNames) ? (document.title + ' — ' + url) : url;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(function () { toast(t('share.ok')); },
+          function () { toast(t('share.fail')); });
+      } else toast(t('share.fail'));
+      return;
+    }
     if (el.hasAttribute('data-goto')) { location.hash = el.getAttribute('data-goto'); return; }
 
     if (el.hasAttribute('data-msimport')) { msImport(); return; }
@@ -1971,6 +2039,7 @@
     if (el.hasAttribute('data-topicboard')) { state.topicBoard = el.getAttribute('data-topicboard'); render(true); return; }
     if (el.hasAttribute('data-other')) { state.otherTab = el.getAttribute('data-other'); render(true); return; }
     if (el.hasAttribute('data-nation')) { state.nationMetric = el.getAttribute('data-nation'); render(true); return; }
+    if (el.hasAttribute('data-cohort')) { state.cohort = el.getAttribute('data-cohort'); render(true); return; }
     if (el.hasAttribute('data-reclevel')) {
       const v = el.getAttribute('data-reclevel');
       view.querySelectorAll('[data-reclevel]').forEach(function (b) { b.classList.toggle('on', b === el); });

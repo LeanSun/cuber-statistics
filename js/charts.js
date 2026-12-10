@@ -943,63 +943,6 @@
       };
     }
     const cats = laneData.map(function (L) { return L.label; });
-  /* 2026-11-30 导出模式：导出图里每个色块都要能读出完整持有者（保持时间再短也不许省略）。
-     屏幕上段内放不下的名字被省略号截断 —— 导出没有交互、没有 tooltip 兜底，
-     所以：块加高、名字放得下就进块（附持有天数/日期区间），放不下就画到段外
-     （同一泳道上下交替 + 引线），tooltip 里的天数也一并画进图。 */
-  const EXP = !!opts.exportMode;
-  /* 导出模式：所有段外置标签的全局布局（预计算一次，renderItem 逐段查表）。
-     老办法用「上下交替两行」，几十个密集短段的标签会全堆在一起互相压字；
-     这里按泳道分组、按 x 排序，贪心分配到 6 个垂直层（上1/下1/上2/下2/上3/下3），
-     同层内保证水平间距 —— 再密的段也能逐条读清。 */
-  let expLayout = null;
-  function computeExpLayout(api) {
-    const nameFont = '600 12.5px "Segoe UI",system-ui,sans-serif';
-    const outFont = '600 11px "Segoe UI",system-ui,sans-serif';
-    const rowH = api.size([0, 1])[1] || 64;
-    const h = Math.max(26, Math.min(40, rowH * 0.6));
-    const items = data.map(function (d, i) {
-      const v = d.value, catIdx = v[1];
-      const s = api.coord([v[0], catIdx]), e = api.coord([v[2], catIdx]);
-      const x0 = Math.min(s[0], e[0]), x1 = Math.max(s[0], e[0]);
-      const w = x1 - x0;
-      const name = String(v[4] || '');
-      const nameW = name ? textW(name, nameFont) : 0;
-      const inside = !!(name && w >= nameW + 14);
-      const daysTxt = (v[6] || 0) + (LANE_I18N.day || '天');
-      const lab = name + ' · ' + daysTxt;
-      return { i: i, catIdx: catIdx, x0: x0, x1: x1, w: w, cx: (x0 + x1) / 2,
-        name: name, inside: inside, lab: inside ? '' : lab,
-        labW: inside ? 0 : textW(lab, outFont), level: 0, h: h };
-    });
-    /* 每条泳道独立分层：不同泳道在不同 y 行，彼此不会重叠 */
-    const byLane = {};
-    items.forEach(function (it) { (byLane[it.catIdx] = byLane[it.catIdx] || []).push(it); });
-    const LEVELS = [-1, 1, -2, 2, -3, 3];
-    Object.keys(byLane).forEach(function (k) {
-      const arr = byLane[k].filter(function (it) { return !it.inside && it.lab; });
-      arr.sort(function (a, b) { return a.cx - b.cx; });
-      const right = {};
-      LEVELS.forEach(function (L) { right[L] = -Infinity; });
-      arr.forEach(function (it) {
-        const half = it.labW / 2 + 5;
-        let chosen = LEVELS[0];
-        for (let li = 0; li < LEVELS.length; li++) {
-          const L = LEVELS[li];
-          if (right[L] + 3 <= it.cx - half) { chosen = L; break; }
-        }
-        /* 6 层都放不下（极密）时选当前最空的一层，至少不会系统性堆在同一点 */
-        if (right[chosen] + 3 > it.cx - half) {
-          let best = LEVELS[0];
-          LEVELS.forEach(function (L) { if (right[L] < right[best]) best = L; });
-          chosen = best;
-        }
-        right[chosen] = it.cx + half;
-        it.level = chosen;
-      });
-    });
-    return items;
-  }
     const data = [];
     const colorRows = laneSegColors(laneData);
     laneData.forEach(function (L, li) {
@@ -1030,12 +973,7 @@
       const catIdx = api.value(1);
       const start = api.coord([api.value(0), catIdx]);
       const end = api.coord([api.value(2), catIdx]);
-      /* 导出：布局只算一次，后续每段查表（renderItem 会被 echarts 反复调用） */
-      if (EXP && !expLayout) expLayout = computeExpLayout(api);
-      const lay = EXP && expLayout ? expLayout[params.dataIndex] : null;
-      /* 导出时块加高到行高的 44%（行高已加到 130，上下各留 ~37px 给 6 层标签），屏幕路径保持原样 */
-      const h = EXP ? Math.max(26, Math.min(40, api.size([0, 1])[1] * 0.44))
-                    : Math.min(laneH, api.size([0, 1])[1] * 0.78);
+      const h = Math.min(laneH, api.size([0, 1])[1] * 0.78);
       const rect = window.echarts.graphic.clipRectByRect(
         { x: start[0], y: start[1] - h / 2, width: Math.max(2, end[0] - start[0]), height: h },
         { x: params.coordSys.x, y: params.coordSys.y, width: params.coordSys.width, height: params.coordSys.height }
@@ -1089,75 +1027,8 @@
           });
         }
       }
-      /* 段内只画姓名（用户 2026-11-01 要求：国旗只出现在 tooltip 里，泳道图上不再画国旗）；
-         连续刷新多次的段在右端挂一枚「×N」角标，直接读出刷了几次。
-         2026-11-30 导出模式（EXP）：tooltip 信息（持有者 / 天数 / 日期区间）整合进图 ——
-           · 名字放得下 → 进块（块高够再附「N 天」与日期区间两行）；
-           · 放不下 → 完整名字 + 天数画到段外（同泳道上下交替 + 引线），
-             「保持时间再短也要能看到是谁」是导出的硬要求，绝不省略号截断。 */
       const name = String(api.value(4) || '');
-      if (EXP) {
-        const daysN = api.value(6) || 0;
-        const dayTxt = daysN + (LANE_I18N.day || '天');
-        function fdDn(dn) {
-          const s = String(dn || '');
-          return s.length === 8 ? s.slice(0, 4) + '-' + s.slice(4, 6) + '-' + s.slice(6, 8) : '';
-        }
-        const nameFont = '600 12.5px "Segoe UI",system-ui,sans-serif';
-        const nameW = name ? textW(name, nameFont) : 0;
-        const txtFill = onDark ? '#fff' : '#16202c';
-        const badgeLabel2 = nRef ? '×' + nRef : '';
-        const badgeW2 = badgeLabel2 ? Math.round(textW(badgeLabel2, '700 10px "Segoe UI",system-ui,sans-serif') + 10) : 0;
-        const inside = lay ? lay.inside : (name && w >= nameW + 14);
-        if (inside) {
-          /* 进块：居中竖排 name（+ 天数 + 日期区间，行数由块高/块宽决定） */
-          const lines = [{ t: name, f: nameFont, s: 600 }];
-          if (h >= 30 && w >= 110) lines.push({ t: dayTxt, f: '500 10.5px "Segoe UI",system-ui,sans-serif' });
-          if (h >= 40 && w >= 230) {
-            const dr = fdDn(api.value(7)) + ' → ' + fdDn(api.value(8));
-            if (w >= textW(dr, '500 10px "Segoe UI",system-ui,sans-serif') + 10) lines.push({ t: dr, f: '500 10px "Segoe UI",system-ui,sans-serif' });
-          }
-          const lh = 15;
-          const y0 = rect.y + h / 2 - (lines.length - 1) * lh / 2;
-          lines.forEach(function (ln, i) {
-            kids.push({ type: 'text', silent: true, style: {
-              text: ln.t, x: rect.x + w / 2, y: y0 + i * lh, fill: txtFill, font: ln.f,
-              textAlign: 'center', textVerticalAlign: 'middle', textBaseline: 'middle',
-              shadowBlur: onDark ? 2 : 0, shadowColor: 'rgba(0,0,0,0.55)', shadowOffsetY: 1
-            } });
-          });
-          /* ×N 角标仍贴段尾（放得下才挂） */
-          if (badgeLabel2 && w >= nameW + badgeW2 + 16) {
-            const bx = rect.x + w - badgeW2 - 5;
-            kids.push({ type: 'rect', silent: true, shape: { x: bx, y: rect.y + h / 2 - 8, width: badgeW2, height: 16, r: 8 },
-              style: { fill: onDark ? 'rgba(0,0,0,.34)' : 'rgba(255,255,255,.66)' } });
-            kids.push({ type: 'text', silent: true, style: { text: badgeLabel2, x: bx + badgeW2 / 2, y: rect.y + h / 2,
-              fill: txtFill, font: '700 10px "Segoe UI",system-ui,sans-serif', textAlign: 'center', textVerticalAlign: 'middle', textBaseline: 'middle' } });
-          }
-        } else if (name) {
-          /* 段外：完整名字 + 天数。level 来自全局预布局（±1/±2/±3 六层），
-             同泳道同层已保证水平不重叠；引线为折线（竖→横→竖）连回段中心，避免斜穿标签。 */
-          const level = lay ? lay.level : 1;
-          const above = level < 0;
-          const mag = Math.abs(level);
-          const labelFont = '600 11px "Segoe UI",system-ui,sans-serif';
-          /* 每层垂直间距 15px：第 1 层离块 10px，往外每层 +15 */
-          const gap = 10 + (mag - 1) * 15;
-          const ty = above ? rect.y - gap : rect.y + h + gap;
-          const cx = rect.x + w / 2;
-          const tx = lay ? lay.cx : cx;
-          /* 引线：从块边出发，竖 4px → 水平到标签正下/上 → 竖到标签 */
-          const y1 = above ? rect.y - 2 : rect.y + h + 2;
-          const ym = above ? ty + 6 : ty - 6;
-          kids.push({ type: 'polyline', silent: true,
-            shape: { points: [[cx, y1], [cx, ym], [tx, ym], [tx, above ? ty + 5 : ty - 5]] },
-            style: { stroke: segCol, lineWidth: 1.1, fill: 'none', opacity: 0.62 } });
-          kids.push({ type: 'text', silent: true, style: {
-            text: name + ' · ' + dayTxt, x: tx, y: ty, fill: T.text, font: labelFont,
-            textAlign: 'center', textVerticalAlign: 'middle', textBaseline: 'middle'
-          } });
-        }
-      } else if (w > 22 && h >= 13) {
+      if (w > 22 && h >= 13) {
         const txtFill = onDark ? '#fff' : '#16202c';
         /* 角标：先量宽度，再决定给姓名留多少地方（角标永远贴在段尾）。
            ★ 门槛从 w > badgeW+34 放宽到 w >= badgeW+8 —— 默认视野下大多数段只有 40~60px 宽，

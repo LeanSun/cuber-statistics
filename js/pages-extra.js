@@ -360,9 +360,6 @@
          2026-11-06 从筛选行移回（长姓名会把登顶徽标挤到第二行，见上方说明）。 */
       h += jumpHtml;
 
-      /* 2026-11-29：导出图片（PNG）。放在播放托盘里、紧挨时间跳跃 —— 都是「拿到图之后要做的事」。 */
-      h += tlExportBtn();
-
       /* ---- 时间轴（2026-11-05 第十四轮改成单行紧凑版） ----
          上一版是「大号日期 + 提示 + 轨道 + 5 年刻度」四层，托盘高 95px，
          而里面真正有内容的只有轨道那一行 —— 用户反馈「太高、大部分是空的」。
@@ -419,7 +416,6 @@
     if (view === 'lane') {
       h += '<div class="tl-zoom-bar" id="tlZoomBar">' +
         '<span class="tl-zoom-hint">' + Ic.glyph('info') + ' ' + esc(t('tl.zoom.tip')) + '</span>' +
-        tlExportBtn() +
         '<button class="btn btn-ghost tl-zoom-reset" id="tlZoomReset" hidden>' + esc(t('tl.zoom.reset')) + '</button>' +
         '</div>';
     }
@@ -736,226 +732,6 @@
       } catch (e3) { }
       return null;
     }
-  };
-
-  /* ============ 导出当前时间轴（2026-11-29 新增；11-30 起支持 SVG） ============
-     两种格式共用同一份元信息（标题 / 口径 / 数据来源），差别只在载体：
-       · PNG：ECharts 画布 getDataURL(2x) → 离屏 canvas 拼页眉页脚 → toBlob 下载；
-       · SVG：另建一个离屏 echarts 实例（renderer: 'svg'），按**横向至少 2000px** 重排
-         后再取 renderToSVGString()，因此图例、轴名、刻度、里程碑标签都是重新布局过的，
-         不是「把屏幕截图放大」——放大才会在边缘被裁掉，重排不会。
-     为什么 SVG 要重排而不是缩放：图上字号是固定 px，画布越宽、字相对越小、
-     可用的横向空间越多。纪录持有图有 17 条泳道 × 二十多年，屏幕上接近正方，
-     导出时拉成 2:1 以上的横条才读得下去（用户要求「横向篇幅要全长比例」）。
-     另：PNG 的画布宽度会按标题 / 副标题 / 页脚里最长的一行撑开，
-     免得口径行（日期 · 范围 · 维度 · 项目）在右边被切掉（「各个部分都要显示完整」）。 */
-
-  /* SVG 导出的字体常量：带引号的只留在外层（属性里用单引号），图表内部一律用无引号版，
-     避免 style="…" 里出现裸双引号把 XML 切断。 */
-  const SAFE_FONT = "'Segoe UI','PingFang SC','Microsoft YaHei',-apple-system,BlinkMacSystemFont,Roboto,Helvetica,Arial,sans-serif";
-  const ECHARTS_DEF_FONT = '-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",Roboto,Helvetica,Arial,sans-serif';
-
-  function xmlEsc(v) {
-    return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  }
-
-  function cssVarOf(name, fb) {
-    try {
-      const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-      return v || fb;
-    } catch (e) { return fb; }
-  }
-
-  function tlExportBtn() {
-    return '<div class="tl-exp" id="tlExp">' +
-      '<button type="button" class="btn btn-ghost tl-export" id="tlExport" aria-haspopup="menu" aria-expanded="false" title="' + esc(t('tl.exportTip')) + '">' +
-      Ic.glyph('download') + '<span>' + esc(t('tl.export')) + '</span><i class="tl-exp-caret" aria-hidden="true"></i></button>' +
-      '<div class="tl-exp-menu" id="tlExpMenu" role="menu" hidden>' +
-      '<button type="button" role="menuitem" data-fmt="png"><b>PNG</b><small>' + esc(t('tl.export.png')) + '</small></button>' +
-      '<button type="button" role="menuitem" data-fmt="svg"><b>SVG</b><small>' + esc(t('tl.export.svg')) + '</small></button>' +
-      '</div></div>';
-  }
-
-  /* 从容器上的 data-* 重建当前这一帧的 option：导出用另一块画布重排，配置必须同源，
-     否则导出图与屏幕上的图会差一个筛选条件。
-     exp=true 时进入「导出模式」：泳道块加高、名字全量外置标注（见 charts.lanes exportMode）。 */
-  function tlOptFromBox(box, exp) {
-    const evs = (box.getAttribute('data-ev') || '').split(',').filter(Boolean);
-    const tlEnd = tlEndFromEvs(evs);
-    const fy = Math.min(parseFloat(box.getAttribute('data-fy')) || tlEnd, tlEnd);
-    return tlOption(box.getAttribute('data-view') || 'race', box.getAttribute('data-mode'), fy,
-      box.getAttribute('data-smooth') === '1', box.getAttribute('data-metric') || 'overall',
-      box.getAttribute('data-tlregion') || '', box.getAttribute('data-tlcountry') || '',
-      box.getAttribute('data-lane') || 'single', evs, box.getAttribute('data-tlgender') || 'all',
-      box.getAttribute('data-tltype') || 'all', box, box.getAttribute('data-tldimv') || '', !!exp);
-  }
-
-  P.tlExport = function (box, btn, fmt) {
-    box = box || document.getElementById('tlChart');
-    if (!box || !window.echarts) return;
-    let inst = null;
-    try { inst = window.echarts.getInstanceByDom(box); } catch (e) { inst = null; }
-    if (!inst) return;
-    if (btn && btn.getAttribute('data-busy')) return;
-    if (btn) { btn.setAttribute('data-busy', '1'); btn.disabled = true; }
-    const label = btn && btn.querySelector('span');
-    const oldTx = label ? label.textContent : '';
-    if (label) label.textContent = t('tl.exporting');
-
-    const en = t.isEn();
-    const view = box.getAttribute('data-view') || 'race';
-    const vi = VIEWS.filter(function (v) { return v[0] === view; })[0];
-    const viewName = vi ? t(vi[1]) : view;
-    const fy = parseFloat(box.getAttribute('data-fy'));
-    const dateText = (P.tlDateAtFy && isFinite(fy)) ? P.tlDateAtFy(fy) : '';
-    const region = box.getAttribute('data-tlregion') || '';
-    const country = box.getAttribute('data-tlcountry') || '';
-    const gender = box.getAttribute('data-tlgender') || '';
-    const dim = box.getAttribute('data-tldimv') || '';
-    const evs = (box.getAttribute('data-ev') || '').split(',').filter(Boolean);
-
-    /* 副标题：日期 · 范围（含女子） · 维度 · 项目 —— 只放开有值的那几项 */
-    const parts = [];
-    if (dateText) parts.push(dateText);
-    const fem = !!(gender && gender !== 'all' && String(gender).charAt(0).toUpperCase() === 'F');
-    parts.push(crownScopeName(region, country) + (fem ? ' · ' + t('tl.rec.women') : ''));
-    if (view !== 'lane' && dim) parts.push(t('m' + dim.charAt(1) + '.name'));
-    if (evs.length === 1 && M.EV[evs[0]]) parts.push(evName(M.EV[evs[0]]));
-    else if (evs.length > 1) parts.push(evs.length + (en ? ' events' : ' 项'));
-    const subtitle = parts.join('  ·  ');
-
-    const updated = (M.meta && M.meta.updated) || '';
-    const footer = (en ? 'Data: official WCA export' : '数据来源：WCA 官方导出') +
-      (updated ? ' ' + updated : '') + '  ·  leansun.github.io/cuber-statistics';
-    const title = t('tl.exportTitle', { v: viewName });
-    const baseName = 'cuber-timeline-' + (dateText || new Date().toISOString().slice(0, 10)).replace(/[^\w.-]+/g, '-');
-
-    const bg = cssVarOf('--bg-elev', '#ffffff');
-    const cText = cssVarOf('--text', '#151a21');
-    const cText2 = cssVarOf('--text-2', '#5a6675');
-    const cText3 = cssVarOf('--text-3', '#5c6875');
-    const cAcc = cssVarOf('--accent', '#2f6feb');
-    const FONT = '"Segoe UI","PingFang SC","Microsoft YaHei",-apple-system,BlinkMacSystemFont,sans-serif';
-
-    function saveBlob(blobUrl, name, revoke) {
-      const a = document.createElement('a');
-      a.href = blobUrl; a.download = name;
-      document.body.appendChild(a); a.click();
-      setTimeout(function () {
-        if (revoke) URL.revokeObjectURL(blobUrl);
-        if (a.parentNode) a.parentNode.removeChild(a);
-      }, 1200);
-    }
-
-    function finish(okFlag) {
-      if (btn) { btn.removeAttribute('data-busy'); btn.disabled = false; }
-      if (label) {
-        label.textContent = okFlag ? t('tl.exportDone') : t('tl.exportFail');
-        setTimeout(function () { if (label.isConnected) label.textContent = oldTx; }, 1600);
-      }
-    }
-
-    /* ---------- 导出画布（SVG 与 PNG 共用一次离屏重排） ----------
-       2026-11-30 放宽尺寸并统一双格式：
-       · 宽度 2400–6000px（屏幕逻辑宽的 2 倍起步）—— 用户要求「导出的文件可以很大」；
-       · 泳道图按 laneH=64 重算画布高度（泳道数×64 + 轴与页边距），
-         段内/段外的持有者标注才有地方画；
-       · PNG 不再从屏幕实例 getDataURL，而是把同一份 SVG 光栅化成 2 倍像素位图 ——
-         两种格式出自同一布局，重排结果完全一致。 */
-    function buildSvgString() {
-      const bw = box.clientWidth || 900, bh = box.clientHeight || 480;
-      const W = Math.min(Math.max(2400, Math.round(bw * 2)), 6000);
-      const opt = tlOptFromBox(box, true);
-      if (!opt) return '';
-      /* 泳道视图：每条泳道 130px（色块 + 上下各 3 层外置标签）+ 轴/页边距 */
-      const nL = (opt.yAxis && opt.yAxis.data && opt.yAxis.data.length) || 0;
-      const H = (view === 'lane' && nL) ? Math.max(bh, nL * 130 + 150) : bh;
-      const host = document.createElement('div');
-      host.style.cssText = 'position:fixed;left:-100000px;top:0;width:' + W + 'px;height:' + H + 'px;pointer-events:none';
-      document.body.appendChild(host);
-      let ghost = null, inner = '';
-      try {
-        ghost = window.echarts.init(host, null, { renderer: 'svg', width: W, height: H });
-        opt.animation = false;
-        opt.backgroundColor = bg;
-        /* 字体给一份「不带引号」的列表：ECharts 默认字体串里带 "Segoe UI" 这类
-           双引号，写进 style="…" 就成了双引号套双引号（见下面的兜底替换）。 */
-        opt.textStyle = Object.assign({}, opt.textStyle, { fontFamily: SAFE_FONT });
-        ghost.setOption(opt, true);
-        inner = String(ghost.renderToSVGString() || '');
-      } catch (e) {
-        inner = '';
-      }
-      try { if (ghost) ghost.dispose(); } catch (e) { }
-      if (host.parentNode) host.parentNode.removeChild(host);
-      /* 只留根节点里的内容：外层 <svg> 由我们自己写，好统一 viewBox 与页眉页脚 */
-      inner = inner.replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '');
-      /* ★ 关键一步：ECharts 的 SVG 序列化把默认字体表原样写进 style="font-family:…"，
-         内层仍是双引号 —— 生成的是一段**非法 XML**，浏览器打开是空白（img / 打开文件都不显示）。
-         echarts 不会替我们转义，只能在出口把字体名上的引号换成单引号。 */
-      inner = inner.split(ECHARTS_DEF_FONT).join(SAFE_FONT);
-      if (/"[A-Za-z][A-Za-z ]{1,24}"[,;]/.test(inner)) {
-        inner = inner.replace(/"([A-Za-z][A-Za-z ]{1,24})"(?=[,;])/g, "'$1'");
-      }
-      if (!inner) return '';
-
-      const pad = 30, head = 84, foot = 46;
-      const TW = W + pad * 2, TH = head + H + foot;
-      return '<?xml version="1.0" encoding="UTF-8"?>\n' +
-        '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" ' +
-        'width="' + TW + '" height="' + TH + '" viewBox="0 0 ' + TW + ' ' + TH + '" font-family=\'' + FONT + '\'>' +
-        '<rect width="100%" height="100%" fill="' + bg + '"/>' +
-        '<rect x="0" y="0" width="100%" height="3" fill="' + cAcc + '"/>' +
-        '<text x="' + pad + '" y="37" font-size="22" font-weight="600" fill="' + cText + '">' + xmlEsc(title) + '</text>' +
-        '<text x="' + pad + '" y="62" font-size="17" fill="' + cText2 + '">' + xmlEsc(subtitle) + '</text>' +
-        '<g transform="translate(' + pad + ',' + head + ')">' + inner + '</g>' +
-        '<text x="' + pad + '" y="' + (head + H + 29) + '" font-size="14.5" fill="' + cText3 + '">' + xmlEsc(footer) + '</text>' +
-        '</svg>';
-    }
-
-    function buildSvg() {
-      const out = buildSvgString();
-      if (!out) { finish(false); return; }
-      const blob = new Blob([out], { type: 'image/svg+xml;charset=utf-8' });
-      saveBlob(URL.createObjectURL(blob), baseName + '.svg', true);
-      finish(true);
-    }
-
-    /* ---------- PNG：同一份 SVG 光栅化成 2 倍像素位图 ---------- */
-    function buildPng() {
-      const out = buildSvgString();
-      if (!out) { finish(false); return; }
-      const url = URL.createObjectURL(new Blob([out], { type: 'image/svg+xml;charset=utf-8' }));
-      const img = new Image();
-      img.onload = function () {
-        try {
-          /* 2 倍像素；超大树限总面积 36MP，防一次性吃爆内存 */
-          const sc = Math.min(2, Math.sqrt(36e6 / ((img.width || 1) * (img.height || 1))));
-          const cv = document.createElement('canvas');
-          cv.width = Math.max(1, Math.round((img.width || 1) * sc));
-          cv.height = Math.max(1, Math.round((img.height || 1) * sc));
-          const ctx = cv.getContext('2d');
-          ctx.fillStyle = bg;
-          ctx.fillRect(0, 0, cv.width, cv.height);
-          ctx.drawImage(img, 0, 0, cv.width, cv.height);
-          const dl = function (u) { saveBlob(u, baseName + '.png', true); finish(true); };
-          if (cv.toBlob) {
-            cv.toBlob(function (b) {
-              if (b) dl(URL.createObjectURL(b));
-              else dl(cv.toDataURL('image/png'));
-            }, 'image/png');
-          } else {
-            dl(cv.toDataURL('image/png'));
-          }
-        } catch (e) { finish(false); }
-        URL.revokeObjectURL(url);
-      };
-      img.onerror = function () { URL.revokeObjectURL(url); finish(false); };
-      img.src = url;
-    }
-
-    if (fmt === 'svg') buildSvg(); else buildPng();
   };
 
   /* ---------- 纪录持有图：光标形态 ---------- */
@@ -1749,7 +1525,7 @@
     return out;
   }
 
-  function tlOption(view, mode, fy, smooth, metric, region, country, lane, evs, gender, rtype, box, dim, exp) {
+  function tlOption(view, mode, fy, smooth, metric, region, country, lane, evs, gender, rtype, box, dim) {
     if (window.Charts.setLaneI18n) window.Charts.setLaneI18n({
       mo: (t.isEn() ? 'mo' : '个月'), y: (t.isEn() ? 'y' : '年'), day: (t.isEn() ? 'd' : '天'),
       refresh: t('tl.rec.refresh'), times: t('tl.rec.times'),
@@ -1936,11 +1712,9 @@
         if (w1 - w0 > 0.5) { v0 = w0; v1 = w1; }
       }
       const opt = window.Charts.lanes(lanes, {
-        y0: v0, y1: v1, laneH: exp ? 130 : 34,
+        y0: v0, y1: v1, laneH: 34,
         empty: t(hasChains && !srcLanes.length ? 'tl.laneNoScope' : 'tl.laneEmpty'),
-        recLabel: recScopeLabel(scope, gen),
-        /* 导出模式：块加高 + 持有者全量标注（含短段外置标签），tooltip 信息进图 */
-        exportMode: !!exp
+        recLabel: recScopeLabel(scope, gen)
       });
       /* 纪录持有图不再画重大事件的竖向标注线（用户反馈不好看）；重大事件仅在「分数竞速图」中以弹入/淡出动效呈现 */
       return opt;
@@ -2543,11 +2317,30 @@
     return h;
   };
 
+  /* 专题榜通用表格：行结构 {p, v, n?}，v 走 fmtVal，n 走 fmtExtra（可空） */
+  function genericBoard(rows, title, fmtVal, fmtExtra) {
+    if (!rows.length) return '<div class="empty reveal">' + esc(t('ui.noresult')) + '</div>';
+    let h = '<div class="card reveal"><div class="card-head"><h2>' + esc(title) + '</h2>' +
+      '<span class="tiny muted">' + (t.isEn() ? 'Top' : '前') + ' ' + rows.length + '</span></div>' +
+      '<div class="table-wrap" style="border:none"><table class="data mini"><thead><tr><th scope="col" class="tl">#</th>' +
+      '<th scope="col" class="tl">' + esc(t('col.player')) + '</th><th scope="col" class="tl">' + esc(t('col.country')) +
+      '</th><th scope="col">' + esc(title) + '</th>' + (fmtExtra ? '<th scope="col" class="tl">' + esc(t('top.gap.note')) + '</th>' : '') +
+      '</tr></thead><tbody>';
+    rows.forEach(function (r, i) {
+      h += '<tr><td class="tl"><span class="rank-no ' + (i < 3 ? 'top' + (i + 1) : '') + '">' + (i + 1) + '</span></td>' +
+        '<td class="tl"><div class="pname">' + playerLink(r.p) + '</div></td>' +
+        '<td class="tl">' + flag(r.p.country) + '</td>' +
+        '<td class="num"><b>' + esc(fmtVal(r)) + '</b></td>' +
+        (fmtExtra ? '<td class="tl tiny muted">' + esc(fmtExtra(r) || '') + '</td>' : '') + '</tr>';
+    });
+    return h + '</tbody></table></div></div>';
+  }
+
   function otherTab(state) {
     const sub = state.otherTab || 'king';
     const pool = P.util.topicPool ? P.util.topicPool(state) : M.ranked;
     let h = '<div class="seg reveal" id="otherSeg" style="margin-bottom:14px">';
-    [['king', 'top.king'], ['nation', 'top.nation'], ['unknown', 'top.unknown'], ['counter', 'top.counter']].forEach(function (x) {
+    [['king', 'top.king'], ['era', 'top.era'], ['nearwr', 'top.nearwr'], ['gap', 'top.gap'], ['cohort', 'top.cohort'], ['effscatter', 'top.effscatter'], ['h2h', 'top.h2h'], ['nation', 'top.nation'], ['unknown', 'top.unknown'], ['counter', 'top.counter']].forEach(function (x) {
       h += '<button data-other="' + x[0] + '" class="' + (sub === x[0] ? 'on' : '') + '">' + esc(t(x[1])) + '</button>';
     });
     h += '</div>';
@@ -2565,6 +2358,133 @@
         h += '</div>';
       });
       h += '</div>';
+    } else if (sub === 'era') {
+      /* 时代校正榜：把每年的年度分按「当年全体活跃选手」做 z-score，再取生涯前 5 年均值。
+         这样 2005 年 8000 分与 2024 年 8000 分不再直接可比 —— 各自对应当年的难度。 */
+      h += '<p class="tiny muted" style="margin-bottom:14px">' + esc(t('top.era.d')) + '</p>';
+      const yr = {};
+      pool.forEach(function (p) {
+        const yy = p.yearly || {};
+        Object.keys(yy).forEach(function (y) {
+          const v = +yy[y] || 0;
+          if (v > 0) (yr[y] = yr[y] || []).push(v);
+        });
+      });
+      const statsY = {};
+      Object.keys(yr).forEach(function (y) {
+        const a = yr[y];
+        if (a.length < 5) return;
+        const mean = a.reduce(function (x, v) { return x + v; }, 0) / a.length;
+        const sd = Math.sqrt(a.reduce(function (x, v) { return x + (v - mean) * (v - mean); }, 0) / a.length) || 1;
+        statsY[y] = { mean: mean, sd: sd };
+      });
+      const rows = [];
+      pool.forEach(function (p) {
+        const zs = [];
+        Object.keys(p.yearly || {}).forEach(function (y) {
+          const st = statsY[y]; if (!st) return;
+          zs.push(((+p.yearly[y]) - st.mean) / st.sd);
+        });
+        if (!zs.length) return;
+        zs.sort(function (a, b) { return b - a; });
+        const top = zs.slice(0, 5);
+        rows.push({ p: p, v: top.reduce(function (a, b) { return a + b; }, 0) / top.length, n: zs.length });
+      });
+      rows.sort(function (a, b) { return b.v - a.v; });
+      h += genericBoard(rows.slice(0, 40), t('top.era'), function (r) { return U.fmt(r.v, 2) + ' σ'; },
+        function (r) { return r.n + (t.isEn() ? ' yrs' : ' 年'); });
+    } else if (sub === 'nearwr') {
+      /* 最接近 WR 却从未破纪录：用 M5 的 Kinch 绝对刻度（与筛选无关）做排序，wr=0 才是候选 */
+      h += '<p class="tiny muted" style="margin-bottom:14px">' + esc(t('top.nearwr.d')) + '</p>';
+      const rows = pool.filter(function (p) { return !p.wr; }).map(function (p) {
+        return { p: p, v: ((p.six && p.six.m5) || 0) / 100 };
+      }).filter(function (r) { return r.v > 0; }).sort(function (a, b) { return b.v - a.v; });
+      h += genericBoard(rows.slice(0, 40), t('top.nearwr'), function (r) { return U.fmt(r.v, 2) + '%'; });
+    } else if (sub === 'gap') {
+      /* 复出/空窗榜：从 yearly 的年份集合里找最长连续断档，要求断档后仍有活跃年份（真复出） */
+      h += '<p class="tiny muted" style="margin-bottom:14px">' + esc(t('top.gap.d')) + '</p>';
+      const rows = [];
+      pool.forEach(function (p) {
+        const ys = Object.keys(p.yearly || {}).map(Number).sort(function (a, b) { return a - b; });
+        let best = { n: 0, from: 0, to: 0 };
+        for (let i = 1; i < ys.length; i++) {
+          const cur = ys[i] - ys[i - 1] - 1;
+          if (cur > best.n && i + 1 < ys.length) best = { n: cur, from: ys[i - 1], to: ys[i] };
+        }
+        if (best.n >= 2) rows.push({ p: p, v: best.n, n: best });
+      });
+      rows.sort(function (a, b) { return b.v - a.v || scoreOf(b.p).overall - scoreOf(a.p).overall; });
+      h += genericBoard(rows.slice(0, 40), t('top.gap'), function (r) { return r.v + (t.isEn() ? ' yrs' : ' 年'); },
+        function (r) { return r.n.from + '→' + r.n.to; });
+    } else if (sub === 'cohort') {
+      /* 同代对比：按首次参赛年份分 5 年一档，档内名次与总分同时给出 */
+      h += '<p class="tiny muted" style="margin-bottom:14px">' + esc(t('top.cohort.d')) + '</p>';
+      const bk = state.cohort || 'all';
+      const groups = {};
+      pool.forEach(function (p) {
+        const y = +p.start || 0;
+        const key = y ? (Math.floor(y / 5) * 5) + '–' + (Math.floor(y / 5) * 5 + 4) : '—';
+        (groups[key] = groups[key] || []).push(p);
+      });
+      h += '<div class="seg" id="cohortSeg" style="margin-bottom:14px">';
+      [['all', 'f.all']].concat(Object.keys(groups).sort().map(function (k) { return [k, null]; })).forEach(function (x) {
+        h += '<button data-cohort="' + esc(x[0]) + '" class="' + (bk === x[0] ? 'on' : '') + '">' + esc(x[1] ? t(x[1]) : x[0]) + '</button>';
+      });
+      h += '</div>';
+      const list = (bk === 'all' ? pool : (groups[bk] || [])).slice().sort(function (a, b) { return scoreOf(b).overall - scoreOf(a).overall; });
+      h += genericBoard(list.slice(0, 40).map(function (p, i) {
+        return { p: p, v: scoreOf(p).overall, n: bk === 'all' ? '' : ('#' + (i + 1)) };
+      }), t('top.cohort'), function (r) { return U.fmt(r.v, 2); }, function (r) { return r.n; });
+    } else if (sub === 'effscatter') {
+      /* 效率散点：x = 参赛比赛数，y = 总分。每个点一位选手，点名靠 tooltip。 */
+      h += '<p class="tiny muted" style="margin-bottom:14px">' + esc(t('top.effscatter.d')) + '</p>';
+      const pts = pool.slice(0, 400).map(function (p) {
+        return [p.comps || 0, Math.round(scoreOf(p).overall * 10) / 10, esc(p.name)];
+      });
+      h += '<div class="card reveal"><div class="card-head"><h2>' + esc(t('top.effscatter')) + '</h2>' +
+        '<span class="tiny muted">' + pts.length + '</span></div>' +
+        ecBox('scatter', pts, { xName: t('col.comps'), yName: t('col.total') }, 380) + '</div>';
+    } else if (sub === 'h2h') {
+      /* 同场交手：从领奖台明细按 compId + ev 聚合，统计两位选手同场次数与名次胜负。 */
+      h += '<p class="tiny muted" style="margin-bottom:14px">' + esc(t('top.h2h.d')) + '</p>';
+      const byKey = {};
+      pool.slice(0, 600).forEach(function (p) {
+        (p.podiums || []).forEach(function (d) {
+          if (!d.compId) return;
+          const k = d.compId + '|' + d.ev;
+          (byKey[k] = byKey[k] || []).push({ p: p, place: d.place });
+        });
+      });
+      const meet = {};
+      Object.keys(byKey).forEach(function (k) {
+        const a = byKey[k];
+        for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) {
+          const x = a[i].p.id, y = a[j].p.id;
+          const key = x < y ? x + '|' + y : y + '|' + x;
+          const m = meet[key] = meet[key] || { a: x < y ? a[i].p : a[j].p, b: x < y ? a[j].p : a[i].p, n: 0, wa: 0, wb: 0, ev: {} };
+          m.n++; m.ev[k.split('|')[1]] = 1;
+          const pa = x < y ? a[i].place : a[j].place, pb = x < y ? a[j].place : a[i].place;
+          if (pa < pb) m.wa++; else if (pb < pa) m.wb++;
+        }
+      });
+      const rows = Object.keys(meet).map(function (k) { return meet[k]; })
+        .filter(function (m) { return m.n >= 2; })
+        .sort(function (a, b) { return b.n - a.n || b.wa - a.wa; });
+      if (!rows.length) {
+        h += '<div class="empty reveal">' + esc(t('ui.noresult')) + '</div>';
+      } else {
+        h += '<div class="card reveal"><div class="card-head"><h2>' + esc(t('top.h2h')) + '</h2>' +
+          '<span class="tiny muted">' + rows.length + '</span></div><div class="table-wrap" style="border:none">' +
+          '<table class="data mini"><thead><tr><th scope="col" class="tl">#</th><th scope="col" class="tl">' + esc(t('col.player')) +
+          '</th><th scope="col" class="tl">vs</th><th scope="col">' + esc(t('top.h2h.meet')) + '</th><th scope="col">' +
+          esc(t('top.h2h.win')) + '</th><th scope="col" class="tl">' + esc(t('col.event')) + '</th></tr></thead><tbody>';
+        rows.slice(0, 40).forEach(function (m, i) {
+          h += '<tr><td class="tl">' + (i + 1) + '</td><td class="tl"><div class="pname">' + playerLink(m.a) + '</div></td>' +
+            '<td class="tl"><div class="pname">' + playerLink(m.b) + '</div></td><td class="num">' + m.n + '</td>' +
+            '<td class="num">' + m.wa + ' : ' + m.wb + '</td><td class="tl tiny">' + esc(Object.keys(m.ev).join(' ')) + '</td></tr>';
+        });
+        h += '</tbody></table></div></div>';
+      }
     } else if (sub === 'nation') {
       const metric = state.nationMetric || 'total';
       h += '<p class="tiny muted" style="margin-bottom:14px">' + esc(t('top.nation.d')) + '</p>';

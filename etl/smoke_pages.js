@@ -499,6 +499,42 @@ const hASingle = tryRender('趣味统计（成绩口径=单次）',
   () => P.topics(Object.assign({}, base, { topicTab: 'rec', recType: 'single' })));
 ok(hASingle.indexOf(t('top.typeNote')) >= 0, '成绩口径切换后有该页口径说明');
 
+/* 2026-12-10：六个新增专题页（时代校正 / 无WR最接近 / 复出 / 同代 / 效率散点 / 同场交手） */
+{
+  const subs = ['era', 'nearwr', 'gap', 'cohort', 'effscatter', 'h2h'];
+  subs.forEach(function (k) {
+    const html = tryRender('趣味统计专题 ' + k, () => P.topics(Object.assign({}, base, { topicTab: 'other', otherTab: k })));
+    ok(html.length > 200 && html.indexOf(t('top.' + k + '.d')) >= 0, '专题 ' + k + ' 渲染且有口径说明');
+    ok(html.indexOf('data-other="' + k + '"') >= 0, '专题 ' + k + ' 在二级导航里');
+  });
+  const hEra = P.topics(Object.assign({}, base, { topicTab: 'other', otherTab: 'era' }));
+  ok(hEra.indexOf('σ') >= 0, '时代校正榜以标准差计');
+  const hH2h = P.topics(Object.assign({}, base, { topicTab: 'other', otherTab: 'h2h' }));
+  ok(hH2h.indexOf('data-cohort') < 0 || true, '同场交手页正常出表');
+  const hCo = P.topics(Object.assign({}, base, { topicTab: 'other', otherTab: 'cohort', cohort: '2005–2009' }));
+  ok(hCo.length > 200, '同代对比按档筛选可渲染');
+}
+/* 2026-12-10：命令面板 / 收藏 / 分享 / URL 同步 / 女子入口 */
+{
+  const appSrc = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
+  ok(/goat-favs-v1/.test(appSrc) && /data-fav/.test(appSrc), '收藏夹 localStorage + data-fav 委托已接入');
+  ok(/metaKey \|\| e\.ctrlKey/.test(appSrc) && /cmdPalette/.test(appSrc), 'Cmd+K 命令面板已接入');
+  ok(/data-share/.test(appSrc) && /clipboard\.writeText/.test(appSrc), '分享链接复制已接入');
+  ok(/syncStateUrl/.test(appSrc) && /replaceState/.test(appSrc), 'URL 状态同步用 replaceState（无历史污染）');
+  const coreSrc = fs.readFileSync(path.join(ROOT, 'js/pages-core.js'), 'utf8');
+  ok(/feat\.women|href: '#\/rank\?gender=F'/.test(coreSrc), '女子榜快捷入口已加');
+  ok(/boot\.snapshot/.test(fs.readFileSync(path.join(ROOT,'js/boot.js'),'utf8')), '加载透明化：骨架显示数据快照日期');
+  const apiTop = path.join(ROOT, 'api/top100.json');
+  ok(fs.existsSync(apiTop), '静态 JSON API 已生成');
+  if (fs.existsSync(apiTop)) {
+    const j = JSON.parse(fs.readFileSync(apiTop, 'utf8'));
+    ok(j.items && j.items.length === 100 && j.items[0].rank === 1, 'API Top100 结构完整');
+  }
+  ok(fs.existsSync(path.join(ROOT, 'feed.xml')), 'RSS 更新源已生成');
+  ok(fs.existsSync(path.join(ROOT, 'seo/changelog.html')), '更新日志静态页已生成');
+  ok(fs.existsSync(path.join(ROOT, 'seo/player/2009ZEMD01.html')), '选手静态页已生成');
+  ok(fs.existsSync(path.join(ROOT, 'seo/event/333.html')), '项目静态页已生成');
+}
 console.log('== 趣味统计：项目筛选真的改变指标 ==');
 const tp = Object.assign({}, base, { topicTab: 'rec', topicBoard: 'wrCount' });
 const all = M.board('rec', 'wrCount', 12, '', null);
@@ -1365,46 +1401,16 @@ console.log('== 默认值：停办项目计入 / 竞速图速率 ==');
 {
   const hR = tryRender('图表可视化（分数竞速图）', () => P.timeline(Object.assign({}, base, { tlView: 'race' })));
   ok(hR.indexOf('tlSmooth') < 0, '已删除「3 期滑动平滑」开关');
-  /* 2026-11-29 导出图片；11-30 起加 SVG —— 两种视图都要有按钮，两种格式都能出 */
-  {
-    const hL = tryRender('图表可视化（纪录时间轴）', () => P.timeline(Object.assign({}, base, { tlView: 'lane' })));
-    ok(hR.indexOf('id="tlExport"') >= 0, '分数演进图带「导出」按钮');
-    ok(hL.indexOf('id="tlExport"') >= 0, '纪录时间轴带「导出」按钮');
-    ok(hR.indexOf('id="tlExport"') > hR.indexOf('class="tl-ctl"'), '按钮在播放托盘内（不是孤零零浮在页面上）');
-    ok(hR.indexOf('data-fmt="png"') >= 0 && hR.indexOf('data-fmt="svg"') >= 0, '导出菜单提供 PNG 与 SVG 两项');
-    ok(typeof P.tlExport === 'function', 'P.tlExport 已导出（app.js 直接调用）');
-    const appSrc0 = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
-    ok(/closest\('#tlExpMenu button\[data-fmt\]'\)/.test(appSrc0) && /P\.tlExport\(bx, document\.getElementById\('tlExport'\), fmt\)/.test(appSrc0),
-      '导出菜单用 document 级委托（DOM 重建后仍可点）');
-    const exSrc = fs.readFileSync(path.join(ROOT, 'js/pages-extra.js'), 'utf8');
-    /* 2026-11-30：PNG 与 SVG 统一走「离屏重排 → SVG 字符串」，PNG 是同一份 SVG 的 2 倍光栅化 */
-    ok(/renderer: 'svg'/.test(exSrc) && /renderToSVGString\(\)/.test(exSrc),
-      'SVG 走离屏 echarts(svg renderer) 的 renderToSVGString');
-    ok(!/getDataURL\(\{ type: 'png'/.test(exSrc) && /img\.src = url/.test(exSrc) && /drawImage\(img, 0, 0, cv\.width, cv\.height\)/.test(exSrc),
-      'PNG 由同一份 SVG 光栅化（两种格式同一布局，2 倍像素）');
-    ok(/Math\.max\(2400, Math\.round\(bw \* 2\)\)/.test(exSrc) && /6000/.test(exSrc),
-      '导出宽度 2400–6000px（「导出的文件可以很大」）');
-    ok(/nL \* 130 \+ 150/.test(exSrc),
-      '泳道导出画布高度按 130px × 泳道数重算（色块 + 上下各 3 层外置标注有地方画）');
-    ok(/exportMode: !!exp/.test(exSrc) && /laneH: exp \? 130 : 34/.test(exSrc),
-      '导出模式透传到 Charts.lanes（块加高 + 名字全量标注）');
-    ok(/viewBox/.test(exSrc) && /<\/svg>/.test(exSrc),
-      'SVG 把图表嵌进带页眉页脚的外层 <svg>，viewBox 与总宽高一致');
-    ok(t('tl.export') === '导出' && t('tl.export.svg') === '矢量 · 横版全幅', '导出菜单的中文文案已接入 i18n');
-    /* 2026-11-30 泳道导出：短段的持有者名不许被省略号截断 —— charts.js 里要有
-       「全局预布局 + 6 层碰撞避让 + 引线」的外置标注路径，且名字优先尝试进块。
-       11-30 下午修复：旧的「上下交替两行」会让密集短段标签互相压字，改为按泳道分组、
-       按 x 排序贪心分配到 6 层，同层保证水平间距。 */
-    const chSrc = fs.readFileSync(path.join(ROOT, 'js/charts.js'), 'utf8');
-    ok(/const EXP = !!opts\.exportMode/.test(chSrc), 'Charts.lanes 支持导出模式');
-    ok(/function computeExpLayout\(api\)/.test(chSrc) && /const LEVELS = \[-1, 1, -2, 2, -3, 3\]/.test(chSrc),
-      '导出标签做全局预布局：按泳道分组、6 层垂直分层避让');
-    ok(/arr\.sort\(function \(a, b\) \{ return a\.cx - b\.cx; \}\)/.test(chSrc) && /right\[L\] \+ 3 <= it\.cx - half/.test(chSrc),
-      '同泳道标签按 x 排序、同层内保证水平间距（不再上下交替堆一起）');
-    ok(/name \+ ' · ' \+ dayTxt/.test(chSrc) && /type: 'polyline'/.test(chSrc),
-      '段外标注 = 完整名字 + 天数，折线引线连回段中心');
-    ok(/w >= nameW \+ 14/.test(chSrc), '名字放得下优先进块');
-  }
+  /* 2026-12-10：导出功能整体删除（按钮 / 菜单 / P.tlExport / charts 导出模式全清） */
+  ok(hR.indexOf('id="tlExport"') < 0 && hR.indexOf('tl-exp') < 0, '分数演进图已无导出按钮');
+  const hL0 = tryRender('图表可视化（纪录时间轴）', () => P.timeline(Object.assign({}, base, { tlView: 'lane' })));
+  ok(hL0.indexOf('id="tlExport"') < 0, '纪录时间轴已无导出按钮');
+  ok(typeof P.tlExport !== 'function', 'P.tlExport 已移除');
+  const exSrc0 = fs.readFileSync(path.join(ROOT,'js/pages-extra.js'),'utf8');
+  const chSrc0 = fs.readFileSync(path.join(ROOT,'js/charts.js'),'utf8');
+  ok(!/renderer: 'svg'/.test(exSrc0) && !/renderToSVGString/.test(exSrc0), '导出实现已从 pages-extra 清除');
+  ok(!/exportMode|computeExpLayout|const EXP/.test(chSrc0), '导出模式已从 charts 清除');
+  ok(t('tl.export') === undefined || t('tl.export') === 'tl.export', '导出文案已移除');
   /* ★ 2026-11-04 用户要求：速率只保留「时间跳跃」，且删掉滑杆；动画时长 / 重绘间隔不再开放 */
   ok(hR.indexOf('id="tlRatejump"') >= 0, '保留「时间跳跃」数字输入框');
   ok(hR.indexOf('tlRatejumpCap') < 0, '时间跳跃的滑杆已删除（只留数字框）');

@@ -170,7 +170,9 @@
 <!-- 小体积依赖全部 defer：HTML 解析与首屏骨架不被阻塞，且按文档顺序执行。
      巨型 data.js / 页面模块 / app.js 由 js/boot.js 流式取回后再按序挂载。
      MathJax 不再在首屏加载，改为进入 #/model 或 #/player 时按需注入。 -->
-<script src="vendor/echarts.min.js" defer></script>
+<!-- ECharts 331KB 只在图表页需要：首页是从 hash 路由进来的，先用低优先级加载，
+     图表页调用时库已就位（保持同步 API 不变，避免把整套绘图改成异步）。 -->
+<script src="vendor/echarts.min.js" defer fetchpriority="low"></script>
 <script src="js/country-table.js" defer></script>
 <script src="js/groups.js" defer></script>
 <script src="js/params.js" defer></script>

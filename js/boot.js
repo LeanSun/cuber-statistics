@@ -396,6 +396,11 @@
     if (!window.__REAL_OK && !window.__DEMO) {
       throw new Error(T('boot.noReal'));
     }
+    /* 加载透明化：数据到手后把快照日期显示在骨架提示里，用户知道「等到的是哪一周的数据」 */
+    try {
+      var M0 = window.MOCK, d0 = M0 && M0.meta && M0.meta.updated;
+      if (d0 && T && T('boot.snapshot')) setNote(T('boot.snapshot').replace('{d}', d0));
+    } catch (e) { }
     say(T('boot.init'));
     /* 首屏只等 core 主包。列增量 / 逐项目六维 / 明细三片全部退到首屏渲染之后：
        以前它们和 5 个页面模块抢同一条带宽，慢网下等于把首屏往后推 2~3 秒。 */

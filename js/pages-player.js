@@ -148,6 +148,7 @@
     h += '<div class="pcard-topline">';
     h += '<div class="pcard-idcol">';
     h += '<h1 class="pcard-h1"><a class="wca-name" href="https://www.worldcubeassociation.org/persons/' + esc(p.wcaId) + '" target="_blank" rel="noopener" title="' + esc(t('player.wca')) + '">' + esc(p.nameZh || p.name) + ' ' + Ic.glyph('external') + '</a></h1>';
+    h += '<button type="button" class="share-btn" data-share title="' + esc(t('share.tip')) + '">' + Ic.glyph('link') + ' ' + esc(t('share.tip')) + '</button>';
     h += '<div class="pid-box">' +
       '<span class="pid-cell pid-flag">' + flag(p.country, 'f-lg') + '<span class="pid-txt">' + esc(countryName(p.country)) + '</span></span>' +
       /* WCA ID 胶囊：点一下即复制，悬停时底色做渐变填充（见 css .pid-copy） */

@@ -526,6 +526,7 @@
     const feats = [
       { k: 'rank', href: '#/rank', ic: 'trophy' },
       { k: 'cn', href: '#/rank?country=CN', ic: 'flag' },
+      { k: 'women', href: '#/rank?gender=F', ic: 'star' },
       { k: 'timeline', href: '#/timeline', ic: 'timeline' },
       { k: 'topics', href: '#/topics', ic: 'medal' },
       { k: 'model', href: '#/model', ic: 'book' }
@@ -558,6 +559,20 @@
     h += '<div class="stat"><div class="k">' + esc(t('home.stat.records')) + '</div><div class="v hc4" data-count="' + sc.records + '" data-dec="0">0</div></div>';
     h += '</div></div>';
 
+    /* 收藏区（localStorage）：有收藏才显示，点 ☆ 加入后回访直达。 */
+    const favIds = (window.GOAT_FAVS && window.GOAT_FAVS.get()) || [];
+    if (favIds.length) {
+      const favs = favIds.map(function (id) {
+        return M.ranked.filter(function (x) { return x.id === id; })[0];
+      }).filter(Boolean).slice(0, 12);
+      if (favs.length) {
+        h += '<div class="sec-head reveal" style="margin-top:18px"><h2>' + esc(t('fav.title')) + '</h2></div>';
+        h += '<div class="card reveal"><div class="row" style="flex-wrap:wrap;gap:8px">' +
+          favs.map(function (p) {
+            return '<button class="chip" data-goto="#/player/' + esc(p.id) + '">' + esc(p.name) + '</button>';
+          }).join('') + '</div></div>';
+      }
+    }
     h += '<div class="sec-head reveal" style="margin-top:18px"><h2>' + esc(t('home.feat')) + '</h2></div>';
     h += '<div class="grid grid-3">';
     feats.forEach(function (f, i) {
@@ -994,7 +1009,10 @@
       /* 该维度无分的选手不参与名次编号：名次列显示「—」，
          否则「第 28 名 / 0.00」会被读成排行结果，其实是「没有这项成就」。 */
       h += '<td class="tl"><div class="rank-cell"><span class="rank-no' + (isZero ? ' na' : ' ' + topCls) + '">' + (isZero ? '—' : no) + '</span></div></td>';
-      h += '<td class="tl"><div class="pname">' + playerLink(p) + '</div></td>';
+      const favOn = (window.GOAT_FAVS && window.GOAT_FAVS.get().indexOf(p.id) >= 0);
+      h += '<td class="tl"><div class="pname">' + playerLink(p) +
+        ' <button type="button" class="fav-btn' + (favOn ? ' on' : '') + '" data-fav="' + esc(p.id) + '"' +
+        ' aria-pressed="' + (favOn ? 'true' : 'false') + '" title="' + esc(t('fav.title')) + '">☆</button></div></td>';
       h += '<td class="tl gcol">' + genderBadge(p) + '</td>';
       h += '<td class="tl"><span class="region-cell">' + flag(p.country) + '<span class="rname">' + esc(countryName(p.country)) + '</span></span></td>';
       /* 柱状图：条长＝分数占榜首比例；内部堆叠条按工具栏「堆叠方式」开关二选一──
