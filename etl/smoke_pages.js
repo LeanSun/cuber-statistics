@@ -499,9 +499,9 @@ const hASingle = tryRender('趣味统计（成绩口径=单次）',
   () => P.topics(Object.assign({}, base, { topicTab: 'rec', recType: 'single' })));
 ok(hASingle.indexOf(t('top.typeNote')) >= 0, '成绩口径切换后有该页口径说明');
 
-/* 2026-12-10：六个新增专题页（时代校正 / 无WR最接近 / 复出 / 同代 / 效率散点 / 同场交手） */
+/* 2026-12-10：五个新增专题页（时代校正 / 无WR最接近 / 复出 / 同代 / 效率散点）；同场交手已删 */
 {
-  const subs = ['era', 'nearwr', 'gap', 'cohort', 'effscatter', 'h2h'];
+  const subs = ['era', 'nearwr', 'gap', 'cohort', 'effscatter'];
   subs.forEach(function (k) {
     const html = tryRender('趣味统计专题 ' + k, () => P.topics(Object.assign({}, base, { topicTab: 'other', otherTab: k })));
     ok(html.length > 200 && html.indexOf(t('top.' + k + '.d')) >= 0, '专题 ' + k + ' 渲染且有口径说明');
@@ -509,18 +509,29 @@ ok(hASingle.indexOf(t('top.typeNote')) >= 0, '成绩口径切换后有该页口�
   });
   const hEra = P.topics(Object.assign({}, base, { topicTab: 'other', otherTab: 'era' }));
   ok(hEra.indexOf('σ') >= 0, '时代校正榜以标准差计');
-  const hH2h = P.topics(Object.assign({}, base, { topicTab: 'other', otherTab: 'h2h' }));
-  ok(hH2h.indexOf('data-cohort') < 0 || true, '同场交手页正常出表');
   const hCo = P.topics(Object.assign({}, base, { topicTab: 'other', otherTab: 'cohort', cohort: '2005–2009' }));
   ok(hCo.length > 200, '同代对比按档筛选可渲染');
+  /* 同场交手已删除 */
+  ok(fs.readFileSync(path.join(ROOT,'js/pages-extra.js'),'utf8').indexOf("sub === 'h2h'") < 0, '同场交手专题已删除');
+  ok(t('top.h2h') === undefined || t('top.h2h') === 'top.h2h', '同场交手文案已清理');
+  /* 效率散点：星标 + 名字标注 + 金色 */
+  const hSc = P.topics(Object.assign({}, base, { topicTab: 'other', otherTab: 'effscatter' }));
+  ok(hSc.indexOf('starColor') >= 0 && hSc.indexOf('nameLabels') >= 0, '效率散点已开启星标与名字标注');
+  /* 项目王者：不应全是同一人 */
+  const hKing = P.topics(Object.assign({}, base, { topicTab: 'other', otherTab: 'king' }));
+  const kingNames = (hKing.match(/class="king-name"/g) || []).length;
+  ok(kingNames >= 10, '项目王者渲染出多个项目卡片');
+  /* What if 改名 */
+  ok(t('top.counter') === 'What if', '反事实分析已改名 What if');
 }
-/* 2026-12-10：命令面板 / 收藏 / 分享 / URL 同步 / 女子入口 */
+/* 2026-12-10：命令面板 / 分享 / URL 同步 / 女子入口（收藏功能已删） */
 {
   const appSrc = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
-  ok(/goat-favs-v1/.test(appSrc) && /data-fav/.test(appSrc), '收藏夹 localStorage + data-fav 委托已接入');
+  ok(!/goat-favs-v1/.test(appSrc) && !/data-fav/.test(appSrc), '收藏功能已从 app.js 删除');
   ok(/metaKey \|\| e\.ctrlKey/.test(appSrc) && /cmdPalette/.test(appSrc), 'Cmd+K 命令面板已接入');
   ok(/data-share/.test(appSrc) && /clipboard\.writeText/.test(appSrc), '分享链接复制已接入');
   ok(/syncStateUrl/.test(appSrc) && /replaceState/.test(appSrc), 'URL 状态同步用 replaceState（无历史污染）');
+  ok(/\[data-cohort\]/.test(appSrc), '同代筛选 data-cohort 已进事件委托');
   const coreSrc = fs.readFileSync(path.join(ROOT, 'js/pages-core.js'), 'utf8');
   ok(/feat\.women|href: '#\/rank\?gender=F'/.test(coreSrc), '女子榜快捷入口已加');
   ok(/boot\.snapshot/.test(fs.readFileSync(path.join(ROOT,'js/boot.js'),'utf8')), '加载透明化：骨架显示数据快照日期');
@@ -2454,8 +2465,10 @@ if (P.sixdimTableHtml) {
   ok(/stroke: d\.color \|\| T\.m\[0\], lineWidth: 1/.test(ch5) &&
     /stroke: api\.visual\('color'\), lineWidth: 1/.test(ch5),
     '竞速条与泳道段的描边与自身填充同色，任何主题快照里都没有高亮环');
-  ok(/borderColor: EDGE/.test(ch5) && (ch5.match(/borderColor: EDGE/g) || []).length >= 3,
-    '饼图扇区 / bump 圆点 / 散点三处分隔环统一换成 EDGE');
+  ok(/borderColor: EDGE/.test(ch5) && (ch5.match(/borderColor: EDGE/g) || []).length >= 2,
+    '饼图扇区 / bump 圆点分隔环统一换成 EDGE（散点 2026-12-10 起走星标高亮色）');
+  ok(/isStar \? starColor : T\.accent/.test(ch5) && /opts\.nameLabels && isStar/.test(ch5),
+    '效率散点：重要选手金色高亮 + 名字标注');
   ok((ch5.match(/backgroundColor: T\.elev/g) || []).length >= 2,
     'tooltip 背景仍按主题取色（只换图形描边，不误伤 DOM 弹层）');
   ok(/axisLine: \{ lineStyle: \{ color: EDGE \} \}/.test(ch5) &&

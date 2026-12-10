@@ -2340,7 +2340,7 @@
     const sub = state.otherTab || 'king';
     const pool = P.util.topicPool ? P.util.topicPool(state) : M.ranked;
     let h = '<div class="seg reveal" id="otherSeg" style="margin-bottom:14px">';
-    [['king', 'top.king'], ['era', 'top.era'], ['nearwr', 'top.nearwr'], ['gap', 'top.gap'], ['cohort', 'top.cohort'], ['effscatter', 'top.effscatter'], ['h2h', 'top.h2h'], ['nation', 'top.nation'], ['unknown', 'top.unknown'], ['counter', 'top.counter']].forEach(function (x) {
+    [['king', 'top.king'], ['era', 'top.era'], ['nearwr', 'top.nearwr'], ['gap', 'top.gap'], ['cohort', 'top.cohort'], ['effscatter', 'top.effscatter'], ['nation', 'top.nation'], ['unknown', 'top.unknown'], ['counter', 'top.counter']].forEach(function (x) {
       h += '<button data-other="' + x[0] + '" class="' + (sub === x[0] ? 'on' : '') + '">' + esc(t(x[1])) + '</button>';
     });
     h += '</div>';
@@ -2348,13 +2348,23 @@
       h += '<p class="tiny muted" style="margin-bottom:14px">' + esc(t('top.king.d')) + '</p>';
       h += '<div class="grid grid-3 king-grid">';
       M.events.filter(function (e) { return !e.retired; }).forEach(function (e) {
-        const best = pool.filter(function (p) { return p.events.indexOf(e.id) >= 0; })[0] || pool[0] || M.ranked[0];
+        /* 项目第一人 = 该项目六维分（sixEv[e][6]）最高者。
+           旧代码取 pool.filter(...)[0]，pool 按总分排，Feliks 总分第一且参加所有项目，
+           于是每个项目都显示他 —— 这是 bug。sixEv 未就绪时退回按该项目 WR 数排。 */
+        const cands = pool.filter(function (p) { return (p.events || []).indexOf(e.id) >= 0; });
+        const evScore = function (p) { const se = p.sixEv && p.sixEv[e.id]; return se ? (se[6] || 0) : 0; };
+        const ready = cands.some(function (p) { return evScore(p) > 0; });
+        cands.sort(function (a, b) {
+          return ready ? (evScore(b) - evScore(a)) : ((b.wr || 0) - (a.wr || 0)) || scoreOf(b).overall - scoreOf(a).overall;
+        });
+        const best = cands[0] || pool[0] || M.ranked[0];
         h += '<div class="card reveal king-card">';
         h += '<div class="king-head"><span class="king-ic">' + Ic.event(e.id, 'ev-ic') + '</span><span class="king-ev">' + esc(evName(e)) + '</span></div>';
         h += '<div class="king-body"><div class="king-av">' + avatar(best, 'sm') + '</div>' +
           '<div class="king-info"><div class="king-name">' + playerLink(best) + '</div>' +
           '<div class="king-meta">' + flag(best.country) + ' <span class="tiny muted">' + esc(countryName(best.country)) + '</span></div></div></div>';
-        h += '<div class="king-foot"><span>' + notation('w_{e}') + ' ' + U.fmt(e.w, 2) + '</span><span>' + U.fmt(best.overall * (0.5 + e.w / 2), 2) + '</span></div>';
+        h += '<div class="king-foot"><span>' + notation('w_{e}') + ' ' + U.fmt(e.w, 2) + '</span><span>' +
+          (ready ? U.fmt(evScore(best), 1) : U.fmt(best.wr || 0, 0) + (t.isEn() ? ' WR' : ' WR')) + '</span></div>';
         h += '</div>';
       });
       h += '</div>';
@@ -2438,53 +2448,15 @@
     } else if (sub === 'effscatter') {
       /* 效率散点：x = 参赛比赛数，y = 总分。每个点一位选手，点名靠 tooltip。 */
       h += '<p class="tiny muted" style="margin-bottom:14px">' + esc(t('top.effscatter.d')) + '</p>';
-      const pts = pool.slice(0, 400).map(function (p) {
-        return [p.comps || 0, Math.round(scoreOf(p).overall * 10) / 10, esc(p.name)];
+      /* 重要选手（当前池前 8 名 + 世界纪录数≥20 的老将）单独高亮：金色大点 + 名字标注。
+         第 4 位 = 点大小权重（WR 数），第 5 位 = 是否标注名字（散点渲染器读取）。 */
+      const pts = pool.slice(0, 400).map(function (p, i) {
+        const star = i < 8 || (p.wr || 0) >= 20;
+        return [p.comps || 0, Math.round(scoreOf(p).overall * 10) / 10, esc(p.name), p.wr || 0, star ? 1 : 0];
       });
       h += '<div class="card reveal"><div class="card-head"><h2>' + esc(t('top.effscatter')) + '</h2>' +
         '<span class="tiny muted">' + pts.length + '</span></div>' +
-        ecBox('scatter', pts, { xName: t('col.comps'), yName: t('col.total') }, 380) + '</div>';
-    } else if (sub === 'h2h') {
-      /* 同场交手：从领奖台明细按 compId + ev 聚合，统计两位选手同场次数与名次胜负。 */
-      h += '<p class="tiny muted" style="margin-bottom:14px">' + esc(t('top.h2h.d')) + '</p>';
-      const byKey = {};
-      pool.slice(0, 600).forEach(function (p) {
-        (p.podiums || []).forEach(function (d) {
-          if (!d.compId) return;
-          const k = d.compId + '|' + d.ev;
-          (byKey[k] = byKey[k] || []).push({ p: p, place: d.place });
-        });
-      });
-      const meet = {};
-      Object.keys(byKey).forEach(function (k) {
-        const a = byKey[k];
-        for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) {
-          const x = a[i].p.id, y = a[j].p.id;
-          const key = x < y ? x + '|' + y : y + '|' + x;
-          const m = meet[key] = meet[key] || { a: x < y ? a[i].p : a[j].p, b: x < y ? a[j].p : a[i].p, n: 0, wa: 0, wb: 0, ev: {} };
-          m.n++; m.ev[k.split('|')[1]] = 1;
-          const pa = x < y ? a[i].place : a[j].place, pb = x < y ? a[j].place : a[i].place;
-          if (pa < pb) m.wa++; else if (pb < pa) m.wb++;
-        }
-      });
-      const rows = Object.keys(meet).map(function (k) { return meet[k]; })
-        .filter(function (m) { return m.n >= 2; })
-        .sort(function (a, b) { return b.n - a.n || b.wa - a.wa; });
-      if (!rows.length) {
-        h += '<div class="empty reveal">' + esc(t('ui.noresult')) + '</div>';
-      } else {
-        h += '<div class="card reveal"><div class="card-head"><h2>' + esc(t('top.h2h')) + '</h2>' +
-          '<span class="tiny muted">' + rows.length + '</span></div><div class="table-wrap" style="border:none">' +
-          '<table class="data mini"><thead><tr><th scope="col" class="tl">#</th><th scope="col" class="tl">' + esc(t('col.player')) +
-          '</th><th scope="col" class="tl">vs</th><th scope="col">' + esc(t('top.h2h.meet')) + '</th><th scope="col">' +
-          esc(t('top.h2h.win')) + '</th><th scope="col" class="tl">' + esc(t('col.event')) + '</th></tr></thead><tbody>';
-        rows.slice(0, 40).forEach(function (m, i) {
-          h += '<tr><td class="tl">' + (i + 1) + '</td><td class="tl"><div class="pname">' + playerLink(m.a) + '</div></td>' +
-            '<td class="tl"><div class="pname">' + playerLink(m.b) + '</div></td><td class="num">' + m.n + '</td>' +
-            '<td class="num">' + m.wa + ' : ' + m.wb + '</td><td class="tl tiny">' + esc(Object.keys(m.ev).join(' ')) + '</td></tr>';
-        });
-        h += '</tbody></table></div></div>';
-      }
+        ecBox('scatter', pts, { xName: t('col.comps'), yName: t('col.total'), starColor: '#e2a63b', nameLabels: true }, 460) + '</div>';
     } else if (sub === 'nation') {
       const metric = state.nationMetric || 'total';
       h += '<p class="tiny muted" style="margin-bottom:14px">' + esc(t('top.nation.d')) + '</p>';

@@ -2310,8 +2310,6 @@ html[lang="en"] .boot-card .en-only{display:inline}
 .cmd-item:hover,.cmd-item:focus-visible{background:var(--bg-soft)}
 .cmd-name{flex:1;font-weight:600}
 .cmd-hint{padding:9px 16px;border-top:1px solid var(--border);font-size:11px;color:var(--text-3)}
-.fav-btn{border:none;background:transparent;color:var(--text-3);font-size:17px;line-height:1;cursor:pointer;padding:0 2px}
-.fav-btn:hover,.fav-btn.on{color:var(--gold)}
 .share-btn{display:inline-flex;align-items:center;gap:5px;margin:8px 0;padding:5px 10px;
   border:1px solid var(--border);border-radius:8px;background:var(--bg-soft);color:var(--text-2);font-size:12px;cursor:pointer}
 .share-btn:hover{color:var(--accent);border-color:var(--accent)}

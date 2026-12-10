@@ -1303,16 +1303,31 @@
   function scatter(points, opts) {
     opts = opts || {};
     const T = pal();
+    const starColor = opts.starColor || '#e2a63b';
+    /* 数据点：[x, y, 名字, 大小权重(WR数), 是否星标]。星标点用金色大点并在图上标注名字。 */
+    function decorate(d) {
+      const isStar = !!d[4];
+      return {
+        value: [d[0], d[1]],
+        name: d[2],
+        symbolSize: isStar ? 17 : (7 + Math.sqrt(Math.max(0, d[3] || 0)) * 0.8),
+        itemStyle: { color: isStar ? starColor : T.accent, opacity: isStar ? 1 : 0.62,
+                     borderColor: isStar ? T.text : EDGE, borderWidth: isStar ? 1.2 : 1 },
+        label: (opts.nameLabels && isStar) ? {
+          show: true, formatter: d[2], position: 'top', color: T.text,
+          fontSize: 10.5, fontWeight: 600, distance: 4
+        } : { show: false }
+      };
+    }
     return Object.assign(base({ stagger: 20 }), {
-      grid: { left: 6, right: 20, top: 16, bottom: 24, containLabel: true },
+      grid: { left: 6, right: 26, top: 26, bottom: 24, containLabel: true },
       xAxis: Object.assign({ type: 'value', name: opts.xName || '', nameTextStyle: { color: T.text3, fontSize: 11 }, nameLocation: 'middle', nameGap: 22 }, axisCommon()),
       yAxis: Object.assign({ type: 'value', name: opts.yName || '', nameTextStyle: { color: T.text3, fontSize: 11 } }, axisCommon()),
-      tooltip: Object.assign({ trigger: 'item', formatter: function (p) { return p.data[2]; } }, base().tooltip),
+      tooltip: Object.assign({ trigger: 'item', formatter: function (p) { return (p.data && p.data.name) || ''; } }, base().tooltip),
       series: [{
-        type: 'scatter', symbolSize: function (d) { return 8 + Math.sqrt(Math.max(0, d[3] || 0)) * 1.6; },
-        itemStyle: { opacity: 0.82, borderColor: EDGE, borderWidth: 1 },
-        emphasis: { scale: 1.3, itemStyle: { opacity: 1 } },
-        data: points
+        type: 'scatter',
+        emphasis: { scale: 1.35, itemStyle: { opacity: 1 } },
+        data: points.map(decorate)
       }]
     });
   }

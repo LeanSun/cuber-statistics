@@ -1061,21 +1061,6 @@
     el.classList.add('flash');
   }
 
-  /* ---------- 收藏夹（localStorage，仅存 id，不依赖后端） ---------- */
-  const FAV_KEY = 'goat-favs-v1';
-  function getFavs() {
-    try { const a = JSON.parse(localStorage.getItem(FAV_KEY) || '[]'); return Array.isArray(a) ? a : []; }
-    catch (e) { return []; }
-  }
-  function setFavs(a) { try { localStorage.setItem(FAV_KEY, JSON.stringify(a)); } catch (e) { } }
-  function toggleFav(id) {
-    const a = getFavs(), i = a.indexOf(id);
-    if (i >= 0) a.splice(i, 1); else a.push(id);
-    setFavs(a);
-    return i < 0;
-  }
-  window.GOAT_FAVS = { get: getFavs, toggle: toggleFav };
-
   /* ---------- Cmd+K 全局命令面板 ----------
      复用 searchAll 的 O(n) 逻辑，不另起索引；页面任意位置按 Ctrl/⌘+K 打开。 */
   let paletteEl = null;
@@ -1830,7 +1815,7 @@
   /* ---------- 全局事件委托 ---------- */
   /* ⚠ 这里少一个选择器，对应的按钮就「点了没反应」——2026-10-27 的六维筛选按钮
      正是因为漏了 [data-dim]/[data-tldim]，事件委托根本收不到点击，才表现为「加了按钮但没功能」。 */
-  const DELEGATE = '[data-sort],[data-page],[data-expand],[data-prow],[data-tab],[data-type],[data-stack],[data-dim],[data-dimonly],[data-tldim],[data-pkadd],[data-pkrm],[data-pktrayrm],[data-pktrayclear],[data-toggle],[data-expandall],[data-goto],[data-group],[data-gender],[data-retired],[data-tlmode],[data-tlview],[data-tlstep],[data-tlmetric],[data-tllane],[data-topic],[data-topicboard],[data-other],[data-nation],[data-scope],[data-continent],[data-evpick],[data-evtab],[data-evtoggle],[data-evall],[data-evnone],[data-evsave],[data-gload],[data-gdel],[data-reclevel],[data-rectype],[data-podtier],[data-mdanchor],[data-mdsec],[data-msimport],[data-msreset],[data-msdel],[data-msedit],[data-msunhide],[data-msjump],[data-copy],[data-fav],[data-share]';
+    const DELEGATE = '[data-sort],[data-page],[data-expand],[data-prow],[data-tab],[data-type],[data-stack],[data-dim],[data-dimonly],[data-tldim],[data-pkadd],[data-pkrm],[data-pktrayrm],[data-pktrayclear],[data-toggle],[data-expandall],[data-goto],[data-group],[data-gender],[data-retired],[data-tlmode],[data-tlview],[data-tlstep],[data-tlmetric],[data-tllane],[data-topic],[data-topicboard],[data-other],[data-nation],[data-scope],[data-continent],[data-evpick],[data-evtab],[data-evtoggle],[data-evall],[data-evnone],[data-evsave],[data-gload],[data-gdel],[data-reclevel],[data-rectype],[data-podtier],[data-mdanchor],[data-mdsec],[data-msimport],[data-msreset],[data-msdel],[data-msedit],[data-msunhide],[data-msjump],[data-copy],[data-share],[data-cohort]';
 
   /* ★ 2026-11-07：纪录 / 领奖台明细行以前是纯 <div data-toggle>，可点却不可聚焦、
      也没有展开状态播报。抽成公用函数，让 click 与 Enter/Space 走同一条路径。 */
@@ -1867,13 +1852,6 @@
 
     if (!el) return;
     if (el.hasAttribute('data-copy')) { copyText(el.getAttribute('data-copy')); return; }
-    if (el.hasAttribute('data-fav')) {
-      const on = toggleFav(el.getAttribute('data-fav'));
-      el.classList.toggle('on', on);
-      el.setAttribute('aria-pressed', on ? 'true' : 'false');
-      toast(on ? t('fav.added') : t('fav.removed'));
-      return;
-    }
     if (el.hasAttribute('data-share')) {
       const url = location.href;
       const txt = (M.meta && M.meta.sixNames) ? (document.title + ' — ' + url) : url;
