@@ -797,9 +797,9 @@
       evStatRaw: function (p, ev) { return evStatCtx ? evStatCtx(p, ev) : (p.evStat && ev ? p.evStat[ev] : null); },
       decodeEvStat: function (p, ev) { return decodeEvStat(p, ev); },
       eventBoards: cfg.eventBoards || {},
-      /* 每项目参赛深度 {eid:{w:世界人数, c:{ISO2:该国人数}}}：全项目排名雷达的
-         归一化分母（详见 etl/build.js 的 EV_DEPTH）。旧数据包没有此项，
-         前端会退回「榜内人数」，图形仍可画但同一位次的分数会偏低。 */
+      /* 每项目参赛深度 {eid:{w:世界人数, c:{ISO2:该国人数}}}（详见 etl/build.js 的
+         EV_DEPTH）。全项目雷达 2026-12-13 改 Kinch 计分后不再用它做分母，
+         保留供「名次百分位 / 覆盖率」这类按人口规模的分析使用。 */
       evDepth: cfg.evDepth || {},
       meta: meta, years: years,
       ensureDetail: ensureDetail, stats: function (p) { return stats(p); },

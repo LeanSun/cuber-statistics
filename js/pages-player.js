@@ -343,39 +343,40 @@
   };
 
   /* ══════════════════════════════════════════════════════════════════
-     全项目排名雷达（2026-12-13 新增）
+     全项目排名雷达（2026-12-13 新增；末版改为 Kinch 计分）
      ──────────────────────────────────────────────────────────────────
-     需求：把「选手在每个项目上的名次」画成一张全项目雷达（21 轴，含 4 个已停办
-     项目），名次倒置成 0–1000 的分数，并可按 单次 / 平均 / 总计 与
-     世界 / 本洲 / 本国 切换。
+     把「选手在每个项目上的水平」画成一张全项目雷达（默认 21 轴，含 4 个已停办
+     项目 —— 停办项目可一键关掉，只剩 17 个现役项），并可按
+     单次 / 平均 / 总计 与 世界 / 本洲 / 本国 切换。
 
-     ★ 分数映射：为什么用对数归一，而不是倒数 1000/r
-       名次是幂律分布：三阶有 20 万人，第 1 名与第 2 名只差 1 个位次，
-       第 1 万名与第 2 万名差 1 万。用 1000/r 时第 10 名只剩 100 分、第 100 名 10 分，
-       21 根轴里除最顶尖的一两项外全部贴到圆心，图上什么也读不出来；
-       反过来用线性百分位 (N−r)/(N−1)，第 1 名 1000、第 1000 名 995，几乎全是满分，
-       同样没有区分度。
-       取两者中间的对数归一：
-           score = 1000 × (1 − ln r / ln N)      （r = 名次，N = 该项目人数）
-       性质：r = 1 → 1000（世界第一满分，符合需求）；
-             r 每乘 10，分数掉一个固定台阶（N = 20 万时：10 名 80%、100 名 60%、
-             1000 名 43%、1 万名 26%）；
-             跨项目可比 —— 分母用该项目**实际人数**，池子小的项目同一位次分数略低，
-             这正是想要的：四盲第 100 名是 4000 人里的前 2.5%，
-             三阶第 100 名是 20 万人里的前 0.05%。
+     ★ 分数 = Kinch 计分（2026-12-13 用户要求，与六维 M5 同一套公式）
+           k = 100 × 纪录成绩 / 个人成绩      （0–100，纪录持有者 = 100）
+       分子里的「纪录」随区域口径走：
+         · 世界 → 该项目的世界纪录（= 榜上最好成绩）
+         · 本洲 → 该洲最好成绩（洲纪录 = 榜内同洲最优）
+         · 本国 → 该国最好成绩（国家纪录 = 榜内同国最优）
+       于是「世界第一 = 100 分」「本国第一 = 100 分」在各自口径下都成立；
+       分数是绝对刻度（不按本站榜首归一、不压缩），跨项目、跨选手可直接比。
+       多盲（333mbf / 333mbo）的原始值是 0DDTTTTTMM / 1SSAATTTTT 编码，
+       直接做比值没有意义 —— 先解码成「完成数优先、时间次之」的分值再比。
 
-     ★ 名次来源：CFG.eventBoards（每项目世界排名榜，前 5000）。
-       · 世界名次 = 榜上的 r（单次）/ ra（平均）；
-       · 洲 / 国名次 = 榜内同洲 / 同国里名次更好的人数 + 1。选手世界名次 ≤ 5000，
-         所有比他靠前的同洲选手必然也在榜内 → 结果精确；
-       · 分母 N 来自 CFG.evDepth（全量 ranks 统计）：世界 = Σ 各国、洲 = Σ 洲内各国、
-         国 = 该国，三档口径自洽（旧数据包缺 evDepth 时退回榜内人数，图形仍可画）。
-       · 榜外（世界名次 > 5000）或没参加 → 该轴 0 分，tooltip 显示「—」。
+     ★ 三档口径的选轨规则：完全照抄 etl/score/m5_facts.js 的 Kinch 官方规则，
+       保证这张图与六维 M5 处处一致。
+         · 多盲 / 四盲 / 五盲：只有单次榜 → 单次
+         · 三盲 / 最少步：单次与平均取 k 较大者
+         · 其余项目：平均（平均缺项时退回单次）
+       「单次」「平均」两档则强制只读对应轨道 —— 多盲没有平均成绩，该轴 0。
 
-     ★ 「总计」轨 = 单次与平均里**更好的那个名次**（该项目上的最佳表现）：
-       WCA 官方 ranks 表本身就是单次 / 平均分开列的，两轨合起来才是「总计」。
+     ★ 数据来源：CFG.eventBoards（每项目世界排名榜，前 5000）。榜项里除了名次
+       （r 单次 / ra 平均）还带原始成绩（b 单次 / a 平均），Kinch 的分子与分母
+       都从这里取，不必另发一张成绩表。榜外（世界 5000 名以外）或没参赛 →
+       该轴 0 分，tooltip 显示「—」。
      ══════════════════════════════════════════════════════════════════ */
-  const RR_F = { track: 'all', scope: 'world' };
+  const RR_F = { track: 'all', scope: 'world', retired: true };
+  const RR_MAX = 100;
+  /* Kinch 官方选轨（与 etl/score/m5_facts.js 的 STRICT_SINGLE / STRICT_BEST 同步） */
+  const RR_SINGLE_ONLY = { '333mbf': 1, '333mbo': 1, '444bf': 1, '555bf': 1 };
+  const RR_BEST_OF = { '333bf': 1, '333fm': 1 };
   let RR_RAF = 0;
   /* 21 个轴的英文短名：全名（"3x3x3 Multi-Blind"）放不下，统一用圈内惯用缩写 */
   const EV_SHORT_EN = {
@@ -397,7 +398,7 @@
     }
     return RR_CTRY.m[id] || '';
   }
-  /* 榜上一条记录 → 指定轨的名次（0 = 无） */
+  /* 榜上一条记录 → 指定轨的世界名次（0 = 无） */
   function rrRankVal(ent, track) {
     if (!ent) return 0;
     const s = ent.r > 0 ? ent.r : 0, a = ent.ra > 0 ? ent.ra : 0;
@@ -405,25 +406,77 @@
     if (track === 'avg') return a;
     return (s && a) ? Math.min(s, a) : (s || a);
   }
-  /* 该项目该口径下的人数（归一化分母） */
-  function rrDepth(ev, scope, cont, iso) {
-    const d = M.evDepth && M.evDepth[ev];
-    if (d && d.c && d.w > 0) {
-      if (scope === 'world') return d.w;
-      if (scope === 'country') return d.c[iso] || 0;
-      let n = 0;
-      for (const k in d.c) if (M.continentOf[k] === cont) n += d.c[k];
-      return n;
-    }
-    /* 旧数据包没有 evDepth：退回榜内人数（前 5000），分数偏低但不会全 0 */
-    return ((M.eventBoards && M.eventBoards[ev]) || []).length;
+  /* 榜上一条记录 → 指定轨的原始成绩（0 = 无；多盲是编码值） */
+  function rrRawVal(ent, tr) {
+    if (!ent) return 0;
+    const v = tr === 'single' ? ent.b : tr === 'avg' ? ent.a : 0;
+    return v > 0 ? v : 0;
   }
-  /* 名次 → 0–1000 排名分 */
-  function rrScore(rank, N) {
-    if (!(rank > 0)) return 0;
-    const n = N > 2 ? N : Math.max(rank, 2);
-    const v = 1000 * (1 - Math.log(rank) / Math.log(n));
-    return v > 0 ? (v > 1000 ? 1000 : v) : 0;
+  /* 多盲原始值解码：新制 0DDTTTTTMM（DD = 99 − (成 − 错)）、旧制 1SSAATTTTT。
+     与 etl/build.js 的 multiGood 同式，统一换成「越大越好」的分值。 */
+  function rrMultiGood(v) {
+    if (!(v > 0)) return null;
+    if (v < 1e9) {
+      const s = String(v).padStart(9, '0');
+      return (99 - parseInt(s.slice(0, 2), 10)) * 100000 - parseInt(s.slice(2, 7), 10);
+    }
+    const s = String(v).padStart(10, '0');
+    const solved = parseInt(s.slice(1, 3), 10), att = parseInt(s.slice(3, 5), 10);
+    return (2 * solved - att) * 100000 - parseInt(s.slice(5, 10), 10);
+  }
+  /* 原始成绩 → 「越大越好」的可比值：普通项目取负时间（−4.05 秒），多盲取解码分值。
+     这样同一个 Kinch 式子 (纪录 ÷ 个人) 对两类项目都成立，且都是比值越大越强。 */
+  function rrQ(eid, raw) {
+    const v = Number(raw) || 0;
+    if (!(v > 0)) return null;
+    if (eid === '333mbf' || eid === '333mbo') return rrMultiGood(v);
+    return -v;
+  }
+  /* Kinch：k = 100 × 纪录 ÷ 个人（0–100，纪录持有者 = 100） */
+  function rrKinch(recQ, myQ) {
+    if (recQ == null || myQ == null) return 0;
+    if (!(recQ !== 0) || !(myQ !== 0) || (recQ > 0) !== (myQ > 0)) return 0;
+    const v = 100 * recQ / myQ;
+    return v > 0 ? (v > 100 ? 100 : v) : 0;
+  }
+  /* 该口径下的「纪录」可比值（世界纪录 / 洲纪录 / 国家纪录）：
+     遍历榜内符合区域条件的项取最优 —— 榜按单次名次排序，平均榜的最优项不一定
+     排在第 1 位（ra 与 r 不同步），所以不能只读 arr[0]。 */
+  const RR_RECQ = Object.create(null);
+  function rrRecQ(eid, tr, scope, p) {
+    const key = eid + '|' + tr + '|' + scope + '|' +
+      (scope === 'country' ? p.country : '') + '|' + M.ranked.length;
+    if (key in RR_RECQ) return RR_RECQ[key];
+    const arr = (M.eventBoards && M.eventBoards[eid]) || [];
+    const cont = M.continentOf[p.country] || '';
+    let best = null;
+    for (let i = 0; i < arr.length; i++) {
+      const e2 = arr[i];
+      if (scope !== 'world') {
+        const c2 = rrCountryOf(e2.id);
+        if (!c2) continue;
+        if (scope === 'country' ? c2 !== p.country : (M.continentOf[c2] !== cont)) continue;
+      }
+      const q = rrQ(eid, rrRawVal(e2, tr));
+      if (q == null) continue;
+      if (best === null || q > best) best = q;
+    }
+    RR_RECQ[key] = best;
+    return best;
+  }
+  /* 某项目在某档口径下的 {Kinch 分, 原始成绩, 实际用的轨道} */
+  function rrEventK(eid, ent, track, p) {
+    const pick = function (tr) {
+      const raw = rrRawVal(ent, tr);
+      if (!(raw > 0)) return { k: 0, raw: 0, tr: tr };
+      return { k: rrKinch(rrRecQ(eid, tr, RR_F.scope, p), rrQ(eid, raw)), raw: raw, tr: tr };
+    };
+    if (track === 'single' || track === 'avg') return pick(track);
+    if (RR_SINGLE_ONLY[eid]) return pick('single');
+    /* 合计档：三盲 / 最少步取两轨里 k 更大的（同一个 100 分刻度，可直接比） */
+    const a = pick('avg'), s = pick('single');
+    if (RR_BEST_OF[eid]) return (s.k > a.k ? s : a);
+    return a.raw > 0 ? a : s;
   }
   /* 把世界名次换成洲 / 国名次：榜内同洲（同国）里名次更好的人数 + 1 */
   function rrScopedRank(p, ev, rank, track, scope) {
@@ -443,7 +496,7 @@
     }
     return better + 1;
   }
-  /* 当前筛选下每个项目的 {名次, 分数} + 轴名 */
+  /* 当前筛选下每个项目的 {名次, Kinch 分} + 轴名 */
   function rrData(p) {
     const cont = M.continentOf[p.country] || '';
     const evs = M.events || [];
@@ -451,16 +504,20 @@
     for (let i = 0; i < evs.length; i++) {
       const e = evs[i];
       /* FTO 是 app.js 注入的「展示用」项目（WCA 导出里没有它的数据），
-         画进来会是一根恒为 0 的轴，只会误导 —— 跳过，21 轴。 */
+         画进来会是一根恒为 0 的轴，只会误导 —— 跳过。
+         停办项目（脚拧 / 八板 / 十二板 / 旧多盲）按 RR_F.retired 决定去留。 */
       if (e.id === 'fto') continue;
+      if (e.retired && !RR_F.retired) continue;
       const ent = (boardIdx(e.id) || {})[p.id];
-      const raw = rrRankVal(ent, RR_F.track);
-      const rank = rrScopedRank(p, e.id, raw, RR_F.track, RR_F.scope);
-      const N = rrDepth(e.id, RR_F.scope, cont, p.country);
+      const r = rrEventK(e.id, ent, RR_F.track, p);
+      /* 名次只用于列表 / tooltip 展示：平均轨缺 ra（旧数据包）时退回「单次优先」的 r，
+         免得有成绩却显示「—」。分数本身不依赖名次。 */
+      const wrank = r.raw > 0 ? (rrRankVal(ent, r.tr) || rrRankVal(ent, 'all')) : 0;
+      const rank = wrank > 0 ? rrScopedRank(p, e.id, wrank, r.tr, RR_F.scope) : 0;
       const nm = rrAxisName(e);
-      pts.push({ n: nm, r: rank, s: rrScore(rank, N) });
+      pts.push({ n: nm, r: rank, s: r.k });
       names.push(nm);
-      vals.push(rrScore(rank, N));
+      vals.push(r.k);
     }
     return { pts: pts, vals: vals, indicators: names, cont: cont };
   }
@@ -474,9 +531,15 @@
     const bS = function (v, label) {
       return '<button class="chip' + (RR_F.scope === v ? ' on' : '') + '" data-rrscope="' + v + '">' + esc(label) + '</button>';
     };
+    /* 停办项目（脚拧 / 八板 / 十二板 / 旧多盲）默认计入 = 21 轴；关掉只剩 17 个现役项 */
+    const bR = '<button class="chip' + (RR_F.retired ? ' on' : '') + '" data-rrretired="1"' +
+      ' aria-pressed="' + (RR_F.retired ? 'true' : 'false') + '" data-tip="' +
+      esc(t('rr.retired.d')) + '" data-tip-pos="bottom">' +
+      esc(RR_F.retired ? t('rr.retiredOn') : t('rr.retiredOff')) + '</button>';
     return '<div class="rr-ctl">' +
       '<div class="rr-seg">' + bT('all', t('rank.type.all')) + bT('single', t('rank.type.single')) + bT('avg', t('rank.type.avg')) + '</div>' +
       '<div class="rr-seg">' + bS('world', t('radar.world')) + bS('continent', cont) + bS('country', countryName(p.country)) + '</div>' +
+      '<div class="rr-seg">' + bR + '</div>' +
       '</div>';
   }
   function rrOption(p, d, vals) {
@@ -484,8 +547,8 @@
       rows: [{ name: p.name, color: 'hsl(' + p.hue + ',58%,50%)', values: vals }],
       indicators: d.indicators
     }, {
-      max: 1000, radius: rrRadius(), shape: 'circle', splitNumber: 4, legend: false,
-      /* 21 个轴名 + 分数会糊成一片：关掉轴上的数值，名次与分数走两列 tooltip */
+      max: RR_MAX, radius: rrRadius(), shape: 'circle', splitNumber: 4, legend: false,
+      /* 轴名 + 分数会糊成一片：关掉轴上的数值，名次与 Kinch 分走两列 tooltip */
       valueLabels: false, tipLines: d.pts
     });
     o.backgroundColor = 'transparent';
@@ -495,16 +558,17 @@
     return o;
   }
   /* 首屏静态渲染（ecBox 交给 Charts.mount）：与切换后的图形同一套口径。
-     桌面把 21 行名次表放在雷达右侧 —— 雷达只画形状，具体第几名、几分要靠这张表读，
+     桌面把项目名次表放在雷达右侧 —— 雷达只画形状，具体第几名、Kinch 几分要靠这张表读，
      否则整宽卡片里只有一个偏小的圆、两侧全是空白。窄屏隐藏表格（一行放不下）。 */
   function rrListHTML(d) {
     let h = '<div class="rr-list"><div class="rr-row rr-lh"><span class="rr-nm">' + esc(t('pod.event')) +
       '</span><b>' + esc(t('pod.place')) + '</b><i>' + esc(t('rr.score')) + '</i></div>';
     d.pts.forEach(function (x) {
-      h += '<div class="rr-row' + (x.r > 0 ? '' : ' zero') + '">' +
+      const has = x.s > 0;   /* 有成绩就有分；名次可能缺（旧数据包无 ra） */
+      h += '<div class="rr-row' + (has ? '' : ' zero') + '">' +
         '<span class="rr-nm">' + esc(x.n) + '</span>' +
         '<b>' + (x.r > 0 ? '#' + U.num(x.r) : '—') + '</b>' +
-        '<i>' + (x.r > 0 ? Math.round(x.s) : '') + '</i></div>';
+        '<i>' + (has ? (x.s >= 10 ? Math.round(x.s) : x.s.toFixed(1)) : '') + '</i></div>';
     });
     return h + '</div>';
   }
@@ -513,12 +577,13 @@
     const allZero = d.vals.every(function (v) { return !(v > 0); });
     return '<div class="rr-wrap"><div class="rr-chart">' + ecBox('radar',
       { rows: [{ name: p.name, color: 'hsl(' + p.hue + ',58%,50%)', values: d.vals }], indicators: d.indicators },
-      { max: 1000, radius: rrRadius(), shape: 'circle', splitNumber: 4, legend: false, valueLabels: false, tipLines: d.pts },
+      { max: RR_MAX, radius: rrRadius(), shape: 'circle', splitNumber: 4, legend: false, valueLabels: false, tipLines: d.pts },
       rrHeight()) + '</div>' + rrListHTML(d) + '</div>' +
       (allZero ? '<p class="tiny muted rr-hint">' + esc(t('player.evRadar.empty')) + '</p>' : '');
   }
-  /* 切换单次 / 平均 / 总计、世界 / 洲 / 国：600ms 匀速补间（与六维雷达同一节奏）。
-     满分固定 1000、没有 capAt 压缩（值恒 ≤ 满分），所以直接插值就是视觉匀速。 */
+  /* 切换单次 / 平均 / 总计、世界 / 洲 / 国、含不含停办：600ms 匀速补间
+     （与六维雷达同一节奏）。满分恒为 100、值恒 ≤ 满分，所以直接线性插值
+     就是视觉匀速，不需要六维那套「显示比例」换算。 */
   function rrPaint(p, anim) {
     const card = document.querySelector('.rank-radar');
     if (!card || !p || !window.Charts) return;
@@ -542,7 +607,7 @@
     el.__ecSpec = {
       type: 'radar',
       data: { rows: [{ name: p.name, color: 'hsl(' + p.hue + ',58%,50%)', values: toV }], indicators: d.indicators },
-      opts: { max: 1000, radius: rrRadius(), shape: 'circle', splitNumber: 4, legend: false, valueLabels: false, tipLines: d.pts }
+      opts: { max: RR_MAX, radius: rrRadius(), shape: 'circle', splitNumber: 4, legend: false, valueLabels: false, tipLines: d.pts }
     };
     const fromV = (el.__rrCur || toV).slice();
     if (RR_RAF) { cancelAnimationFrame(RR_RAF); RR_RAF = 0; }
@@ -554,6 +619,7 @@
     };
     const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const same = toV.every(function (v, i) { return v === fromV[i]; });
+    /* 轴数变了（21 ↔ 17，切「含停办项目」）不能补间：直接重画，否则数组长度对不上 */
     if (!anim || reduce || same || fromV.length !== toV.length) { draw(toV, false); return; }
     const t0 = (window.performance && performance.now) ? performance.now() : Date.now();
     const dur = 600;
@@ -574,8 +640,11 @@
     if (!p) return;
     if (el.hasAttribute('data-rrtrack')) RR_F.track = el.getAttribute('data-rrtrack');
     else if (el.hasAttribute('data-rrscope')) RR_F.scope = el.getAttribute('data-rrscope');
+    else if (el.hasAttribute('data-rrretired')) RR_F.retired = !RR_F.retired;
     rrPaint(p, true);
   };
+  /* 离开选手页时把全项目雷达的筛选也复位（含停办项目回到默认计入） */
+  P.rankRadarReset = function () { RR_F.track = 'all'; RR_F.scope = 'world'; RR_F.retired = true; };
   /* 领奖台按赛级的**真实**计数：ETL 会把明细截断到前 10 条（按 R 排序），
      洲锦 / 国家赛的领奖台几乎进不了前 10，前端再数一遍必然全是 0。
      所以这里优先读 ETL 在截断前算好的 podTier / podGold；旧数据没有这两个字段时，

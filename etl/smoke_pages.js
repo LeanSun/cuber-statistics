@@ -798,18 +798,24 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
     /* 筛选切换：600ms 匀速（末三版按用户要求「过渡加快一倍」，仍是线性插值） */
     ok(/const dur = 600/.test(psrc) && /const e = pgs;/.test(psrc),
       '雷达切换过渡 600ms 匀速（线性插值，无缓动）');
-    /* 全项目排名雷达（2026-12-13 新增）：21 个轴，名次倒置成 0–1000 的对数归一。
-       这里锁死「用对数而不是倒数」这个决定 —— 倒数会让第 10 名只剩 100 分、
-       21 根轴里除顶尖一两项全贴圆心；线性百分位又几乎全是满分。 */
-    ok(/function rrScore\(rank, N\)/.test(psrc) &&
-      /1000 \* \(1 - Math\.log\(rank\) \/ Math\.log\(n\)\)/.test(psrc),
-      '全项目排名雷达用对数归一分（世界第 1 = 1000，名次越低分越低）');
-    ok(/const RR_F = \{ track: 'all', scope: 'world' \}/.test(psrc) &&
-      /data-rrtrack="/.test(psrc) && /data-rrscope="/.test(psrc),
-      '排名雷达可切 总计 / 单次 / 平均 与 世界 / 本洲 / 本国');
-    ok(/function rrScopedRank\(p, ev, rank, track, scope\)/.test(psrc) &&
-      /function rrDepth\(ev, scope, cont, iso\)/.test(psrc),
-      '洲 / 国名次由榜内同区域选手重算，分母取 evDepth');
+    /* 全项目排名雷达（2026-12-13 新增，末版按用户要求改 Kinch 计分）：
+       分数 = 100 × 纪录成绩 ÷ 本人成绩，与六维 M5 同一套公式。 */
+    ok(/function rrKinch\(recQ, myQ\)/.test(psrc) &&
+      /const v = 100 \* recQ \/ myQ;/.test(psrc) && /v > 100 \? 100 : v/.test(psrc),
+      '全项目雷达用 Kinch 计分（100 × 纪录 ÷ 本人，满分 100）');
+    ok(/const RR_F = \{ track: 'all', scope: 'world', retired: true \}/.test(psrc) &&
+      /data-rrtrack="/.test(psrc) && /data-rrscope="/.test(psrc) && /data-rrretired="1"/.test(psrc),
+      '排名雷达可切 总计 / 单次 / 平均、世界 / 本洲 / 本国，并可切含不含停办项目');
+    ok(/function rrRecQ\(eid, tr, scope, p\)/.test(psrc) &&
+      /function rrScopedRank\(p, ev, rank, track, scope\)/.test(psrc),
+      'Kinch 分母随区域口径取世界 / 洲 / 国家纪录，名次仍由榜内同区域选手重算');
+    ok(/const RR_SINGLE_ONLY = \{ '333mbf': 1, '333mbo': 1, '444bf': 1, '555bf': 1 \}/.test(psrc) &&
+      /const RR_BEST_OF = \{ '333bf': 1, '333fm': 1 \}/.test(psrc),
+      '合计档按 M5 的 Kinch 官方选轨规则分轨（多盲/盲拧只认单次，三盲/最少步取较优）');
+    ok(/function rrMultiGood\(v\)/.test(psrc) && /function rrQ\(eid, raw\)/.test(psrc),
+      '多盲编码成绩先解码再参与比值（与 etl/build.js 的 multiGood 同式）');
+    ok(/if \(e\.retired && !RR_F\.retired\) continue;/.test(psrc),
+      '关掉「含停办项目」后雷达只画 17 个现役项');
     ok(/function rrRankVal\(ent, track\)/.test(psrc) &&
       /return \(s && a\) \? Math\.min\(s, a\) : \(s \|\| a\)/.test(psrc),
       '「总计」轨取单次与平均中更好的名次');
@@ -823,9 +829,9 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
     ok(/ra: o\.ra \|\| 0/.test(fs.readFileSync(path.join(ROOT, 'etl/build.js'), 'utf8')) &&
       /evDepth: EV_DEPTH/.test(fs.readFileSync(path.join(ROOT, 'etl/build.js'), 'utf8')),
       'ETL 下发平均世界排名（ra）与每项目深度（evDepth）');
-    ok(/hasAttribute\('data-rrtrack'\) \|\| el\.hasAttribute\('data-rrscope'\)/.test(asrc) &&
-      /data-rrtrack\],\[data-rrscope\]/.test(asrc),
-      '排名雷达的 chip 已进事件委托与分发');
+    ok(/hasAttribute\('data-rrtrack'\) \|\| el\.hasAttribute\('data-rrscope'\) \|\| el\.hasAttribute\('data-rrretired'\)/.test(asrc) &&
+      /\[data-rrtrack\],\[data-rrscope\],\[data-rrretired\]/.test(asrc),
+      '排名雷达的 chip 已进事件委托与分发（含停办项目开关）');
     ok(/shape: opts\.shape \|\| 'polygon'/.test(csrc) &&
       /splitNumber: opts\.splitNumber \|\| 5/.test(csrc) && /opts\.tipLines/.test(csrc),
       '雷达 builder 支持圆形底图 / 分环数 / 两列 tooltip（21 轴用）');

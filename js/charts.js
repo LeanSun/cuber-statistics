@@ -504,7 +504,7 @@
         tl.forEach(function (x) {
           h += '<span style="display:flex;justify-content:space-between;gap:12px">' +
             '<span>' + esc(x.n) + '</span><span><b>' + (x.r > 0 ? '#' + x.r : '—') + '</b>' +
-            (x.s > 0 ? ' <span style="opacity:.6">' + Math.round(x.s) + '</span>' : '') + '</span></span>';
+            (x.s > 0 ? ' <span style="opacity:.6">' + (x.s >= 10 ? Math.round(x.s) : Math.round(x.s * 10) / 10) + '</span>' : '') + '</span></span>';
         });
         return h + '</div>';
       };
