@@ -23,7 +23,14 @@ ROOT = r'E:/WorkBuddy/魔方10.18'
 OWNER, REPO, BRANCH = 'LeanSun', 'cuber-statistics', 'main'
 
 # CI 按最新 WCA 导出重建，本地副本较旧，推送时一律保留远端版本
-EXCLUDE = {'js/data.js', 'js/roster.js'}
+# ★ 2026-12-13：这些「由最新数据生成」的产物也必须排除，否则一次纯代码推送
+#   就把它们回退成上次本地构建的旧数据：
+#   · api/meta.json、api/top100.json —— 实测被回退过（305573 人 → 300057 人）；
+#   · seo/**（静态快照）、sitemap.xml、feed.xml —— 同样是 build_seo.py 用数据生成的。
+#   update-data.yml 里 `git add -A seo sitemap.xml api feed.xml` 就是同一批文件。
+EXCLUDE = {'js/data.js', 'js/roster.js', 'api/meta.json', 'api/top100.json',
+           'sitemap.xml', 'feed.xml'}
+EXCLUDE_PREFIX = ('seo/', 'api/')
 # 只存在于远端（由 CI 生成、本地不跟踪）的数据分片：推送时原样沿用，绝不能删
 KEEP_REMOTE_ONLY = {'js/data_cols.js', 'js/data_detail.js', 'js/data_sixev.js'}
 
@@ -102,7 +109,7 @@ for line in local_lines:
     meta, path = line.split('\t', 1)
     mode, typ, sha = meta.split()
     local_paths.add(path)
-    if path in EXCLUDE:
+    if path in EXCLUDE or path.startswith(EXCLUDE_PREFIX):
         rsha = remote_blob.get(path)
         if not rsha:
             # 远端没有（极端情况）→ 上传本地兜底
