@@ -734,6 +734,12 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
     /* 单人页删图例、PK 页保留 */
     ok(/legend: false/.test(psrc), '选手页雷达关闭单人图例');
     ok(/opts\.legend !== false/.test(csrc), '雷达图例默认开启（PK 页多人对比需要）');
+    /* 雷达分环底色必须与主题无关：canvas 重绘要等圆形扩散结束，若底色取 --bg-soft，
+       浅→深的那 490ms 里深色页面上顶着一张「白色雷达」（用户截图的大块反差色）。 */
+    ok(/const AREA_SOFT = 'rgba\(80,96,116,\.10\)'/.test(csrc) &&
+      /splitArea: \{ areaStyle: \{ color: \[AREA_SOFT, 'transparent'\] \} \}/.test(csrc) &&
+      !/splitArea: \{ areaStyle: \{ color: \[T\.soft/.test(csrc),
+      '雷达分环底色用主题无关中性色（主题切换期间不出现反差色块）');
     /* 2026-12-13 末三版：卡高 500px，雷达容器 390（= 500 − padding 32 − head 26 − 项目图标条 52） */
     ok(/const RADAR_H = 340;/.test(psrc), '雷达容器按 500 卡高配 340px（图标条 2 行 × 46）');
     ok(/function radarRadius\(\)/.test(psrc) && /\? '46%' : '70%'/.test(psrc),

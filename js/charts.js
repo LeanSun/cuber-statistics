@@ -17,6 +17,14 @@
      修法：条形 / 段形描边改成与自身填充同色（边缘依旧实，但任何主题下都不亮），
      扇区 / 圆点需要分隔时用主题无关的低对比中性色 EDGE。 */
   const EDGE = 'rgba(80,96,116,.30)';
+  /* ★ 2026-12-14：雷达分环底色同样不许取主题背景色 T.soft（--bg-soft）。
+     同一类坑、更大的面积：浅色主题 #eef2f7 是近白，雷达的分环扇区占了画布 60%+；
+     切到深色时图表是 canvas，重绘要等圆形扩散结束（deferCharts）才发生，
+     于是那 490ms 里深色页面上顶着一张「白色雷达」，用户截图里就是大块反差色。
+     半透明中性色一次解决两个方向：白底上 1−α 混成 #edf0f2（与旧值几乎无色差），
+     深色底 #151b24 上混成 #1b222c（正是深色主题 --bg-soft 的观感）——
+     画布内容因此与主题解耦，切换期间新旧两版像素一致，不靠重绘时机遮丑。 */
+  const AREA_SOFT = 'rgba(80,96,116,.10)';
 
   function cssVar(name, fb) {
     try {
@@ -481,7 +489,7 @@
         }),
         axisName: { color: T.text2, fontSize: 11.5 },
         splitLine: { lineStyle: { color: EDGE } },
-        splitArea: { areaStyle: { color: [T.soft, 'transparent'] } },
+        splitArea: { areaStyle: { color: [AREA_SOFT, 'transparent'] } },
         axisLine: { lineStyle: { color: EDGE } }
       },
       series: [{
