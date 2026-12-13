@@ -677,24 +677,26 @@ function chainCost(eid, v) {
   }
   return x;
 }
-function pushChain(scope, eid, kind, gen, dn, fy, p, iso, cont, cty) {
+function pushChain(scope, eid, kind, gen, dn, fy, p, iso, cont, cty, cost) {
   if (!scope) return;
   const key = scope + '\u0001' + eid + '\u0001' + kind + '\u0001' + gen;
   let arr = recChain.get(key);
   if (!arr) { arr = []; recChain.set(key, arr); }
-  arr.push({ dn: dn, fy: fy, pid: p.wcaId, name: p.name, iso: iso, country: cty || p.country, cont: cont });
+  /* cost：越小越强的整数代价。泳道图靠它区分「追平（同值，并列纪录）」和
+     「打破（更优）」—— 没有它就只能按时间顺序切段，追平会被画成易主。 */
+  arr.push({ dn: dn, fy: fy, pid: p.wcaId, name: p.name, iso: iso, country: cty || p.country, cont: cont, cost: cost });
 }
 /* 官方标记推进（全体口径） */
-function feedRec(eid, kind, level, p, dn, fy, iso, cont, cty) {
+function feedRec(eid, kind, level, p, dn, fy, iso, cont, cty, cost) {
   if (level === 'WR') {
-    pushChain('W', eid, kind, '', dn, fy, p, iso, cont, cty);
-    if (cont) pushChain('C:' + cont, eid, kind, '', dn, fy, p, iso, cont, cty);
-    if (iso) pushChain('N:' + iso, eid, kind, '', dn, fy, p, iso, cont, cty);
+    pushChain('W', eid, kind, '', dn, fy, p, iso, cont, cty, cost);
+    if (cont) pushChain('C:' + cont, eid, kind, '', dn, fy, p, iso, cont, cty, cost);
+    if (iso) pushChain('N:' + iso, eid, kind, '', dn, fy, p, iso, cont, cty, cost);
   } else if (level === 'CR') {
-    if (cont) pushChain('C:' + cont, eid, kind, '', dn, fy, p, iso, cont, cty);
-    if (iso) pushChain('N:' + iso, eid, kind, '', dn, fy, p, iso, cont, cty);
+    if (cont) pushChain('C:' + cont, eid, kind, '', dn, fy, p, iso, cont, cty, cost);
+    if (iso) pushChain('N:' + iso, eid, kind, '', dn, fy, p, iso, cont, cty, cost);
   } else if (level === 'NR') {
-    if (iso) pushChain('N:' + iso, eid, kind, '', dn, fy, p, iso, cont, cty);
+    if (iso) pushChain('N:' + iso, eid, kind, '', dn, fy, p, iso, cont, cty, cost);
   }
 }
 /* 女子口径：只缓存「比已确认最好还快」的行，跨年时排序重放 */
@@ -725,7 +727,7 @@ function flushFem() {
       const k2 = parts[0] + '\u0001' + parts[1] + '\u0001' + parts[2] + '\u0001f';
       let out = recChain.get(k2);
       if (!out) { out = []; recChain.set(k2, out); }
-      out.push({ dn: it.dn, fy: it.fy, pid: it.pid, name: it.name, iso: it.iso, country: it.country, cont: it.cont });
+      out.push({ dn: it.dn, fy: it.fy, pid: it.pid, name: it.name, iso: it.iso, country: it.country, cont: it.cont, cost: it.cost });
     }
     femBest.set(key, best);
   });
@@ -1022,8 +1024,8 @@ async function processResults() {
     {
       const piso = Calc.isoNorm(pcty) || Calc.isoNorm(p.country) || '';
       const pcont = continentShort[piso] || continentShort[pcty] || continentShort[p.country] || '';
-      if (rsr) feedRec(eid, 'single', rsr, p, wrDn, wrFy, piso, pcont, pcty);
-      if (rar) feedRec(eid, 'avg', rar, p, wrDn, wrFy, piso, pcont, pcty);
+      if (rsr) feedRec(eid, 'single', rsr, p, wrDn, wrFy, piso, pcont, pcty, chainCost(eid, r.best));
+      if (rar) feedRec(eid, 'avg', rar, p, wrDn, wrFy, piso, pcont, pcty, chainCost(eid, r.average));
       const isF = String(p.gender || '').charAt(0).toLowerCase() === 'f';
       if (isF) {
         /* results.tsv 按比赛 id 排序（= 年份前缀），跨年就 flush 一次；
@@ -1391,21 +1393,72 @@ function buildChainLanes(asOf) {
     const stopFy = retired ? fyOfDn(stopDn) : endFy;
     const segs = [];
     let cur = null;
+    /* ★ 2026-12-13 口径 A：追平 = 并列纪录（共享），不再「追平即易主」。
+       链里每条提交带 cost（越小越强）。按 cost 切「平台」：
+         · cost 严格更优 → 新平台，前任平台在当天结束；
+         · cost 相同、是另一位选手 → 并列，持有者集合 +1，**当天另起一段「多人段」**，
+           前任那一段在当天结束（图上一段单人 + 之后一段多人，视觉上就是「并列开始」）；
+         · cost 相同、是同一人 → 算他自己的刷新（记进 subs），不切段。
+       多人段里 m 记录全部并列者（姓名 / 国码 / 加入日期），前端画彩色斜纹 + tooltip。 */
+    let eraCost = null;       /* 当前平台的成绩代价 */
+    let holders = [];         /* 当前平台的并列持有者 */
+    function holderOf(e) {
+      return { h: e.name, i: e.pid || null, o: e.iso || '', d: e.dn, f: e.fy, country: e.country || '' };
+    }
+    function openSeg(e, hs) {
+      const first = hs[0];
+      const sg = {
+        from: e.fy, to: stopFy, fromDn: e.dn, toDn: stopDn,
+        holder: first.h, country: first.country, iso: first.o,
+        id: first.i, days: 0, subs: [e.dn]
+      };
+      if (hs.length > 1) sg.m = hs.map(function (x) { return x; });
+      segs.push(sg);
+      return sg;
+    }
+    function closeSeg(sg, dn, fy) {
+      if (!sg) return;
+      sg.to = fy; sg.toDn = dn; sg.days = daysBetween(sg.fromDn, dn);
+    }
     for (let i = 0; i < arr.length; i++) {
       const e = arr[i];
-      /* 换籍也切段（2026-11-02）：理由同上，WR 链上换代表国要另起一段。 */
-      if (!cur || cur.id !== (e.pid || null) || cur.holder !== e.name || cur.country !== e.country) {
-        if (cur) { cur.to = e.fy; cur.toDn = e.dn; cur.days = daysBetween(cur.fromDn, e.dn); }
-        cur = {
-          from: e.fy, to: stopFy, fromDn: e.dn, toDn: stopDn, holder: e.name,
-          country: e.country, iso: e.iso || '', id: e.pid || null, days: 0, subs: [e.dn]
-        };
-        segs.push(cur);
-      } else {
-        cur.subs.push(e.dn);
+      const c = e.cost;
+      /* 旧数据包没有 cost：退回原来的「按人切段」行为，保证不白屏 */
+      if (c == null) {
+        if (!cur || cur.id !== (e.pid || null) || cur.holder !== e.name || cur.country !== e.country
+          || (cur.m && cur.m.length > 1)) {
+          closeSeg(cur, e.dn, e.fy);
+          eraCost = null; holders = [holderOf(e)];
+          cur = openSeg(e, holders);
+        } else {
+          cur.subs.push(e.dn);
+        }
+        continue;
       }
+      const isBetter = eraCost == null || c < eraCost;
+      const sameVal = eraCost != null && c === eraCost;
+      /* 同一人（含换籍后的同一人）再提交同值：算他自己的刷新，不新增并列者 */
+      const known = sameVal && holders.some(function (x) { return x.i === (e.pid || null); });
+      if (isBetter) {
+        closeSeg(cur, e.dn, e.fy);
+        eraCost = c; holders = [holderOf(e)];
+        cur = openSeg(e, holders);
+      } else if (known) {
+        /* 本人再追平同值（或同一成绩的第二次提交）：算刷新，不切段 */
+        if (cur && !(cur.m && cur.m.length > 1)) cur.subs.push(e.dn);
+      } else if (sameVal) {
+        /* 另一位选手追平：并列开始。同一天多人追平不切零长度段，直接把人加进来。 */
+        holders = holders.concat([holderOf(e)]);
+        if (cur && e.dn <= cur.fromDn) {
+          cur.m = holders.slice();
+        } else {
+          closeSeg(cur, e.dn, e.fy);
+          cur = openSeg(e, holders);
+        }
+      }
+      /* c > eraCost（比当前纪录差）在链里不该出现，直接忽略 */
     }
-    if (cur) { cur.to = stopFy; cur.toDn = stopDn; cur.days = daysBetween(cur.fromDn, stopDn); }
+    closeSeg(cur, stopDn, stopFy);
     const ok2 = scope + '|' + (kind === 'avg' ? 'a' : 's') + '|' + gen;
     if (!out[ok2]) out[ok2] = [];
     out[ok2].push({
@@ -1422,6 +1475,8 @@ function buildChainLanes(asOf) {
      f/t 起止小数年（4 位 = 约 53 分钟精度，够画图）· fd/td 起止日期整数（YYYYMMDD）
      h 姓名 · i 选手 WCA ID · o ISO2（前端只用 ISO2 取国旗，国名全称不再下发）
      s 段内每次刷新的日期（只有 1 次的段省略，前端按 1 次处理）
+     m 并列持有者（口径 A 的「多人段」；单人段没有这个键）
+         [{h:姓名, i:WCA ID, o:ISO2, d:加入日期(YYYYMMDD)}]，按加入先后排
    持有天数 = fd 到 td 的天数，前端按同样口径算，不必存。 */
 function packSeg(sg) {
   const o = {
@@ -1430,6 +1485,10 @@ function packSeg(sg) {
     fd: sg.fromDn, td: sg.toDn,
     h: sg.holder, i: sg.id, o: sg.iso || ''
   };
+  if (sg.m && sg.m.length > 1) {
+    o.m = sg.m.map(function (x) { return { h: x.h, i: x.i, o: x.o, d: x.d }; });
+    delete o.s;   /* 多人段不画「刷新次数」条纹，斜纹本身就是「多人在守」 */
+  }
   if (sg.subs && sg.subs.length > 1) {
     /* 同一天刷两次（同一场比赛的两轮）只留一个：图上刻度位置一样，tooltip 里列两遍
        同一天反而像 bug，「刷新 N 次」按不同日期计数更符合直觉。 */

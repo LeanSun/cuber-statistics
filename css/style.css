@@ -2038,6 +2038,16 @@ button.exp-v3-wca.pid-copy:hover{color:var(--accent)}
   padding:0 5px;text-align:left}
 .tl-tip-lv{font-style:normal;font-size:9px;font-weight:700;line-height:1.45;letter-spacing:.02em;
   padding:0 3.5px;border-radius:999px;border:1px solid currentColor;flex:0 0 auto}
+
+/* ---- 纪录持有图 tooltip：多人段（并列纪录，口径 A） ----
+   一段里 2~6 人同时持有同一条纪录，逐行列出「国旗 + 姓名」与「自哪天起 · 已持有多少天」。
+   两列用 flex 顶开：左列姓名长短不一，右列日期与天数靠右对齐成一条竖线。 */
+.tl-tip-multi{margin-top:6px;padding-top:6px;border-top:1px solid rgba(128,128,128,.22);
+  display:flex;flex-direction:column;gap:3px}
+.tl-tip-mrow{display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+  font-size:11px;line-height:1.5}
+.tl-tip-mname{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tl-tip-mdays{flex:0 0 auto;opacity:.72;font-size:10.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .tl-tip-lv.lv-WR{color:#cf0d3d;border-color:#ff2056;background:color-mix(in srgb,#ff2056 12%,transparent)}
 .tl-tip-lv.lv-CR{color:#8f6200;border-color:#ffb900;background:color-mix(in srgb,#ffb900 18%,transparent)}
 .tl-tip-lv.lv-NR{color:#00744d;border-color:#00bc7d;background:color-mix(in srgb,#00bc7d 14%,transparent)}

@@ -958,24 +958,39 @@
      把「和邻居撞色 / 太像」的选手挪到最近的空闲档位。这样同时满足两个约束：
        · 同一名选手在所有泳道里都是同一个颜色（色表按选手键保存，不是按段）；
        · 同一泳道内相邻两段（不同选手）颜色明显不同（最多 60 档，每人邻居数 ≤ 2，一定解得开）。
-     输入顺序固定（泳道序 + 时间序），同样数据每次渲染结果完全一致。 */
+     输入顺序固定（泳道序 + 时间序），同样数据每次渲染结果完全一致。
+     ★ 多人段（并列纪录）返回的是**一组颜色**：段内每一位并列者各占一色，
+       斜纹就按这组颜色循环着色 —— 一眼能看出「这几年是好几个人一起守着的」。 */
+  function laneSegKeys(sg) {
+    if (sg && sg.multi && sg.multi.length > 1) {
+      return sg.multi.map(function (h) { return String(h.id || h.name || ''); });
+    }
+    return [String((sg && (sg.id || sg.holder)) || '')];
+  }
   function laneSegColors(laneData) {
     const PAL = lanePalette();
-    const keyOf = function (sg) { return String(sg.id || sg.holder || ''); };
     const idxOf = {};        /* 选手键 → 调色板档位 */
     const order = [];        /* 首次出现顺序（决定改色优先级，保证可复现） */
     const adj = {};          /* 选手键 → { 邻居键: 1 } */
+    const link = function (a, b) {
+      if (!a || !b || a === b) return;
+      (adj[a] = adj[a] || {})[b] = 1;
+      (adj[b] = adj[b] || {})[a] = 1;
+    };
+    let prevKeys = [];
     laneData.forEach(function (L) {
+      prevKeys = [];
       for (let i = 0; i < L.segs.length; i++) {
-        const k = keyOf(L.segs[i]);
-        if (idxOf[k] == null) { idxOf[k] = holderHash(k) % PAL.length; order.push(k); }
-        if (i > 0) {
-          const a = keyOf(L.segs[i - 1]);
-          if (a !== k) {
-            (adj[a] = adj[a] || {})[k] = 1;
-            (adj[k] = adj[k] || {})[a] = 1;
-          }
+        const keys = laneSegKeys(L.segs[i]);
+        keys.forEach(function (k) {
+          if (idxOf[k] == null) { idxOf[k] = holderHash(k) % PAL.length; order.push(k); }
+        });
+        /* 段内所有并列者两两互为邻居（斜纹要能分清），段与段之间也是 */
+        for (let a = 0; a < keys.length; a++) {
+          for (let b = a + 1; b < keys.length; b++) link(keys[a], keys[b]);
+          for (let p = 0; p < prevKeys.length; p++) link(keys[a], prevKeys[p]);
         }
+        prevKeys = keys;
       }
     });
     for (let pass = 0; pass < 3; pass++) {
@@ -997,8 +1012,49 @@
       if (!changed) break;
     }
     return laneData.map(function (L) {
-      return L.segs.map(function (sg) { return PAL[idxOf[keyOf(sg)] % PAL.length]; });
+      return L.segs.map(function (sg) {
+        const keys = laneSegKeys(sg);
+        const cols = keys.map(function (k) { return PAL[idxOf[k] % PAL.length]; });
+        return cols.length > 1 ? cols : cols[0];
+      });
     });
+  }
+
+  /* 斜纹几何：把矩形裁到 c1 ≤ x+y ≤ c2 这条 45° 带子里（Sutherland–Hodgman 两次半平面裁剪）。
+     多人段的彩色斜纹就是一根根这样的带子，间距固定（不随段宽缩放），肉眼密度恒定。 */
+  function clipHalf(poly, f) {
+    const out = [];
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[(i + 1) % poly.length];
+      const fa = f(a), fb = f(b);
+      if (fa >= 0) out.push(a);
+      if ((fa >= 0) !== (fb >= 0)) {
+        const t = fa / (fa - fb);
+        out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+      }
+    }
+    return out;
+  }
+  function diagBand(x, y, w, h, c1, c2) {
+    let p = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+    p = clipHalf(p, function (q) { return q[0] + q[1] - c1; });
+    if (p.length < 3) return null;
+    p = clipHalf(p, function (q) { return c2 - (q[0] + q[1]); });
+    return p.length >= 3 ? p : null;
+  }
+
+
+  /* 日期整数（YYYYMMDD）→ 天数差。多人段的「各自持有多少天」要用它：
+     每个人都从自己加入那天开始计时（并行，不是分摊），所以不能共用段的 days。 */
+  function dnDays(a, b) {
+    const p = function (v) {
+      const s = String(v || '');
+      if (s.length !== 8) return 0;
+      return Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8));
+    };
+    const x = p(a), y = p(b);
+    if (!x || !y) return 0;
+    return Math.max(0, Math.round((y - x) / 86400000));
   }
 
   /* 日期整数（YYYYMMDD）→ 小数年，口径与 etl/build.js 的 fyOfDn 完全一致
@@ -1037,11 +1093,23 @@
     const colorRows = laneSegColors(laneData);
     laneData.forEach(function (L, li) {
       L.segs.forEach(function (sg, si) {
-        const laneColor = (colorRows[li] && colorRows[li][si]) || (sg.color || '#888');
+        const raw = (colorRows[li] && colorRows[li][si]) || (sg.color || '#888');
+        /* 多人段：colors 是一组颜色（每位并列者一色），斜纹按它循环；
+           单人段：一个字符串，沿用原来的单色色块。 */
+        const cols = Array.isArray(raw) ? raw.slice() : null;
+        const laneColor = cols ? cols[0] : raw;
+        const multi = (sg.multi && sg.multi.length > 1) ? sg.multi : null;
         data.push({
           /* value[5] 是国旗用的国码：新数据直接给 ISO2；旧数据只有国名全称，退回旧字段 */
-          value: [sg.from, li, sg.to, li, sg.holder, sg.iso || sg.country, sg.days, sg.fromDn || 0, sg.toDn || 0],
-          pid: sg.id,
+          value: [sg.from, li, sg.to, li, multi ? (LANE_I18N.multi || '多人') : sg.holder,
+            sg.iso || sg.country, sg.days, sg.fromDn || 0, sg.toDn || 0],
+          /* 多人段不跳转（点哪一位都说不通），所以不给 pid */
+          pid: multi ? '' : sg.id,
+          /* 并列持有者：[{name, iso, from, col}]，斜纹配色与 tooltip 都读它 */
+          multi: multi ? multi.map(function (h, i2) {
+            return { name: h.name, id: h.id, iso: h.iso || '', from: h.from, col: cols[i2 % cols.length] };
+          }) : null,
+          cols: cols,
           /* 该段属于哪个项目（tooltip / 冒烟反查「这一段是不是也是世界纪录」都要用） */
           ev: L.ev,
           /* 合并段内每一次刷新的日期（同一个人连续破纪录时合并成一段，这里保留明细） */
@@ -1069,14 +1137,59 @@
         { x: params.coordSys.x, y: params.coordSys.y, width: params.coordSys.width, height: params.coordSys.height }
       );
       if (!rect) return;
+      const row = data[params.dataIndex] || {};
+      const w = rect.width;
+      /* ── 多人段（并列纪录）：彩色斜纹 + 「多人」标签 ─────────────────────
+         口径 A 下「追平 = 并列」，同一段时间会有 2~6 个人同时是世界纪录保持者。
+         一段只能占一行，所以不能叠画，改成「斜纹」表达复数的持有者：
+           · 底 = 第一位并列者的颜色（压到 24% 不透明度，做浅底衬）；
+           · 斜纹 = 各并列者的本色循环（一人一色，色表与单人段同源于 laneSegColors）；
+           · 文字 = 「多人」（多个并列者写不下名字，具体是谁看 tooltip）。 */
+      if (row.multi && row.cols && row.cols.length > 1) {
+        const mKids = [{
+          type: 'rect', transition: ['shape'], shape: Object.assign({ r: 5 }, rect),
+          style: { fill: row.cols[0], opacity: 0.26, stroke: row.cols[0], strokeOpacity: 0.34, lineWidth: 1 }
+        }];
+        const cMin = rect.x + rect.y, cMax = rect.x + w + rect.y + h;
+        const PER = 11 * 1.414, BAND = 5.1 * 1.414;
+        let kc = 0;
+        for (let c = cMin - PER; c < cMax; c += PER) {
+          const pts = diagBand(rect.x, rect.y, w, h, c, c + BAND);
+          if (!pts) continue;
+          mKids.push({
+            type: 'polygon', silent: true, shape: { points: pts },
+            style: { fill: row.cols[(kc++) % row.cols.length], opacity: 0.94 }
+          });
+        }
+        const label = String(api.value(4) || '');
+        const font = '700 11px "Segoe UI",system-ui,sans-serif';
+        const tw = label ? textW(label, font) : 0;
+        /* 标签底板跟着段宽收缩：默认「文字 + 6px 内边距」，段窄时把内边距压到 2px，
+           只要还剩 w ≥ tw+2 就仍然写「多人」—— 默认视野（25 年跨度）里多人段普遍只有
+           25~45px 宽，早期门槛 tw+18 会让绝大多数段只剩斜纹、没有文字。 */
+        const pillW = Math.min(tw + 12, w - 4);
+        if (label && h >= 12 && pillW >= tw + 2) {
+          const bx = rect.x + (w - pillW) / 2, bh = Math.min(17, h - 4);
+          mKids.push({
+            type: 'rect', silent: true,
+            shape: { x: bx, y: rect.y + h / 2 - bh / 2, width: pillW, height: bh, r: bh / 2 },
+            style: { fill: 'rgba(10,14,20,.52)' }
+          });
+          mKids.push({
+            type: 'text', silent: true, style: {
+              text: label, x: bx + pillW / 2, y: rect.y + h / 2, fill: '#fff', font: font,
+              textAlign: 'center', textVerticalAlign: 'middle', textBaseline: 'middle'
+            }
+          });
+        }
+        return { type: 'group', children: mKids };
+      }
       const kids = [{
         type: 'rect', transition: ['shape'], shape: Object.assign({ r: 5 }, rect),
         style: { fill: api.visual('color'), stroke: api.visual('color'), lineWidth: 1 }
       }];
-      const w = rect.width;
       const segCol = api.visual('color') || '#888';
       const onDark = colorLum(segCol) < 0.34;
-      const row = data[params.dataIndex] || {};
       /* 段内「刷了几次」的可视化（2026-11-01 第三轮：细竖线 + 角标用户完全看不出来）：
          把段按「每一次刷新」切成若干小格，**奇偶格交替压一层半透明遮罩**（一亮一暗），
          格与格之间再压一根高对比分隔线 —— 于是「这一段被刷了几次」直接数条纹就有了，
@@ -1252,6 +1365,32 @@
             ? '<div style="margin-bottom:3px"><span class="rec-chip lv-' + (lv.cls || '') + '">' +
               '<b>' + esc(lv.code) + '</b><i>' + esc(lv.name) + '</i></span></div>'
             : (labTxt ? '<div style="font-size:11px;opacity:.7;margin-bottom:2px">' + esc(labTxt) + '</div>' : '');
+          /* ── 多人段：列出全部并列者（口径 A）────────────────────────────
+             这一段里 2~6 个人同时持有同一条纪录，所以不能只写一个人名：
+             抬头写「多人共享 · N 人」，下面按加入先后逐行列出「国旗 + 姓名 + 自哪天起 + 已持有多少天」。
+             各自的天数 = 加入日 → 本段结束（同一段里每人的计时是并行的，不是分摊）。 */
+          const mm = p.data && p.data.multi;
+          if (mm && mm.length > 1) {
+            const head = recTag + '<div style="display:flex;align-items:center;gap:4px;margin-bottom:3px">' +
+              '<b>' + esc(LANE_I18N.multi || '多人') + '</b>' +
+              '<span style="font-size:11px;opacity:.72">' +
+              esc(LANE_I18N.shared || '多人共享') + ' · ' + mm.length + ' ' + esc(LANE_I18N.people || '人') +
+              '</span></div>' +
+              '<div style="font-size:11.5px;opacity:.85">' + fd(v[7]) + ' → ' + fd(v[8]) + ' · <b>' + days + '</b> ' + (LANE_I18N.day || '天') + '</div>';
+            let rows = '';
+            for (let i = 0; i < mm.length; i++) {
+              const h = mm[i];
+              const own = dnDays(h.from, v[8]);
+              rows += '<div class="tl-tip-mrow">' +
+                '<span class="tl-tip-mname">' +
+                (h.iso ? '<img src="' + flagUri(String(h.iso).toUpperCase()) + '" style="width:15px;height:11px;vertical-align:-1px;margin-right:4px" alt="">' : '') +
+                '<b>' + esc(h.name) + '</b></span>' +
+                '<span class="tl-tip-mdays">' + (LANE_I18N.since || '自') + ' ' + fd(h.from) +
+                ' · ' + own + ' ' + (LANE_I18N.day || '天') + '</span>' +
+                '</div>';
+            }
+            return head + '<div class="tl-tip-multi">' + rows + '</div>';
+          }
           let h = recTag + '<div style="display:flex;align-items:center;gap:2px">' + flagTag + '<b>' + esc(v[4]) + '</b></div>' +
             '<div style="margin-top:3px;font-size:11.5px;opacity:.85">' + fd(v[7]) + ' → ' + fd(v[8]) + '</div>' +
             '<div style="margin-top:2px;font-size:11.5px"><b>' + days + '</b> ' + (LANE_I18N.day || '天') + '</div>';
@@ -1290,7 +1429,7 @@
       }]
     });
   }
-  let LANE_I18N = { mo: '个月', y: '年' };
+  let LANE_I18N = { mo: '个月', y: '年', multi: '多人', shared: '多人共享', people: '人', since: '自' };
   function setLaneI18n(o) { LANE_I18N = o || LANE_I18N; }
 
   /* ---------- 折线 ---------- */

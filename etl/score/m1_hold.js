@@ -32,7 +32,10 @@ const path = require('path');
 const fs = require('fs');
 const ROOT = path.resolve(__dirname, '../..');
 global.window = {};
-require(path.join(ROOT, 'js/data.js'));
+/* 数据包可换：js/data.js 是 CI 的「首屏精简包」（records 已下沉到 data_detail.js），
+   本地重算 M1 必须用全量包（data/data.js，含 5,800+ 位选手的完整 records）。
+   M1_DATA=data/data.js 指定即可，默认仍读站点包。 */
+require(path.join(ROOT, process.env.M1_DATA || 'js/data.js'));
 require(path.join(ROOT, 'js/roster.js'));
 const CL = require(path.join(ROOT, 'js/calc.js'));
 const M1 = require(path.join(ROOT, 'etl/score/m1.js'));
@@ -93,6 +96,9 @@ const RHO_MODE = process.env.M1_RHO === 'snapshot' ? 'snapshot' : 'time';
  * 导致 f_NR ≡ f_WR（CN/AU/US/JP/IN 在 2010 年全是 0.7340）。
  * M1_NR_F=world 可退回该 bug 行为，仅供对比。 */
 const NR_F_MODE = process.env.M1_NR_F === 'world' ? 'world' : 'country';
+/* 追平口径：'share'（默认，2026-12-13 口径 A：并列纪录并行计时）
+   / 'close'（旧行为：追平即封口，仅供 A/B 对比与回归校验） */
+const TIE = process.env.M1_TIE === 'close' ? 'close' : 'share';
 
 const rhoYear = new Map();   // level|scope|year → ρ
 function rhoAt(level, scope, y) {
@@ -194,9 +200,12 @@ for (const k of Object.keys(buckets)) {
   /* ★ 2026-10-31 修：allowTie —— 「追平纪录」(cost 完全相同) 旧逻辑被当噪声丢弃，
      导致追平者拿不到持有段（董百强 333fm 平均 24.33 / 单次 19 步两条 WR 都被吞掉）。
      M1 语义是「占有纪录位多久」，追平者同样是纪录持有者，必须成段。
-     M4/M6 不传该参数，行为不变。 */
+     M4/M6 不传该参数，行为不变。
+     ★ 2026-12-13 用户拍板口径 A（tieMode:'share'）：追平**不封口**，并列者并行计时。
+     旧行为（追平当天前任计时停止）与 WCA「并列纪录」语义相反，会把长命纪录拦腰砍断
+     （刘伊玮 333fm 单次 AsR 只算 984 天，实际 2,002 天）。 */
   const lad = RN.buildLadder(b.subs, { ev: b.ev, type: b.type },
-    { mode: 'level', endFromHeld: true, exportDay: EXPORT, allowTie: true });
+    { mode: 'level', endFromHeld: true, exportDay: EXPORT, allowTie: true, tieMode: TIE });
   LAD[k] = { ev: b.ev, type: b.type, level: b.level, scope: b.scope, runs: lad.runs };
 }
 

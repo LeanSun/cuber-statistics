@@ -205,7 +205,8 @@ function gainOf(prev, cur, opt) {
  *
  * @param {Array<{pid:any, name?:string, day:number, value:any, level?:string, held?:number}>} subs
  * @param {{ev:string, type:string}} meta
- * @param {{mode?:'level'|'scope', endFromHeld?:boolean, exportDay?:number}} [opt]
+ * @param {{mode?:'level'|'scope', endFromHeld?:boolean, exportDay?:number,
+ *          allowTie?:boolean, tieMode?:'close'|'share'}} [opt]
  *        level（默认）：阶梯 = WCA 纪录表里对应的那张表，只含同一级别的提交。
  *                       与现有 `held` 字段口径一致，可做链路校验。
  *        scope        ：阶梯 = 属地范围内的全部纪录提交（含更高级别）。
@@ -216,6 +217,10 @@ function gainOf(prev, cur, opt) {
  *                       「下一位选手」会把段拉长好几年；held 是在截断**之前**
  *                       算的，所以它能给出真实段尾。仍然保持中的纪录，
  *                       held 截到导出日，此时 tEnd 记为 null（开放段）。
+ *        tieMode      ：'close'（默认）追平即封口，与 held 口径一致；
+ *                       'share'（2026-12-13 口径 A）追平 = 并列纪录，不截断前任的
+ *                       计时，同值平台的所有持有者并行计时到「下一个严格更优」。
+ *                       必须同时打开 allowTie，否则追平者拿不到段。
  * @returns {{runs:Array, dropped:number, raw:number, kept:number}}
  */
 function buildLadder(subs, meta, opt) {
@@ -253,8 +258,12 @@ function buildLadder(subs, meta, opt) {
   for (const s of list) {
     const last = kept[kept.length - 1];
     if (last && last.day === s.day) {
-      if (isBetter(last, s)) kept[kept.length - 1] = s;
-      else dropped++;
+      if (isBetter(last, s)) { kept[kept.length - 1] = s; continue; }
+      /* ★ 口径 A（share）下「同一天不同人并列」不能丢：2026-06-06 有 11 个人在同一场
+         比赛里都做出 17 步、同时成为亚洲纪录保持者，旧逻辑只留一个人，另外 10 个
+         一分不得。这里放行「同一天 + 同值 + 不同人」，其余（同一人两轮取更快）照旧。 */
+      if (o.allowTie && o.tieMode === 'share' && s.cost === last.cost && s.pid !== last.pid) { kept.push(s); continue; }
+      dropped++;
       continue;
     }
     if (last && !isBetter(last, s)) {
@@ -269,10 +278,46 @@ function buildLadder(subs, meta, opt) {
     kept.push(s);
   }
 
+  /* ★ 2026-12-13 opt.tieMode==='share'（口径 A：追平 = 共享，不封口）
+   *   旧口径（默认 'close'）把追平当成易主：A 在 D1 拿下，B 在 D2 追平，
+   *   则 A 的段在 D2 结束、B 从 D2 重新起算 —— 一秒都不重叠。
+   *   WCA 的语义是「并列纪录」：A 与 B 同时是世界纪录保持者，A 的计时不该被追平截断。
+   *
+   *   实现：先按 cost 把阶梯切成「平台」（连续同值 = 同期被并列的那一档），
+   *   平台的段尾 = 下一个**严格更优**提交的日期；平台里每一条都是这个段尾，
+   *   于是并列者的持有区间互相重叠（总持有年数可以超过日历时间，这是 A 的代价）。
+   *   平台末条没有更优提交时用它的 held 推真实段尾（held 由全量数据算出，
+   *   不受「每人 12 条」截断影响），仍保持中则记 null（开放段）。 */
+  if (o.tieMode === 'share') {
+    let i = 0, bi = 0;
+    while (i < kept.length) {
+      let j = i;
+      while (j + 1 < kept.length && kept[j + 1].cost === kept[i].cost) j++;
+      let endD;
+      if (j + 1 < kept.length) endD = kept[j + 1].day;
+      else {
+        const lastB = kept[j];
+        endD = lastB.held > 0 ? lastB.day + lastB.held : null;
+        if (endD != null && o.exportDay && endD >= o.exportDay - 1) endD = null;
+      }
+      for (let t = i; t <= j; t++) { kept[t].shareEnd = endD; kept[t].blk = bi; }
+      i = j + 1; bi++;
+    }
+  }
+
   /* 切段：同一人 + 同一级别连续提交算一段（级别升档要切开，否则 NR 的时长会被
      按 WR 的价格计价） */
   const runs = [];
+  /* ★ share 口径下「同一人在同一个平台里再追平一次」必须并入他本人的那一段：
+     否则 A 2021 拿下、2026 再追平，会生成两个都活到平台末端的段，同一个人在同一段时间
+     被计两次。平台内 pid 唯一 → 用「平台号 + pid」定位回原段。 */
+  const runByOwner = new Map();
   for (const s of kept) {
+    if (o.tieMode === 'share') {
+      const owner = String(s.blk) + '|' + s.pid;
+      const prevR = runByOwner.get(owner);
+      if (prevR) { prevR.subs.push(s); prevR.vOut = s; continue; }
+    }
     const last = runs[runs.length - 1];
     const same = last && last.pid === s.pid && (last.cty || '') === (s.cty || '')
       && (mode === 'level' || last.level === s.level);
@@ -280,7 +325,9 @@ function buildLadder(subs, meta, opt) {
       last.subs.push(s);
       last.vOut = s;
     } else {
-      runs.push({ pid: s.pid, name: s.name, level: s.level, cty: s.cty || '', cont: s.cont || '', tStart: s.day, vIn: s, vOut: s, subs: [s] });
+      const r = { pid: s.pid, name: s.name, level: s.level, cty: s.cty || '', cont: s.cont || '', tStart: s.day, vIn: s, vOut: s, subs: [s] };
+      runs.push(r);
+      if (o.tieMode === 'share') runByOwner.set(String(s.blk) + '|' + s.pid, r);
     }
   }
   let prevOut = null;
@@ -306,6 +353,9 @@ function buildLadder(subs, meta, opt) {
     r.tEndHeld = lastSub.held > 0 ? lastSub.day + lastSub.held : null;
     if (r.tEndHeld != null && o.exportDay && r.tEndHeld >= o.exportDay - 1) r.tEndHeld = null;
     if (o.endFromHeld) r.tEnd = r.tEndHeld;
+    /* 口径 A：追平不封口。段尾取「同值平台的下一个严格更优提交」，
+       并列者的区间互相重叠（否则 B 一追平，A 的计时就被截断）。 */
+    if (o.tieMode === 'share') r.tEnd = lastSub.shareEnd === undefined ? r.tEnd : lastSub.shareEnd;
     /* 停办项目：项目被废除后纪录再也不会被打破，「守到今天」是伪长段。
        末段一律封在项目终止日（见 EV_RETIRED_DAY），否则白赚十几年。 */
     const retDay = EV_RETIRED_DAY[ev];
