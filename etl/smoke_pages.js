@@ -1483,13 +1483,21 @@ console.log('== 纪录持有图：范围纪录链 / 缩放平移 / 段内刷新 
     /* ★ 2026-12-13：口径 A 的并列纪录段（m）必须带「共享的那条成绩」（r），
        tooltip 要靠它显示「N人共享 · 成绩 X」。样本数据里可能一段都没有，所以按条件断言。 */
     const multiSegs = [];
+    let segTotal = 0, segWithR = 0, noRSample = '';
     Object.keys(LC).forEach((k) => LC[k].forEach((L) => (L.segs || []).forEach((s) => {
+      segTotal++;
+      if (s.r && s.r !== '—') segWithR++;
+      else if (!noRSample) noRSample = L.ev + '(' + (s.m ? 'multi' : 'solo') + ')';
       if (s.m && s.m.length > 1) multiSegs.push({ ev: L.ev, s: s });
     })));
+    /* 2026-12-14：成绩 r 从「只给多人段」放开到「每段都下发」（用户要求单人段也显示）。
+       极少数段可能没有可比成绩（DNF / 停办项目末段），所以按 98% 覆盖率断言。 */
+    ok(segTotal > 0 && segWithR >= segTotal * 0.98,
+      '每一段纪录都带成绩 r（' + segWithR + '/' + segTotal + '，首个缺项 ' + (noRSample || '无') + '）');
     if (multiSegs.length) {
       ok(multiSegs.every((x) => !!x.s.r && x.s.r !== '—'),
-        '每个并列纪录段都带共享成绩 r（核对 ' + multiSegs.length + ' 段，样例 '
-        + multiSegs[0].ev + ' ' + multiSegs[0].s.r + '）');
+        '并列纪录段（' + multiSegs.length + ' 段）全部带共享成绩，样例 '
+        + multiSegs[0].ev + ' ' + multiSegs[0].s.r);
     }
     /* tooltip 抬头改成「N人共享 · 成绩 X」，不再写「多人 / 多人共享 · N 人」两截 */
     {
@@ -1504,6 +1512,15 @@ console.log('== 纪录持有图：范围纪录链 / 缩放平移 / 段内刷新 
         ok(html.indexOf('多人共享') < 0, '不再出现「多人共享 · N 人」旧文案');
         ok(!dW.res || html.indexOf(dW.res) >= 0,
           '多人段 tooltip 带上共享纪录成绩（实得 ' + (dW.res || '无') + '）');
+      }
+      /* 单人段同样要显示该段成绩（2026-12-14 用户实测反馈「tooltip 里没有具体成绩」） */
+      const dSolo = ((oW && oW.series && oW.series[0] && oW.series[0].data) || [])
+        .filter((d) => d.res && (!d.multi || d.multi.length < 2))[0];
+      if (dSolo) {
+        const tObj2 = Array.isArray(oW.tooltip) ? oW.tooltip[0] : oW.tooltip;
+        const html2 = tObj2.formatter({ data: dSolo, value: dSolo.value });
+        ok(html2.indexOf(dSolo.res) >= 0,
+          '单人段 tooltip 也带该段成绩（' + dSolo.ev + ' ' + dSolo.res + '）');
       }
     }
   }

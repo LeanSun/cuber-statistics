@@ -1043,9 +1043,45 @@
     });
   }
 
-  /* 多人段的配色不再用「斜纹带子」，改为整段一条 45° 渐变（见 renderItem 里
-     多人段分支）：沿 x+y 方向按人数等分上色，2 人就是左 A 右 B，不会 ABAB 循环。
-     所以原来的半平面裁剪工具（clipHalf / roundRectPoly / diagClip / diagBand）已无用，删除。 */
+  /* 多人段配色仍用「整段一条 45° 渐变」（见 renderItem 里多人段分支）：
+     沿 x+y 方向按人数等分上色，2 人就是两条斜带（左 A 右 B），不会 ABAB 循环。
+     原来的半平面裁剪工具（clipHalf / roundRectPoly / diagClip / diagBand）已无用，删除。 */
+
+  /* "#5ad449" → [90,212,73]（只给「两色是否太像」的粗判用，不做色彩管理） */
+  function hexRgb(hex) {
+    const s = String(hex || '').replace('#', '');
+    const t = s.length === 3 ? s[0] + s[0] + s[1] + s[1] + s[2] + s[2] : s;
+    if (t.length !== 6) return [128, 128, 128];
+    return [parseInt(t.substr(0, 2), 16) || 0, parseInt(t.substr(2, 2), 16) || 0, parseInt(t.substr(4, 2), 16) || 0];
+  }
+  /* 段内色差校正（2026-12-14）：调色板 60 档里有「同色相、不同明度档」的组合
+     （如 #5ad449 与 #60c62f），palClash 认为「明度拉开了就一定分得清」，肉眼看却是
+     同一块绿 —— 于是 3 人共享的段只显出 2 色，「N 人 N 色」就落空了。
+     这里只做**段内**局部修正：第 0 色保持不动（与单人段同源，锚定这位选手），
+     后面的颜色若与前一个 RGB 曼哈顿距离 < 96（约每通道 32），就从调色板里挑一个
+     距离 ≥ 120 的顶替。绝大多数段不会触发，触发时也只影响这一段。 */
+  function sepColors(cols) {
+    const PAL = lanePalette();
+    const dist = function (a, b) {
+      const pa = hexRgb(a), pb = hexRgb(b);
+      return Math.abs(pa[0] - pb[0]) + Math.abs(pa[1] - pb[1]) + Math.abs(pa[2] - pb[2]);
+    };
+    const out = [cols[0]];
+    for (let i = 1; i < cols.length; i++) {
+      let c = cols[i];
+      if (dist(c, out[i - 1]) < 96) {
+        let best = c, bd = -1;
+        for (let k = 0; k < PAL.length; k++) {
+          let d = dist(PAL[k], out[i - 1]);
+          if (i > 1) d = Math.min(d, dist(PAL[k], out[i - 2]));
+          if (d >= 120 && d > bd) { bd = d; best = PAL[k]; }
+        }
+        c = best;
+      }
+      out.push(c);
+    }
+    return out;
+  }
 
   /* 日期整数（YYYYMMDD）→ 天数差。多人段的「各自持有多少天」要用它：
      每个人都从自己加入那天开始计时（并行，不是分摊），所以不能共用段的 days。 */
@@ -1144,20 +1180,24 @@
       if (!rect) return;
       const row = data[params.dataIndex] || {};
       const w = rect.width;
-      /* ── 多人段（并列纪录）：按人数一次铺开的横向渐变 + 「多人」标签 ──────────
+      /* ── 多人段（并列纪录）：按人数一次铺开的 45° 斜向渐变 + 「多人」标签 ──────
          口径 A 下「追平 = 并列」，同一段时间会有 2~6 个人同时是世界纪录保持者。
          一段只能占一行，所以不能叠画，用「一段分成几块颜色」表达复数的持有者：
-           · 把整段从左到右等分成 N 份，第 k 份 = 第 k 位并列者的本色
+           · 沿 45° 方向（x+y）把整段等分成 N 份，第 k 份 = 第 k 位并列者的本色
              （色表与单人段同源于 laneSegColors，一人一色、按加入先后排）；
-           · 份与份之间用一段窄渐变过渡，相邻两人颜色平滑衔接 —— 于是
-             2 人＝左 A 右 B、3 人＝左中右，**绝不 ABAB 循环**；
+           · 份与份之间留一段窄渐变过渡，相邻两人颜色平滑衔接 —— 于是
+             2 人＝两条斜带（左 A 右 B）、3 人＝三条，**绝不 ABAB 循环**；
+           · 分界线是 45° 斜的（2026-12-14 用户要求「保持倾斜的形式」）；
            · 文字 = 「多人」（写不下名字，具体是谁看 tooltip）。 */
       if (row.multi && row.cols && row.cols.length > 1) {
-        const COL = row.cols, nC = COL.length;
+        const COL = sepColors(row.cols), nC = COL.length;
         const LG = (window.echarts && window.echarts.graphic && window.echarts.graphic.LinearGradient) || null;
-        /* 渐变沿 x 轴（左→右）：offset 与「段内横向位置」严格成正比，与段高无关。
-           旧的 45° 斜纹之所以要绕弯算包围盒投影，就是因为斜向 offset 会随宽高比漂移；
-           改成横向后直接用 (0,0)→(1,0) 即可。 */
+        /* 渐变向量必须严格 45°（与色带边界 x+y=const 垂直）：起点 = 矩形左上角，
+           终点 = 左上角 + ((w+h)/2, (w+h)/2)，归一化后是 (S/2w, S/2h)（S=w+h）。
+           w≠h 时终点会超出 [0,1] —— zrender 只做 x*rect.width+rect.x 的线性映射、
+           不 clamp（已在 vendor 源码核实），所以 offset 与 x+y 严格成正比，
+           条纹不会被宽高比拉成水平。 */
+        const S = Math.max(1, w) + Math.max(1, h);
         const stops = [];
         if (nC === 1) {
           stops.push({ offset: 0, color: COL[0] }, { offset: 1, color: COL[0] });
@@ -1172,7 +1212,7 @@
           }
           stops.push({ offset: 1, color: COL[nC - 1] });
         }
-        const fill = LG ? new LG(0, 0, 1, 0, stops) : COL[0];
+        const fill = LG ? new LG(0, 0, S / (2 * Math.max(1, w)), S / (2 * Math.max(1, h)), stops) : COL[0];
         const mKids = [{
           type: 'rect', transition: ['shape'], shape: Object.assign({ r: 5 }, rect),
           style: { fill: fill, stroke: COL[0], strokeOpacity: 0.34, lineWidth: 1 }
@@ -1412,7 +1452,16 @@
             }
             return head + '<div class="tl-tip-multi">' + rows + '</div>';
           }
+          /* 单人段抬头下面也补一行「成绩 X」（2026-12-14 起 ETL 对每段都下发 r）：
+             多人段的成绩写在抬头同一行，单人段姓名独占一行，所以成绩另起一行放，
+             字号更高一档加粗，与多人段里的成绩视觉权重一致。 */
+          const soloRes = (p.data && p.data.res) || '';
           let h = recTag + '<div style="display:flex;align-items:center;gap:2px">' + flagTag + '<b>' + esc(v[4]) + '</b></div>' +
+            (soloRes
+              ? '<div style="margin-top:3px;font-size:11.5px"><span style="opacity:.7">' +
+                esc(LANE_I18N.result || '成绩') + '</span> <b style="font-size:13px;letter-spacing:.2px">' +
+                esc(soloRes) + '</b></div>'
+              : '') +
             '<div style="margin-top:3px;font-size:11.5px;opacity:.85">' + fd(v[7]) + ' → ' + fd(v[8]) + '</div>' +
             '<div style="margin-top:2px;font-size:11.5px"><b>' + days + '</b> ' + (LANE_I18N.day || '天') + '</div>';
           const subs = p.data.subs;

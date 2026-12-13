@@ -1564,7 +1564,7 @@ function buildChainLanes(asOf) {
      s 段内每次刷新的日期（只有 1 次的段省略，前端按 1 次处理）
      m 并列持有者（口径 A 的「多人段」；单人段没有这个键）
          [{h:姓名, i:WCA ID, o:ISO2, d:加入日期(YYYYMMDD)}]，按加入先后排
-     r 多人段共享的那条纪录的成绩（格式化后的字符串；单人段不下发）
+     r 该段纪录的成绩（格式化字符串；单人段 / 多人段都下发）
    持有天数 = fd 到 td 的天数，前端按同样口径算，不必存。 */
 function packSeg(sg, eid, kind) {
   const o = {
@@ -1573,13 +1573,14 @@ function packSeg(sg, eid, kind) {
     fd: sg.fromDn, td: sg.toDn,
     h: sg.holder, i: sg.id, o: sg.iso || ''
   };
+  /* r = 这条纪录本身的成绩（已按项目格式化：4.22 / 1:12.34 / 22 / 5/5 34:12）。
+     2026-12-14 起**每一段都下发**（原先只给多人段，用户实测单人段的 tooltip 里
+     也想看到「这条纪录到底是多少」）。9 万段约 +0.9MB 明文，gzip 后增量很小。 */
+  const txt = fmtResult(eid, sg.raw, kind === 'avg' ? 'avg' : 'single');
+  if (txt && txt !== '—') o.r = txt;
   if (sg.m && sg.m.length > 1) {
     o.m = sg.m.map(function (x) { return { h: x.h, i: x.i, o: x.o, d: x.d }; });
     delete o.s;   /* 多人段不画「刷新次数」条纹，斜纹本身就是「多人在守」 */
-    /* r = 这条共享纪录本身的成绩（已按项目格式化：4.22 / 1:12.34 / 22 / 5/5 34:12）。
-       只给多人段下发：单人段的 tooltip 没有这项需求，全省下来能少 1MB 左右。 */
-    const txt = fmtResult(eid, sg.raw, kind === 'avg' ? 'avg' : 'single');
-    if (txt && txt !== '—') o.r = txt;
   }
   if (sg.subs && sg.subs.length > 1) {
     /* 同一天刷两次（同一场比赛的两轮）只留一个：图上刻度位置一样，tooltip 里列两遍
