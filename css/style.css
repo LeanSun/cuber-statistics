@@ -2375,6 +2375,8 @@ html[lang="en"] .boot-card .en-only{display:inline}
 .player-hero-info .hc-stat .v{font-size:clamp(15px,2vw,20px);font-weight:800;
   line-height:1.15;font-variant-numeric:tabular-nums;color:var(--text);white-space:nowrap}
 .player-hero-radar .card-head{margin-bottom:2px}
+/* 雷达容器 580px：给右卡一个下限高度，否则左卡内容更矮时雷达会溢出卡外 */
+.player-hero-radar{min-height:calc(580px + 52px)}
 .player-hero-radar .cmp-radar-wrap{flex:1;min-height:0;width:100%;max-width:none;
   display:flex;align-items:center;justify-content:center}
 .player-hero-radar .pk-radar-wrap{width:100%;max-width:none;margin:0}
@@ -2397,7 +2399,7 @@ html[lang="en"] .boot-card .en-only{display:inline}
 .player-hero-info .pid-rank .pr-sub{display:none}  /* 国旗已表达国家，窄胶囊不再塞文字 */
 @media (max-width:960px){
   .player-hero{grid-template-columns:1fr}
-  .player-hero-radar{order:-1}  /* 窄屏雷达优先，进入页面即可看到 */
+  .player-hero-radar{order:-1;min-height:calc(470px + 52px)}  /* 窄屏雷达优先且降高 */
   .player-hero-info .pcard-topline{flex-direction:row;align-items:center}
 }
 @media (max-width:560px){

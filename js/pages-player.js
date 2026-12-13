@@ -237,10 +237,13 @@
     h += '<div class="card reveal player-hero-radar"><div class="card-head"><h2>' + esc(t('player.cmp')) + '</h2>' + infoTip(t('player.cmp.d')) + '</div>';
     if (cmp) {
       /* 外环 = 各维第 10 名分数；前十名按真实比例溢出环外（capAt 1.45 防止冲出画布）。
-         容器 500px 让雷达整体放大；下方说明文字按需求已删除。 */
+         容器 580px + radius 59%：半径从 140px 放大到 171px（+22%）。
+         单人页关掉图例（只有一个名字，冗余且占底部空间），中心随之居中。
+         窄屏降高，避免一屏塞不下。 */
+      const RADAR_H = (window.innerWidth <= 960) ? 470 : 580;
       h += '<div class="cmp-radar-wrap"><div class="pk-radar-wrap">' + ecBox('radar', { rows: cmp.series, indicators: cmp.indicators },
-        { max: MOD.map(function (k) { return AX[k]; }), radius: '56%', capAt: 1.45, valueLabels: true,
-          grow: true, growDuration: 2100, growKey: 'player:' + (p.wcaId || p.id) }, 500) + '</div></div>';
+        { max: MOD.map(function (k) { return AX[k]; }), radius: '59%', capAt: 1.45, valueLabels: true, legend: false,
+          grow: true, growDuration: 2400, growKey: 'player:' + (p.wcaId || p.id) }, RADAR_H) + '</div></div>';
     }
     h += '</div></div>';
 

@@ -213,40 +213,56 @@
          line / area 会直接跳到终值，看起来就是「只有点在扩散、六边形没扩散」。
        这里改为 rAF 逐帧插值整个 series data 并关掉 ECharts 自身动画，
        每帧都重新画出完整的线 + 面 + 点，六边形从中心整体展开。
-       主题重绘复用同一 el，__ecGrown 保证动画只播一次、重绘直接落最终值。 */
+       进度按 growKey 记在 window.__ecGrowState 里，DOM 重建时沿用同一 t0 续播。 */
     const grow = option.__growData;
     const growMs = option.__growMs || 1900;
     const growKey = option.__growKey || '';
     if (grow) { delete option.__growData; delete option.__growMs; delete option.__growKey; }
-    /* 全局守卫：首屏数据分片合并会调用 GOAT.render(true) 重建 DOM，
-       新元素没有 el.__ecGrown，动画会再播一次（线上实测重绘瞬间还会闪白）。
-       按 growKey（选手 id）记录，同一选手页只播一次；切到别的选手时 key 变化可再播。 */
-    const grownKeys = (window.__ecGrownKeys = window.__ecGrownKeys || {});
-    const already = el.__ecGrown || (growKey && grownKeys[growKey]);
-    if (grow && already) {
-      try { option.series[0].data = grow; } catch (e) { /* ignore */ }
+
+    /* ⚠ 关键：setOption 之前必须先把序列压成「当前动画进度」的值。
+       旧实现直接把真实值交给 setOption，浏览器会先合成一帧完整六边形，
+       rAF 才开始插值 → 视觉上就是「闪现一下又缩回去长大」。
+       动画进度用全局状态表（growKey → 起始时刻）记录，而不是「播过/没播过」的布尔：
+       首屏数据分片合并会 GOAT.render(true) 重建 DOM，新元素拿不到 el.__ecGrown，
+       若按布尔守卫直接落终值，动画就被拦腰截断（线上表现为闪一下定住）。
+       现在新实例沿用同一个 t0，从当前进度无缝续播，既不断档也不重播。 */
+    const clock = (typeof performance !== 'undefined' && performance.now) ? performance : Date;
+    const GS = (window.__ecGrowState = window.__ecGrowState || {});
+    let gs = null;
+    if (grow) {
+      const gk = growKey || ('el:' + (el.__ecGrowSeq = el.__ecGrowSeq || (window.__ecGrowSeq = (window.__ecGrowSeq || 0) + 1)));
+      gs = GS[gk];
+      if (!gs) { gs = GS[gk] = { t0: clock.now(), done: false }; }
+    }
+    const easeIO = function (p) {
+      /* cubicInOut：起步与收尾都慢，扩散过程更均匀、更容易看清六边形长大 */
+      return p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+    };
+    const atProgress = function (e) {
+      return grow.map(function (r) {
+        return Object.assign({}, r, { value: r.value.map(function (v) { return Math.round(v * e * 100) / 100; }) });
+      });
+    };
+    if (grow) {
+      const p0 = gs.done ? 1 : Math.min(1, (clock.now() - gs.t0) / growMs);
+      if (p0 >= 1) gs.done = true;
+      try { option.series[0].data = atProgress(gs.done ? 1 : easeIO(p0)); } catch (e) { /* ignore */ }
     }
     inst.setOption(option, notMerge);
-    if (grow && !already) {
-      el.__ecGrown = true;
-      if (growKey) grownKeys[growKey] = 1;
-      const frames = grow.map(function (r) {
-        return Object.assign({}, r, { value: r.value.map(function () { return 0; }) });
-      });
-      const clock = (typeof performance !== 'undefined' && performance.now) ? performance : Date;
-      const t0 = clock.now();
+    if (grow && !gs.done) {
+      const frames = atProgress(0);
       const step = function () {
         if (!el.isConnected) return;
         try {
           if (inst.isDisposed && inst.isDisposed()) return;
-          const p = Math.min(1, (clock.now() - t0) / growMs);
-          /* cubicInOut：起步与收尾都慢，扩散过程更均匀、更容易看清六边形长大 */
-          const e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+          const p = Math.min(1, (clock.now() - gs.t0) / growMs);
+          const e = easeIO(p);
           frames.forEach(function (fr, i) {
             fr.value = grow[i].value.map(function (v) { return Math.round(v * e * 100) / 100; });
           });
           inst.setOption({ series: [{ data: frames }] }, false);
-          if (p < 1) requestAnimationFrame(step);
+          if (p >= 1) { gs.done = true; return; }
+          requestAnimationFrame(step);
         } catch (err) { /* 容器已被 dispose */ }
       };
       requestAnimationFrame(step);
@@ -444,9 +460,17 @@
           return s;
         }
       }, base().tooltip),
-      legend: { show: true, bottom: 0, textStyle: { color: T.text2, fontSize: 11.5 }, itemWidth: 12, itemHeight: 8, data: rows.map(function (r) { return r.name; }) },
+      /* 图例默认显示（PK 页多人对比需要）；单人页面传 legend:false 关掉——
+         只有一个选手名时图例纯属冗余，还会占掉底部一圈空间，让六边形无法做大。 */
+      legend: {
+        show: opts.legend !== false, bottom: 0,
+        textStyle: { color: T.text2, fontSize: 11.5 }, itemWidth: 12, itemHeight: 8,
+        data: rows.map(function (r) { return r.name; })
+      },
       radar: {
-        center: ['50%', '48%'], radius: opts.radius || '62%',
+        /* 有图例时中心略上移给图例让位；无图例则居中，六边形可用满整个容器 */
+        center: opts.legend === false ? ['50%', '50%'] : ['50%', '48%'],
+        radius: opts.radius || '62%',
         indicator: indicators.map(function (n, i) {
           return { name: axisNameOf(n, i), max: maxArr ? (maxArr[i] || 1) : maxOne, color: T.text2 };
         }),

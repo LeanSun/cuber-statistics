@@ -720,9 +720,15 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
     /* 2026-12-13：不能只 merge 一次靠 ECharts 补间（radar 只补间 symbol，六边形不扩散） */
     ok(/requestAnimationFrame\(step\)/.test(csrc) && /option\.__growMs/.test(csrc) && /option\.animation = false/.test(csrc),
       '雷达用 rAF 逐帧插值整条 series（线+面+点整体扩散，非只动点）');
-    ok(/growDuration: 2100/.test(psrc), '选手页雷达扩散放慢到 2100ms');
-    ok(/__ecGrownKeys/.test(csrc) && /growKey: 'player:'/.test(psrc),
-      '雷达动画按选手 key 全局只播一次（分片合并重绘不重播）');
+    ok(/growDuration: 2400/.test(psrc), '选手页雷达扩散放慢到 2400ms');
+    ok(/__ecGrowState/.test(csrc) && /growKey: 'player:'/.test(psrc),
+      '雷达动画按选手 key 记录 t0（DOM 重建沿用同一进度续播，不重播也不跳终值）');
+    /* 首帧必须先落零值再 setOption：否则浏览器先合成一帧完整六边形，表现为「闪现」 */
+    ok(/option\.series\[0\]\.data = atProgress/.test(csrc) && /setOption\(option, notMerge\)/.test(csrc),
+      '雷达首帧先写动画进度值再 setOption（避免闪现一帧终值）');
+    /* 单人页删图例、PK 页保留 */
+    ok(/legend: false/.test(psrc), '选手页雷达关闭单人图例');
+    ok(/opts\.legend !== false/.test(csrc), '雷达图例默认开启（PK 页多人对比需要）');
   }
 }
 
