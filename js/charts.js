@@ -1043,7 +1043,7 @@
     });
   }
 
-  /* 斜纹几何：把矩形裁到 c1 ≤ x+y ≤ c2 这条 45° 带子里（Sutherland–Hodgman 两次半平面裁剪）。
+  /* 斜纹几何：把多边形裁到 c1 ≤ x+y ≤ c2 这条 45° 带子里（Sutherland–Hodgman 半平面裁剪）。
      多人段的彩色斜纹就是一根根这样的带子，间距固定（不随段宽缩放），肉眼密度恒定。 */
   function clipHalf(poly, f) {
     const out = [];
@@ -1058,9 +1058,29 @@
     }
     return out;
   }
-  function diagBand(x, y, w, h, c1, c2) {
-    let p = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
-    p = clipHalf(p, function (q) { return q[0] + q[1] - c1; });
+  /* 圆角矩形采样成多边形（每角 4 段折线），给「斜纹」当裁剪窗口用：
+     斜纹多边形自己不认圆角，直接铺会把四角涂成直角，和相邻段的圆角对不上。 */
+  function roundRectPoly(x, y, w, h, r) {
+    r = Math.max(0, Math.min(r, w / 2, h / 2));
+    if (!(r > 0.01)) return [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+    const pts = [], N = 4;
+    const corner = function (cx, cy, a0) {
+      for (let i = 0; i <= N; i++) {
+        const a = a0 + (Math.PI / 2) * (i / N);
+        pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]);
+      }
+    };
+    /* 顺时针：上边 → 右上角(-90°→0°) → 右下角(0°→90°) → 下边 → 左下角(90°→180°) → 左上角(180°→270°) */
+    pts.push([x + r, y]);
+    corner(x + w - r, y + r, -Math.PI / 2);
+    corner(x + w - r, y + h - r, 0);
+    corner(x + r, y + h - r, Math.PI / 2);
+    corner(x + r, y + r, Math.PI);
+    return pts;
+  }
+  /* 用任意多边形当底（这里是圆角矩形的折线版）把 45° 带子裁出来 */
+  function diagClip(poly, c1, c2) {
+    let p = clipHalf(poly, function (q) { return q[0] + q[1] - c1; });
     if (p.length < 3) return null;
     p = clipHalf(p, function (q) { return c2 - (q[0] + q[1]); });
     return p.length >= 3 ? p : null;
@@ -1162,26 +1182,63 @@
       if (!rect) return;
       const row = data[params.dataIndex] || {};
       const w = rect.width;
-      /* ── 多人段（并列纪录）：彩色斜纹 + 「多人」标签 ─────────────────────
+      /* ── 多人段（并列纪录）：彩色斜纹（渐变过渡）+ 「多人」标签 ────────────
          口径 A 下「追平 = 并列」，同一段时间会有 2~6 个人同时是世界纪录保持者。
          一段只能占一行，所以不能叠画，改成「斜纹」表达复数的持有者：
-           · 底 = 第一位并列者的颜色（压到 24% 不透明度，做浅底衬）；
+           · 底 = 第一位并列者的颜色（压到 26% 不透明度，兜住圆角与描边）；
            · 斜纹 = 各并列者的本色循环（一人一色，色表与单人段同源于 laneSegColors）；
+             每根带子内部由「本人色 → 下一位色」做线性渐变，带与带首尾同色且互相叠
+             半像素，所以整段是一层**连续的斜向渐变**，没有色块硬边拼接；
            · 文字 = 「多人」（多个并列者写不下名字，具体是谁看 tooltip）。 */
       if (row.multi && row.cols && row.cols.length > 1) {
+        const COL = row.cols, nC = COL.length;
+        const LG = (window.echarts && window.echarts.graphic && window.echarts.graphic.LinearGradient) || null;
         const mKids = [{
           type: 'rect', transition: ['shape'], shape: Object.assign({ r: 5 }, rect),
-          style: { fill: row.cols[0], opacity: 0.26, stroke: row.cols[0], strokeOpacity: 0.34, lineWidth: 1 }
+          style: { fill: COL[0], opacity: 0.26, stroke: COL[0], strokeOpacity: 0.34, lineWidth: 1 }
         }];
         const cMin = rect.x + rect.y, cMax = rect.x + w + rect.y + h;
-        const PER = 11 * 1.414, BAND = 5.1 * 1.414;
+        /* 周期固定 11px（沿 45° 方向），密度不随段宽缩放；带子铺满整个周期 →
+           颜色在带宽内完成一次「本人色 → 下一位色」的过渡。 */
+        const PER = 11 * 1.414;
+        const OVER = 0.7;              /* 带子之间叠半像素，躲开抗锯齿留下的白缝 */
+        /* 斜纹底用圆角矩形折线（半径与底部 rect 一致），否则铺满后会盖掉四个圆角 */
+        const rrPoly = roundRectPoly(rect.x, rect.y, w, h, 5);
+        /* 每根带子前 45% 保持本人本色（颜色仍可辨识），后 55% 过渡到下一位并列者的
+           颜色；下一根带子又从这个颜色起步 → 整段是「彩色斜纹 + 柔和渐变过渡」，
+           既不会退化成一片糊掉的渐变色块，也没有原来那种硬边分割。 */
+        const MORPH = 0.45;
+        const cl01 = function (v) { return Math.max(0, Math.min(1, v)); };
         let kc = 0;
         for (let c = cMin - PER; c < cMax; c += PER) {
-          const pts = diagBand(rect.x, rect.y, w, h, c, c + BAND);
+          const pts = diagClip(rrPoly, c, c + PER + OVER);
           if (!pts) continue;
+          const ca = COL[kc % nC], cb = COL[(kc + 1) % nC];
+          kc++;
+          /* 渐变向量必须严格沿 45°（与色带边界 x+y=const 垂直），所以只能按多边形
+             自己的包围盒把「45° 投影」拉满：起点 = 左上角，终点 = 左上角 + ((bw+bh)/2,
+             (bw+bh)/2)。bw≠bh 时终点会超出 [0,1]，zrender 只是做线性映射、不裁剪。
+             stop 落在带子两条边界（x+y=c / c+PER+OVER）上 → 带子内部颜色正好从 ca
+             走到 cb，与下一根带子的 ca（=cb）无缝衔接。 */
+          let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+          for (let i = 0; i < pts.length; i++) {
+            const px = pts[i][0], py = pts[i][1];
+            if (px < bx0) bx0 = px; if (px > bx1) bx1 = px;
+            if (py < by0) by0 = py; if (py > by1) by1 = py;
+          }
+          const bw = bx1 - bx0, bh = by1 - by0, S = bw + bh;
+          const t1 = cl01((c - bx0 - by0) / S);
+          const t2 = cl01((c + PER + OVER - bx0 - by0) / S);
+          const fill = (LG && S > 0.5 && bw > 0.5 && bh > 0.5)
+            ? new LG(0, 0, S / (2 * bw), S / (2 * bh), [
+              { offset: t1, color: ca },
+              { offset: t1 + (t2 - t1) * MORPH, color: ca },
+              { offset: t2, color: cb }
+            ])
+            : ca;
           mKids.push({
             type: 'polygon', silent: true, shape: { points: pts },
-            style: { fill: row.cols[(kc++) % row.cols.length], opacity: 0.94 }
+            style: { fill: fill, opacity: 0.94 }
           });
         }
         const label = String(api.value(4) || '');
