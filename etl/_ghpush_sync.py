@@ -47,16 +47,30 @@ TOK = token()
 
 
 def api(method, path, body=None, timeout=600):
+    """单次 API 调用；网络抖动（SSL EOF / RemoteDisconnected）时指数退避重试。
+       所有写操作都是幂等的：blob 按内容寻址、tree/commit 重复建对象无害、
+       PATCH ref 用 force=False，重试不会产生错误结果。 """
     url = 'https://api.github.com' + path
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(url, data=data, method=method)
-    req.add_header('Authorization', 'token ' + TOK)
-    req.add_header('Accept', 'application/vnd.github+json')
-    req.add_header('User-Agent', 'wb-push')
-    if data:
-        req.add_header('Content-Type', 'application/json')
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode())
+    last = None
+    for attempt in range(4):
+        req = urllib.request.Request(url, data=data, method=method)
+        req.add_header('Authorization', 'token ' + TOK)
+        req.add_header('Accept', 'application/vnd.github+json')
+        req.add_header('User-Agent', 'wb-push')
+        if data:
+            req.add_header('Content-Type', 'application/json')
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.loads(r.read().decode())
+        except Exception as e:
+            last = e
+            if attempt < 3:
+                wait = 2 ** attempt
+                print('  RETRY %s %s #%d wait=%ds (%s)' %
+                      (method, path, attempt + 1, wait, type(e).__name__), flush=True)
+                time.sleep(wait)
+    raise last
 
 
 target = sys.argv[1] if len(sys.argv) > 1 else 'HEAD'

@@ -2767,13 +2767,7 @@
        [项目id, 中文名, 英文名, rank, κ, v/v*, 贡献]（M5 为 [.., k_e, 贡献]），
      κ = 10/rank（停办项按 retiredRank=190 再 ×0.85）。
      冒烟脚本会从交付表重算求和并逐串比对 —— 手改这里的数字必然报错。 */
-  /* 2026-12-13 固定标定 + 幂压缩：维度总分 = 1000×(原始合计/基准)^0.65。
-     FX_RAW 是逐项贡献的原始合计（= FX_DIMS 各行相加，保持教学逻辑不变）；
-     FX_TOT 是压缩后的最终维度分（= 榜单/选手页显示值，与 sixdim_site.tsv 同源）。
-     基准 FX_BASE 写死为全量 both 口径各维榜首（见 etl/score/sixdim.js 的 BASE）。 */
-  const FX_BASE = { 1: 1992.4320, 2: 2058.2465, 3: 2699.7213, 4: 2072.8286, 5: 710.0315, 6: 2212.8992 };
-  const FX_RAW = { 1: 1992.432, 2: 2058.2465, 3: 2699.7213, 4: 2072.8286, 5: 524.7813, 6: 2212.8992 };
-  const FX_TOT = { 1: 1000.0000, 2: 1000.0000, 3: 1000.0000, 4: 1000.0000, 5: 821.5907, 6: 1000.0000 };
+  const FX_TOT = { 1: 1992.432, 2: 2058.2465, 3: 2699.7213, 4: 2072.8286, 5: 524.7813, 6: 2212.8992 };
   const FX_DIMS = {
     1: [
       ['333', '3×3', '3x3', 10, 1.000000, 1.000000, 1000.0000],
@@ -2901,12 +2895,12 @@
   const FX_TRACK = { '333bf': '取优', '333fm': '取优', '333mbf': '单次', '444bf': '单次', '555bf': '单次' };
   /* 预设权重下的 Feliks 总分（由交付表 s_d × 权重直接算出，冒烟脚本会复核）。 */
   const FX_PRESETS = [
-    ['默认（定稿权重）', 'Default weights', '42 / 20 / 10 / 14 / 6 / 8', 989.30],
-    ['纪录持有优先', 'Record ownership first', '55 / 15 / 8 / 10 / 4 / 8', 992.86],
-    ['领奖台优先', 'Podiums first', '22 / 36 / 12 / 14 / 8 / 8', 985.73],
-    ['统治力优先', 'Dominance first', '20 / 18 / 8 / 34 / 12 / 8', 978.59],
-    ['均衡型', 'Balanced', '18 / 18 / 16 / 16 / 16 / 16', 971.45],
-    ['六维平均', 'Even', '1/6 × 6', 970.27]
+    ['默认（定稿权重）', 'Default weights', '42 / 20 / 10 / 14 / 6 / 8', 2017.16],
+    ['纪录持有优先', 'Record ownership first', '55 / 15 / 8 / 10 / 4 / 8', 2025.86],
+    ['领奖台优先', 'Podiums first', '22 / 36 / 12 / 14 / 8 / 8', 2012.48],
+    ['统治力优先', 'Dominance first', '20 / 18 / 8 / 34 / 12 / 8', 1929.72],
+    ['均衡型', 'Balanced', '18 / 18 / 16 / 16 / 16 / 16', 1930.76],
+    ['六维平均', 'Even', '1/6 × 6', 1926.82]
   ];
   function fx2(v) { return U.fmt(Math.round(v * 100) / 100, 2); }
   function fxPct(r) {
@@ -2930,17 +2924,14 @@
      表格的「贡献」列完全重复。逐项代入交给表格承担——每一行就是一条
      「1000 × κ × (v/v*) = 贡献」的代入式，既直观又不会挤。 */
   function fxDimEq(dn, en) {
-    return '$$s_{' + dn + '}^{\\mathrm{raw}}=1000\\sum_{e}\\kappa_{e}\\frac{v_{e}}{v_{e}^{*}},\\qquad ' +
-      '\\kappa_{e}=\\frac{10}{\\mathrm{rank}_{e}},\\qquad v_{e}^{*}=\\text{' + (en ? 'field leader' : '该项目榜首') + '}$$' +
-      '<div class="md-ex-eq">$$s_{' + dn + '}=1000\\left(\\frac{s_{' + dn + '}^{\\mathrm{raw}}}{B_{' + dn + '}}\\right)^{0.65},\\qquad ' +
-      'B_{' + dn + '}=' + FX_BASE[dn].toFixed(1) + '\\ (\\text{' + (en ? 'fixed baseline' : '固定基准') + '})$$</div>';
+    return '$$s_{' + dn + '}=1000\\sum_{e}\\kappa_{e}\\frac{v_{e}}{v_{e}^{*}},\\qquad ' +
+      '\\kappa_{e}=\\frac{10}{\\mathrm{rank}_{e}},\\qquad v_{e}^{*}=\\text{' + (en ? 'field leader' : '该项目榜首') + '}$$';
   }
   /* 带数据条的分析表：贡献列内嵌横条（长度 = 该项 ÷ 全表最大项），
      榜首项高亮、停办项淡化；v/v* 单元格里画一条细进度线，
      这样「1000.00 vs 0.01」「100% vs 0.025%」一眼就能读出量级。 */
   function fxDimTable(dn, en) {
-    const rows = FX_DIMS[dn], disp = fxDisp(rows, 6, FX_RAW[dn]);
-    /* 逐项表是压缩前的原始贡献，残差吸收目标用 FX_RAW；压缩映射到 FX_TOT 在表尾展示 */
+    const rows = FX_DIMS[dn], disp = fxDisp(rows, 6, FX_TOT[dn]);
     const maxC = Math.max.apply(null, rows.map(function (r) { return r[6]; }));
     const maxR = Math.max.apply(null, rows.map(function (r) { return r[5]; }));
     let h = '<div class="md-ex-tbwrap"><table class="md-ex-tb md-ex-tb-fx"><thead><tr>' +
@@ -2956,15 +2947,13 @@
         '<td class="num fx-vr"><span class="fx-vbar" style="width:' + vb.toFixed(1) + '%"></span><span>' + fxPct(r[5]) + '</span></td>' +
         '<td class="num fx-cr"><span class="fx-cbar" style="width:' + cb.toFixed(1) + '%"></span><b>' + fx2(c) + '</b></td></tr>';
     });
-    h += '</tbody><tfoot><tr><td colspan="4">' + esc(en ? 'M' + dn + ' raw total (18 events, before compression)' : 'M' + dn + ' 原始合计（18 项逐项相加，压缩前）') + '</td>' +
-      '<td class="num"><b>' + fx2(FX_RAW[dn]) + '</b></td></tr>' +
-      '<tr class="fx-final"><td colspan="4">' + esc(en ? 'After fixed-baseline compression → displayed M' + dn : '经固定标定压缩后 → 显示的 M' + dn) + '</td>' +
+    h += '</tbody><tfoot><tr><td colspan="4">' + esc(en ? 'M' + dn + ' total (18 events, all expanded)' : 'M' + dn + ' 合计（18 项逐项相加）') + '</td>' +
       '<td class="num"><b>' + fx2(FX_TOT[dn]) + '</b></td></tr></tfoot></table></div>';
     return h;
   }
   function fxM5Table(en) {
     const rows = FX_DIMS[5].filter(function (r) { return r[0] !== 'magic'; });
-    const disp = fxDisp(rows, 4, FX_RAW[5] * 1.7);   /* Σk = 17K = 892.13（压缩前），展示值平衡到最大项 */
+    const disp = fxDisp(rows, 4, FX_TOT[5] * 1.7);   /* Σk = 17K = 892.13，展示值平衡到最大项 */
     const maxC = Math.max.apply(null, rows.map(function (r) { return r[5]; }));
     let h = '<div class="md-ex-tbwrap"><table class="md-ex-tb md-ex-tb-m5"><thead><tr>' +
       '<th scope="col">' + esc(en ? 'Event' : '项目') + '</th><th scope="col">' + esc(en ? 'Track' : '选轨') + '</th>' +
@@ -2977,9 +2966,7 @@
         '<td class="num">' + U.fmt(disp[i], 2) + '</td>' +
         '<td class="num fx-cr"><span class="fx-cbar" style="width:' + cb.toFixed(1) + '%"></span><b>' + fx2(r[5]) + '</b></td></tr>';
     });
-    h += '</tbody><tfoot><tr><td colspan="2">' + esc(en ? 'Σk raw (17 active events)' : 'Σk 原始（17 个现役项目）') + '</td>' +
-      '<td class="num"><b>' + fx2(FX_RAW[5] * 1.7) + '</b></td><td class="num"><b>' + fx2(FX_RAW[5]) + '</b></td></tr>' +
-      '<tr class="fx-final"><td colspan="2">' + esc(en ? 'After compression → displayed M5' : '压缩后 → 显示的 M5') + '</td>' +
+    h += '</tbody><tfoot><tr><td colspan="2">' + esc(en ? 'Σk (17 active events)' : 'Σk（17 个现役项目）') + '</td>' +
       '<td class="num"><b>' + fx2(FX_TOT[5] * 1.7) + '</b></td><td class="num"><b>' + fx2(FX_TOT[5]) + '</b></td></tr></tfoot></table></div>';
     return h;
   }
@@ -3024,22 +3011,19 @@
       h += fmlNote(['符号：\\(s_{' + dn + '}\\) 是本维总分，\\(e\\) 遍历项目，\\(\\kappa_e\\) 是项目系数，\\(v_e\\) 与 \\(v_e^{*}\\) 是选手在该项目的原始分与榜首分。',
         'Symbols: \\(s_{' + dn + '}\\) is the dimension total, \\(e\\) runs over events, \\(\\kappa_e\\) is the event coefficient and \\(v_e\\) / \\(v_e^{*}\\) are the player score and the event leader score.'], en, 'md-ex-fml-note');
       h += '<div class="md-ex-hint">' + (en
-        ? 'Substitute event by event — each row below is \\(1000\\kappa(v/v^{*})\\); all ' + FX_DIMS[dn].length + ' rows add up to the raw total '
-        : '逐项代入 → 下表每一行就是 \\(1000\\kappa(v/v^{*})\\)，' + FX_DIMS[dn].length + ' 行相加得原始合计 ') +
-        '<b>' + fx2(FX_RAW[dn]) + '</b>' + (en ? ', then fixed-baseline compression maps it to ' : '，再经固定标定压缩映射为 ') +
+        ? 'Substitute event by event — each row below is \\(1000\\kappa(v/v^{*})\\), and all ' + FX_DIMS[dn].length + ' rows add up to '
+        : '逐项代入 → 下表每一行就是 \\(1000\\kappa(v/v^{*})\\)，' + FX_DIMS[dn].length + ' 行相加正好等于 ') +
         '<b>' + fx2(FX_TOT[dn]) + '</b>' + (en ? '. Bars are scaled to the largest event.' : '。横条长度按该项占最大项的比例绘制。') + '</div>';
       h += fxDimTable(dn, en);
       if (dn === 1) h += fxVVStarNote(en);
     } else {
+      const SUMK = fx2(FX_TOT[5] * 1.7);
       h += '<p class="md-ex-lead">' + esc(en
         ? 'M5 does not normalise against the field leader: it uses the absolute Kinch scale k = 100 × WR ÷ PB (track per the table below), averaged equally over the 17 active events and ×10. Retired Magic is excluded from the mean.'
         : 'M5 不按榜首归一，用 Kinch 绝对刻度：k = 100 × WR ÷ PB（选轨见下表），17 个现役项目等权平均后 ×10；魔板已停办，不计入均值。') + '</p>';
-      h += '<div class="md-ex-eq">$$s_{5}^{\\mathrm{raw}}=10K,\\qquad K=\\frac{1}{17}\\sum_{e=1}^{17}k_{e}=\\frac{892.13}{17}=52.478,\\qquad s_{5}^{\\mathrm{raw}}=10\\times52.478=524.78$$</div>';
-      h += fmlNote(['符号：\\(K\\) 是 17 个现役项目 \\(k_e\\) 的平均值，\\(k_e=100\\,WR_e/PB_e\\)，\\(s_5^{\\mathrm{raw}}\\) 是压缩前原始分。',
-        'Symbols: \\(K\\) is the mean of the 17 active \\(k_e\\) values, \\(k_e=100\\,WR_e/PB_e\\), \\(s_5^{\\mathrm{raw}}\\) is the pre-compression score.'], en, 'md-ex-fml-note');
-      h += '<div class="md-ex-eq">$$s_{5}=1000\\left(\\frac{524.78}{710.03}\\right)^{0.65}=821.59$$</div>';
-      h += fmlNote(['符号：710.03 是 M5 全量基准 \\(B_5\\)，821.59 是压缩后显示值（榜单同源）。',
-        'Symbols: 710.03 is the fixed baseline \\(B_5\\); 821.59 is the compressed displayed value.'], en, 'md-ex-fml-note');
+      h += '<div class="md-ex-eq">$$s_{5}=10K,\\qquad K=\\frac{1}{17}\\sum_{e=1}^{17}k_{e}=\\frac{' + SUMK + '}{17}=52.478,\\qquad s_{5}=10\\times52.478=524.78$$</div>';
+      h += fmlNote(['符号：\\(K\\) 是 17 个现役项目 \\(k_e\\) 的平均值，\\(k_e=100\\,WR_e/PB_e\\)，\\(s_5\\) 是站内维度分。',
+        'Symbols: \\(K\\) is the mean of the 17 active \\(k_e\\) values, \\(k_e=100\\,WR_e/PB_e\\) and \\(s_5\\) is the dimension score.'], en, 'md-ex-fml-note');
       h += '<div class="md-ex-eq">$$' + (en ? '\\text{one event: }' : '\\text{单项目：}') + 'k_{3\\times3}=100\\times\\frac{\\text{WR}}{\\text{PB}}=63.47\\;\\Longrightarrow\\;s_{5,e}=\\frac{10}{17}\\times63.47=37.34$$</div>';
       h += fmlNote(['符号：\\(k_{3\\times3}\\) 是三阶的 Kinch 值，\\(s_{5,e}\\) 是这一项对 \\(s_5\\) 的贡献（17 项等权，故系数为 \\(10/17\\)）。',
         'Symbols: \\(k_{3\\times3}\\) is the Kinch value for 3x3x3 and \\(s_{5,e}\\) is its contribution to \\(s_5\\) (17 equal events, hence \\(10/17\\)).'], en, 'md-ex-fml-note');
@@ -3056,14 +3040,14 @@
     const LEAD_EQ = '$$t=\\sum_{d=1}^{6}w_{d}\\,s_{d},\\qquad \\sum_{d=1}^{6}w_{d}=1,\\qquad w=(\\underbrace{0.42}_{M1},\\underbrace{0.20}_{M2},\\underbrace{0.10}_{M3},\\underbrace{0.14}_{M4},\\underbrace{0.06}_{M5},\\underbrace{0.08}_{M6})$$';
     const SUM_EQ = ['$$\\begin{aligned}' +
       't&=\\sum_{d=1}^{6}w_{d}s_{d}\\\\' +
-      '&=0.42\\times1000+0.20\\times1000+0.10\\times1000\\\\' +
-      '&\\quad+0.14\\times1000+0.06\\times821.59+0.08\\times1000\\\\' +
-      '&=420.00+200.00+100.00+140.00+49.30+80.00=\\mathbf{989.30}' +
+      '&=0.42\\times1992.43+0.20\\times2058.25+0.10\\times2699.72\\\\' +
+      '&\\quad+0.14\\times2072.83+0.06\\times524.78+0.08\\times2212.90\\\\' +
+      '&=836.82+411.65+269.97+290.20+31.49+177.03=\\mathbf{2017.16}' +
       '\\end{aligned}$$'];
     let h = '<div class="md-ex">';
     h += '<div class="md-ex-head"><span class="md-ex-tag">' + esc(en ? 'Worked example' : '算分实例') + '</span>' +
-      '<h3>' + esc(en ? 'Feliks Zemdegs: composing 989.30 from six dimension scores'
-                        : 'Feliks Zemdegs：六维分项分 → 加权合成总分 989.30') + '</h3></div>';
+      '<h3>' + esc(en ? 'Feliks Zemdegs: composing 2017.16 from six dimension scores'
+                        : 'Feliks Zemdegs：六维分项分 → 加权合成总分 2017.16') + '</h3></div>';
     h += '<p class="md-ex-lead">' + esc(en
       ? 'Scope: full field, all events, combined track, as-of 2026, default weights 42:20:10:14:6:8. The overview only composes: t is the weighted sum of the six dimension scores, nothing else. How each s_d accumulates from per-event contributions is worked out dimension by dimension in the M1–M6 chapters below (all 17 active events plus retired Magic, fully expanded); the weight, sensitivity and data-scope calculations live in their own chapters.'
       : '口径：全量 · 全部项目 · 合计轨 · as-of 2026 · 默认权重 42:20:10:14:6:8。总览只做合成这一件事：\(t\) 是六个维度分的加权和。每一维 \(s_d\) 内部怎么从逐项目贡献累加出来，在左侧目录 M1–M6 各章的「算分实例」里逐项展开（17 个现役项目 + 停办魔板全部写全）；权重、敏感性与口径本身的计算，分别在「维度权重与合成」「不确定度与敏感性」「数据口径与边界」三章。') + '</p>';
@@ -3075,14 +3059,14 @@
         'Symbols: \\(s_{M1}\\ldots s_{M6}\\) are Feliks dimension scores and each product multiplies one by its weight.'], en, 'md-ex-fml-note');
     h += '<div class="md-ex-step">' + esc(en ? 'Four cross-checks' : '四点校验') + '</div>';
     h += '<ul class="md-ex-list">' + (en ? [
-      'Each dimension maps to 0–1000 by fixed-baseline compression: s_d = 1000·(s_raw/B_d)^0.65. Feliks tops five dimensions (1000) and scores 821.59 on M5 — all six on one scale.',
-      'M5 starts from absolute Kinch s5_raw = 10K, K = (1/17)Σk = 52.478; compression against B5 = 710.03 gives 821.59 — the raw value divided by ten is 52.48 on the Kinch board.',
-      'Adding the six scores (1000 + 1000 + 1000 + 1000 + 821.59 + 1000 = 5821.59) means nothing — t is the weighted sum, not the plain sum.',
+      'The scale ceiling is 1000·Σκ = 3395.11, so 2017.16 means 59.4% of a fully-maxed six-dimension profile.',
+      'M5 is absolute: s5 = 10K with K = (1/17)Σk, so 524.78 corresponds to K = 52.478%, which is 52.48 on the Kinch board (divide by ten).',
+      'Adding the six raw scores (1992.43 + 2058.25 + 2699.72 + 2072.83 + 524.78 + 2212.90 = 11560.91) means nothing — t is the weighted sum, not the plain sum.',
       'Weights only recombine: raising M1 to 60% rescales the other five proportionally and changes t, but leaves every s_d untouched.'
     ] : [
-      '每维经固定标定压缩映射到 0–1000：\(s_d=1000(s^{raw}_d/B_d)^{0.65}\)。Feliks 五维是榜首（1000），M5 为 821.59，六维已在同一把尺上。',
-      'M5 从绝对 Kinch 出发：\(s^{raw}_5=10K\)，\(K=(1/17)\sum k=52.478\)，对 \(B_5=710.03\) 压缩得 821.59；原始值除以 10 就是 Kinch 榜的 52.48。',
-      '六个维度分**直接相加**（1000 + 1000 + 1000 + 1000 + 821.59 + 1000 = 5821.59）没有意义——\(t\) 是加权和，不是求和。',
+      '刻度上限 = 1000·Σκ = 3395.11，2017.16 相当于把六维潜力用满了 59.4%。',
+      'M5 是绝对刻度：\(s_5=10K\)，\(K=(1/17)\sum k\)，524.78 对应 \(K=52.478\%\)，除以 10 就是 Kinch 榜上的 52.48。',
+      '六个维度分**直接相加**（1992.43 + 2058.25 + 2699.72 + 2072.83 + 524.78 + 2212.90 = 11560.91）没有意义——\(t\) 是加权和，不是求和。',
       '权重只重排合成：把 M1 调到 60%，其余五维等比缩放，\(t\) 会变、各维 \(s_d\) 不变。'
     ]).map(function (x) { return '<li>' + mdInline(x) + '</li>'; }).join('') + '</ul>';
     h += '</div>';
@@ -3094,8 +3078,8 @@
     h += '<div class="md-ex-head"><span class="md-ex-tag">' + esc(en ? 'Worked example' : '算分实例') + '</span>' +
       '<h3>' + esc(en ? 'Feliks Zemdegs under six weight presets' : 'Feliks Zemdegs：同一套六维分、六套权重') + '</h3></div>';
     h += '<p class="md-ex-lead">' + esc(en
-      ? 'The six dimension scores are fixed (1000 / 1000 / 1000 / 1000 / 821.59 / 1000); only the weights move. When one weight is edited the other five rescale proportionally so \(\sum w=1\) — no \(s_d\) is ever recomputed.'
-      : '六个维度分固定不动（1000 / 1000 / 1000 / 1000 / 821.59 / 1000），动的只有权重。改任一维时其余五维按原比例缩放、\(\sum w=1\) —— 任何 \(s_d\) 都不会被重算。') + '</p>';
+      ? 'The six dimension scores are fixed (1992.43 / 2058.25 / 2699.72 / 2072.83 / 524.78 / 2212.90); only the weights move. When one weight is edited the other five rescale proportionally so \(\sum w=1\) — no \(s_d\) is ever recomputed.'
+      : '六个维度分固定不动（1992.43 / 2058.25 / 2699.72 / 2072.83 / 524.78 / 2212.90），动的只有权重。改任一维时其余五维按原比例缩放、\(\sum w=1\) —— 任何 \(s_d\) 都不会被重算。') + '</p>';
     h += '<div class="md-ex-tbwrap"><table class="md-ex-tb"><thead><tr>' +
       '<th scope="col">' + esc(en ? 'Preset' : '预设') + '</th><th scope="col">' + esc(en ? 'w (M1/M2/M3/M4/M5/M6, %)' : 'w（M1/M2/M3/M4/M5/M6，%）') + '</th><th scope="col">t</th></tr></thead><tbody>';
     FX_PRESETS.forEach(function (p) {
@@ -3103,10 +3087,10 @@
     });
     h += '</tbody></table></div>';
     h += '<ul class="md-ex-list">' + (en ? [
-      'Spread across all six presets: 992.86 − 970.27 = 22.59 points, about 2.3% of t. Weights change the emphasis, not the facts.',
+      'Spread across all six presets: 2025.86 − 1926.82 = 99.04 points, about 4.9% of t. Weights change the emphasis, not the facts.',
       'The default preset wins on this player, but every preset re-ranks the whole board — compare the same players under different presets from the chips at the top of this page.'
     ] : [
-      '六套取向的极差 = 992.86 − 970.27 = 22.59 分，约为 t 的 2.3% —— 权重改变的是「取向」，不是事实。',
+      '六套取向的极差 = 2025.86 − 1926.82 = 99.04 分，约为 t 的 4.9% —— 权重改变的是「取向」，不是事实。',
       '默认权重对这个选手最高，但每套预设都会重排整个榜单：用页面顶部的预设 chips 可以直接对比同一批选手在不同取向下的名次变化。'
     ]).map(function (x) { return '<li>' + mdInline(x) + '</li>'; }).join('') + '</ul>';
     h += '</div>';
@@ -3120,18 +3104,18 @@
     h += '<p class="md-ex-lead">' + esc(en
       ? 'The weight-sensitivity chart sweeps w(M1) from 0.05 to 0.55 while the other five weights rescale proportionally (\(\sum w=1\)). For Feliks the sweep evaluates exactly to:'
       : '「权重敏感性」图把 M1 权重从 0.05 扫到 0.55，其余五维等比缩放（\(\sum w=1\)）。对 Feliks，这条扫描线上的三个端点与中点是：') + '</p>';
-    h += '<div class="md-ex-eq">$$t(w_{1})=w_{1}\\,s_{M1}+(1-w_{1})\\cdot\\frac{\\sum_{d\\ne1}w_{d}\\,s_{d}}{1-w_{M1}},\\qquad \\sum_{d\\ne1}w_{d}\\,s_{d}=569.30$$</div>';
-    h += fmlNote(['符号：\\(w_1\\) 是 M1 权重，\\(s_{M1}\\) 是 M1 分，分式是其余五维按原权重合成的基准分（569.30）。',
-      'Symbols: \\(w_1\\) is the M1 weight, \\(s_{M1}\\) its score and the fraction is the re-scaled score of the other five dimensions (569.30).'], en, 'md-ex-fml-note');
-    h += '<div class="md-ex-eq">$$w_{1}=0.05\\Rightarrow982.47,\\qquad w_{1}=0.42\\Rightarrow989.30,\\qquad w_{1}=0.55\\Rightarrow991.69$$</div>';
+    h += '<div class="md-ex-eq">$$t(w_{1})=w_{1}\\,s_{M1}+(1-w_{1})\\cdot\\frac{\\sum_{d\\ne1}w_{d}\\,s_{d}}{1-w_{M1}},\\qquad \\sum_{d\\ne1}w_{d}\\,s_{d}=1180.34$$</div>';
+    h += fmlNote(['符号：\\(w_1\\) 是 M1 权重，\\(s_{M1}\\) 是 M1 分，分式是其余五维按原权重合成的基准分（1180.34）。',
+      'Symbols: \\(w_1\\) is the M1 weight, \\(s_{M1}\\) its score and the fraction is the re-scaled score of the other five dimensions (1180.34).'], en, 'md-ex-fml-note');
+    h += '<div class="md-ex-eq">$$w_{1}=0.05\\Rightarrow2032.93,\\qquad w_{1}=0.42\\Rightarrow2017.16,\\qquad w_{1}=0.55\\Rightarrow2011.62$$</div>';
     h += fmlNote(['符号：三个 \\(w_1\\) 取值分别是扫描左端、默认值和右端，箭头后是对应的总分 \\(t\\)。',
       'Symbols: the three \\(w_1\\) values are the low end, default and high end of the sweep; each arrow points to the resulting total \\(t\\).'], en, 'md-ex-fml-note');
     h += '<ul class="md-ex-list">' + (en ? [
-      'Total swing across the whole sweep: 982.47 − 991.69 = **9.22 points ≈ 0.9% of t** — the curve is nearly flat.',
-      'The runner-up (Max Park, 751.11) trails by 238 points, far wider than the 9-point swing, so the leader is insensitive to this subjective parameter. That is exactly what the weight-sensitivity chart is for: a ranking gap narrower than the sweep band would be an artefact, not a fact.'
+      'Total swing across the whole sweep: 2032.93 − 2011.62 = **21.31 points ≈ 1.1% of t** — the curve is nearly flat.',
+      'The runner-up (Max Park, 1319.69) trails by 697 points, far wider than the 21-point swing, so the leader is insensitive to this subjective parameter. That is exactly what the weight-sensitivity chart is for: a ranking gap narrower than the sweep band would be an artefact, not a fact.'
     ] : [
-      '整条扫描线的波幅 = 982.47 − 991.69 = **9.22 分，约为 t 的 0.9%** —— 曲线近乎水平。',
-      '第 2 名（Max Park，751.11）落后 238 分，远大于 9 分的波幅：榜首对「纪录到底该占多重」这个主观参数不敏感。这正是权重敏感性图的用途 —— 名次差若窄于扫描波幅，那只是参数选择的产物，不是事实。'
+      '整条扫描线的波幅 = 2032.93 − 2011.62 = **21.31 分，约为 t 的 1.1%** —— 曲线近乎水平。',
+      '第 2 名（Max Park，1319.69）落后 697 分，远大于 21 分的波幅：榜首对「纪录到底该占多重」这个主观参数不敏感。这正是权重敏感性图的用途 —— 名次差若窄于扫描波幅，那只是参数选择的产物，不是事实。'
     ]).map(function (x) { return '<li>' + mdInline(x) + '</li>'; }).join('') + '</ul>';
     h += '</div>';
     return h;

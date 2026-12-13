@@ -142,6 +142,9 @@
        避免大号分数因为行高不同而比姓名高出一截。 */
     h += '<div class="player-hero">';
     h += '<div class="card pcard reveal player-hero-info">';
+    /* 与右侧雷达卡同构的标题行，保证两卡顶部严格对齐 */
+    h += '<div class="card-head"><h2>' + esc(tt('选手档案', 'Player profile')) + '</h2>' +
+      '<span class="tiny muted">' + esc(t('rank.tab.overall')) + ' #' + (rk.world || '—') + '</span></div>';
     h += '<div class="pcard-main">';
     /* 信息栏布局（2026-10-27 重排）：
        左列 = 姓名 → 国籍 / WCA ID / 性别 → 标签行（主项目 / 生涯 / 场次 / 项目数）；
@@ -195,37 +198,12 @@
     h += rankPill(t('player.rankNation'), rk.nation, rk.nationOf, 'flag', countryName(p.country),
       tt('你所在国家（' + countryName(p.country) + '）内的综合排名', 'Your rank within your country (' + countryName(p.country) + ')'));
     h += '</div>';
-    h += '</div>';
 
-    /* 首屏右侧：六维雷达。个人信息压缩在左、雷达在右，进入选手页即可看到，无需下滑。 */
-    h += '<div class="card reveal player-hero-radar"><div class="card-head"><h2>' + esc(t('player.cmp')) + '</h2>' + infoTip(t('player.cmp.d')) + '</div>';
-    if (cmp) {
-      h += '<div class="cmp-radar-wrap"><div class="pk-radar-wrap">' + ecBox('radar', { rows: cmp.series, indicators: cmp.indicators },
-        { max: MOD.map(function (k) { return AX[k]; }), radius: '58%', capAt: 1, valueLabels: true }, 420) + '</div></div>';
-      h += '<p class="tiny muted hero-radar-note">' + esc(t('player.cmp.note')) + '</p>';
-      h += '<p class="tiny muted hero-radar-note">' + esc(tt(
-        '外环 = 该维度历史第一（GOAT）的分值；轴外侧数字是本选手的真实得分，越贴近外环越接近这一维的天花板。',
-        'Outer ring = the all-time leader’s score; figures outside each axis are this player’s true scores — closer to the ring means closer to the ceiling.')) + '</p>';
-    }
-    h += '</div></div>';
-
-    /* 核心数据：按需求上移到「选手信息」下方、「六维加权贡献」上方 */
-    /* 世界前十年数：**不跨项目累加**。
-       p.months10 是 M4 把所有项目、两个轨道的前十占席时长直接相加的结果，
-       一个人同时在 8 个项目里待过前十就会得到 8 倍时长（Feliks 会算出 199 年，显然荒谬）。
-       用户要求「只考虑全项目全维度的世界前十排名」，因此改用
-       js/top10years.js（由 M4_facts.tsv 逐 (项目,轨道,年份) 事实表按年去重生成）：
-       数的是「有多少个自然年里，至少有一个项目待在世界前十」，同一年多个项目只算一次。 */
+    /* 核心数据集成进左卡：填满雷达图对侧的空白，与右侧板块顶部对齐。
+       世界前十年数不跨项目累加（见下方 t10y 说明），用 top10years.js 的按年去重值。 */
     const t10y = (window.T10Y && window.T10Y[p.wcaId] != null)
       ? window.T10Y[p.wcaId]
       : Math.max(0, Math.round((p.months10 || 0) / 12));
-    h += '<div class="card reveal"><div class="card-head"><h2>' + esc(t('player.coreStats')) + '</h2></div><div class="grid grid-4">';
-    /* 洲锦 / 国家赛冠军此前恒为 0：p.ccGold / p.ncGold 是在领奖台明细被截断成前 10 条
-       **之后**才统计的，而明细按 R 排序，洲锦 / 国家赛几乎进不了前十。
-       现在改读 ETL 在截断前算好的 podGold（旧数据无该字段时退回逐条统计）。
-       2026-10-30：每张卡片都挂一条详细说明（data-tip-follow="x" —— 只跟随横坐标，
-           纵向吸附在卡片外侧，不会盖住卡片本身），
-       不再只有右上角 ⓘ 才有内容 —— 鼠标划到卡片任意位置都能看到这个数字怎么读。 */
     const m4v = (p.six && p.six.m4) || 0;
     const cardList = [
       { k: 'col.wr', v: p.wr, tip: t('statTip.wr', { n: U.num(p.wr) }) },
@@ -239,11 +217,27 @@
       { k: 'stat.podiumTotal', v: st.podiumTotal, tip: t('statTip.podium', { n: U.num(st.podiumTotal) }) },
       { k: 'player.comps', v: p.comps, tip: t('statTip.comps', { n: U.num(p.comps) }) }
     ];
+    h += '<div class="hero-core"><div class="hero-core-h">' + esc(t('player.coreStats')) + '</div><div class="hero-core-grid">';
     cardList.forEach(function (c) {
-      h += '<div class="stat" data-tip="' + esc(c.tip) + '" data-tip-follow="x" tabindex="0">' +
+      h += '<div class="hc-stat" data-tip="' + esc(c.tip) + '" data-tip-follow="x" tabindex="0">' +
         '<div class="k">' + esc(t(c.k)) + '</div><div class="v">' + U.num(c.v) + '</div></div>';
     });
     h += '</div></div>';
+    h += '</div>';
+
+    /* 首屏右侧：六维雷达。个人信息压缩在左、雷达在右，进入选手页即可看到，无需下滑。 */
+    h += '<div class="card reveal player-hero-radar"><div class="card-head"><h2>' + esc(t('player.cmp')) + '</h2>' + infoTip(t('player.cmp.d')) + '</div>';
+    if (cmp) {
+      h += '<div class="cmp-radar-wrap"><div class="pk-radar-wrap">' + ecBox('radar', { rows: cmp.series, indicators: cmp.indicators },
+        { max: MOD.map(function (k) { return AX[k]; }), radius: '58%', capAt: 1, valueLabels: true, grow: true, growDuration: 1100 }, 420) + '</div></div>';
+      h += '<p class="tiny muted hero-radar-note">' + esc(t('player.cmp.note')) + '</p>';
+      h += '<p class="tiny muted hero-radar-note">' + esc(tt(
+        '外环 = 该维度历史第一（GOAT）的分值；轴外侧数字是本选手的真实得分，越贴近外环越接近这一维的天花板。',
+        'Outer ring = the all-time leader’s score; figures outside each axis are this player’s true scores — closer to the ring means closer to the ceiling.')) + '</p>';
+    }
+    h += '</div></div>';
+
+    /* 核心数据已集成进上方左卡（hero-core），不再单独占一个板块。 */
 
     /* 项目领域：按需求移到「核心数据」下方（原在页面最末），方便在看过基础数据后紧接着看项目覆盖 */
     h += '<div class="card reveal"><div class="card-head"><h2>' + esc(t('player.coverage')) + '</h2>' +

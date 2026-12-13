@@ -208,7 +208,21 @@
     }
     if (!inst) return null;
     const notMerge = opts.notMerge !== false; /* 默认整图替换；仅当显式 notMerge:false 时做增量合并 */
+    /* 六维雷达入场生长：builder 把 series data 预置为全 0、真实值挂在 __growData 上，
+       这里下一帧用 merge 把真实值写回，ECharts 动画让六边形从中心展开到当前分数。
+       主题重绘会复用同一 el，__ecGrown 保证动画只播一次、重绘直接落最终值。 */
+    const grow = option.__growData;
+    if (grow) delete option.__growData;
+    if (grow && el.__ecGrown) {
+      try { option.series[0].data = grow; } catch (e) { /* ignore */ }
+    }
     inst.setOption(option, notMerge);
+    if (grow && !el.__ecGrown) {
+      el.__ecGrown = true;
+      setTimeout(function () {
+        try { inst.setOption({ series: [{ data: grow }] }, false); } catch (e) { /* ignore */ }
+      }, 90);
+    }
     /* 容器在初始化时若尚不可见（宽高为 0，例如刚切到该视图 / 父级布局未稳定），
        首帧会画出一张 0 尺寸的空白图。下一帧补一次 resize，让图表按真实尺寸重绘，
        避免「图表区域空白、需手动缩放窗口才出现」这类问题。 */
@@ -379,7 +393,7 @@
         itemStyle: { color: r.color }, lineStyle: { color: r.color }, areaStyle: { color: r.color }
       };
     });
-    return Object.assign(base({ duration: 620 }), {
+    const option = Object.assign(base({ duration: 620 }), {
       /* 悬浮框显示**真实值**（不是封顶后的值），否则读到的数字是假的 */
       tooltip: Object.assign({
         trigger: 'item',
@@ -415,6 +429,19 @@
         data: mk
       }]
     });
+    /* 选手页首屏雷达：首次进入时六边形从中心（全 0）展开到当前分数。
+       只在显式 opts.grow 且单序列时启用；把真实 data 挂到 __growData，
+       render() 下一帧 merge 回去触发 ECharts 的过渡动画。多序列（PK 页）不启用。 */
+    if (opts.grow && rows.length === 1 && mk.length) {
+      /* 初始值 = 六轴全 0（六边形收在中心），真实值挂 __growData 待下一帧 merge */
+      option.__growData = mk;
+      option.series[0].data = mk.map(function (r) {
+        return Object.assign({}, r, { value: r.value.map(function () { return 0; }) });
+      });
+      option.animationDuration = opts.growDuration || 900;
+      option.animationEasing = 'cubicOut';
+    }
+    return option;
   }
 
   /* ---------- 排名带 bump ---------- */

@@ -100,36 +100,6 @@ const BETA = 0.2241;                    // M2 普通赛折算（M2-F1 冻结常�
 /* 刻度：单项目「六维全满」= FULL 分（原 100，2026-10-26 用户要求 ×10 → 1000）。
    只影响显示量级，不影响排序与结构（纯线性换算）。 */
 const FULL = 1000;
-
-/* ═══ 固定标定 + 保序幂压缩（2026-12-13 用户定稿）═════════════════════════
-   诉求：不要「按当前榜首动态归一」（分数随筛选漂移）；不要给维度设硬上限；
-         但同一选手六维分不能相差一个数量级（旧口径出现 2000 vs 12）。
-   做法：
-     ① 固定基准 BASE[d] = 全量 both 口径下该维榜首（写死常量，不随筛选漂移）；
-     ② 压缩 f(u) = u^P，u = s_d / BASE[d]，P=0.65。
-        · 保序：排名分的相对次序不变（单维内严格单调）；
-        · 无上限：u>1（未来有人刷新超过基准）时 f(u) 继续增长，不封顶；
-        · f(0)=0：0 分仍是 0（用户选择「保留 0 分」，不送保底）；
-     ③ 关键——压缩比 k_d = f(u)/u 同乘到该选手该维的**每个项目分**上，
-        于是 Σ_ev s_d[ev] ≡ 新 s_d、Σ_d w_d·s_d ≡ 新 t、Σ国 t ≡ 个人 t 三式全部守恒，
-        前端 sixIn() 的项目筛选/选手页项目地图/国家榜无需任何改动。
-   ⚠ 基准写死：未来 WCA 导出更新、有人超过 BASE 时 u 可能 >1，分数破千属预期（无上限）。
-     若要把「千分」重新锚到新榜首，才需要更新 BASE 并重跑 rebuild_sixdim.js。 */
-const COMPRESS_P = 0.65;
-const BASE = { M1: 1992.4320, M2: 2058.2465, M3: 2699.7213, M4: 2072.8286, M5: 710.0315, M6: 2212.8992 };
-/* 压缩比 k：新分 = 旧分 × k = FULL × (s/B)^P。
-   · 跨维对齐：榜首 s=B 时新分=FULL=1000（六维同刻度）；
-   · 幂压缩：低分 u<1 被抬升，六维不再一个 2000 一个 12；
-   · 无上限：u>1（刷新超过基准）时新分>1000，继续增长不封顶；
-   · f(0)=0：0 分乘 k 仍是 0（保留 0 分）。
-   s<=0 或基准缺失时 k=1（0 仍 0，避免除零）。 */
-function compK(dim, s) {
-  const b = BASE[dim];
-  if (!b || !(s > 0)) return 1;
-  const u = s / b;
-  return (FULL / b) * Math.pow(u, COMPRESS_P - 1);   // 使 s·k = FULL·u^P
-}
-
 /* 站点三张交付表（sixdim_site / sixdim_by_event / js/sixdim_data.js）只保留总分前 N 名。
    这个上限对齐 js/data.js 的承载能力（--slim-max 60000 + 明细层回填），
    属于体积约束、不是评分口径的截断：全量 298,719 人的总分另见 sixdim_tail.tsv。
@@ -400,31 +370,7 @@ for (const pid of pids) {
     comp = comp * evW(ev) * FULL / wSum;
     total += comp; evParts++;
   }
-  /* 预计算每维压缩比 k_d：先按无压缩口径求 s_d，再取 compK。
-     这个 k_d 之后同乘到该选手该维的每个项目分，保证三式守恒（见文件头说明）。 */
-  const kOf = {};
-  for (const dim of selDims) {
-    let sd = 0;
-    for (const [ev, dmap] of perEv) {
-      const v = dmap[dim] || 0, mx = maxOf[dim].get(ev) || 0;
-      if (v > 0 && mx > 0) sd += (v / mx) * evW(ev) * FULL / wSum;
-    }
-    kOf[dim] = compK(dim, sd);
-  }
-  /* 压缩后的总分 = Σ_d w_d·(s_d·k_d)，用于排序与 tail 表。
-     未压缩的 total 只在诊断 CSV 里保留（诊断表不受压缩影响）。 */
-  let totalC = 0;
-  for (const dim of selDims) {
-    let sd = 0;
-    for (const [ev, dmap] of perEv) {
-      const v = dmap[dim] || 0, mx = maxOf[dim].get(ev) || 0;
-      if (v > 0 && mx > 0) sd += (v / mx) * evW(ev) * FULL / wSum;
-    }
-    totalC += DIMS[dim].w * sd * kOf[dim];
-  }
-  /* 站点交付的总分一律用压缩口径（totalC）；未压缩的 total 仅保留在诊断变量里不再输出。
-     Σ_d w_d·(s_d·k_d) ≡ totalC，与 site 表 s 列、by_event、国家拆分同源。 */
-  rowsOut.push({ pid, name: nameOf.get(pid) || pid, gender: genderOf.get(pid) || '?', total: totalC, evParts, perEv, kOf });
+  rowsOut.push({ pid, name: nameOf.get(pid) || pid, gender: genderOf.get(pid) || '?', total, evParts, perEv });
 }
 rowsOut.sort((a, b) => b.total - a.total);
 
@@ -493,8 +439,7 @@ if (OPT.csv && noFilter) {
         const v = dmap[dim] || 0, mx = maxOf[dim].get(ev) || 0;
         if (v > 0 && mx > 0) acc += (v / mx) * evW(ev) * FULL / wSum;
       }
-      /* 固定标定 + 幂压缩：同乘该选手该维压缩比，保持 Σ_ev s_d[ev] ≡ s_d */
-      return (acc * x.kOf[dim]).toFixed(4);
+      return acc.toFixed(4);
     });
     site.push([x.pid, ...s, x.total.toFixed(4)].join('\t'));
   }
@@ -521,8 +466,7 @@ if (OPT.csv && noFilter) {
     for (const [ev, dmap] of x.perEv) {
       const s = DIM_KEYS.map((dim) => {
         const v = dmap[dim] || 0, mx = maxOf[dim].get(ev) || 0;
-        /* 同乘该选手该维压缩比，与 sixdim_site.tsv 的 s 列同源 */
-        return (v > 0 && mx > 0) ? (v / mx) * evW(ev) * FULL / wSum * x.kOf[dim] : 0;
+        return (v > 0 && mx > 0) ? (v / mx) * evW(ev) * FULL / wSum : 0;
       });
       let t = 0;
       DIM_KEYS.forEach((k, i) => { t += DIMS[k].w * s[i]; });
@@ -540,16 +484,13 @@ if (OPT.csv && noFilter) {
      就能得到精确拆分，不需要按年份拍脑袋分摊 —— Σ_国 t ≡ 该选手总分。
      只写 both 口径；没换籍的人不出现（占比 99.9%，写了纯属浪费）。 */
   if (!trk && natRaw.size) {
-    const kByPid = new Map(rowsOut.map((x) => [x.pid, x.kOf]));
     const natTot = (pid, isoMap) => {
       let t = 0;
-      const kOf = kByPid.get(pid) || {};
       for (const [k, v] of isoMap) {
         const i = k.indexOf('|');
         const dim = k.slice(0, i), ev = k.slice(i + 1);
         const mx = maxOf[dim].get(ev) || 0;
-        /* 同乘压缩比：换籍选手的逐国拆分之和仍精确等于其压缩后总分 */
-        if (v > 0 && mx > 0) t += DIMS[dim].w * (v / mx) * evW(ev) * FULL / wSum * (kOf[dim] == null ? 1 : kOf[dim]);
+        if (v > 0 && mx > 0) t += DIMS[dim].w * (v / mx) * evW(ev) * FULL / wSum;
       }
       return t;
     };
@@ -589,7 +530,7 @@ if (OPT.csv && noFilter) {
       const v = dmap[dim] || 0, mx = maxOf[dim].get(ev) || 0;
       if (v > 0 && mx > 0) acc += (v / mx) * evW(ev) * FULL / wSum;
     }
-    return acc * x.kOf[dim];
+    return acc;
   };
   const compact = siteRows.map((x, i) => {
     const d = {};
