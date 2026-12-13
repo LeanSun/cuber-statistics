@@ -2354,9 +2354,26 @@ html[lang="en"] .boot-card .en-only{display:inline}
 /* ============ 选手页首屏：左压缩信息 / 右六维雷达（2026-12-13） ============ */
 .player-hero{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:14px;
   align-items:stretch;margin-bottom:14px}
+/* grid 子项同时命中 .card+.card 会凭空多出 14px 上边距 → 两卡顶部错位 */
+.player-hero>.card+.card{margin-top:0}
 .player-hero-info,.player-hero-radar{min-width:0}
-.player-hero-info{padding:16px 18px}
+/* 两卡顶部严格对齐：统一 padding 与 card-head 高度 */
+.player-hero-info{padding:14px 16px;display:flex;flex-direction:column}
 .player-hero-radar{padding:14px 16px;display:flex;flex-direction:column}
+.player-hero-info>.card-head,.player-hero-radar>.card-head{margin:0 0 2px;flex:none}
+.player-hero-info>.card-head h2,.player-hero-radar>.card-head h2{margin:0}
+/* 核心数据集成区：网格自动填充左卡下方空白（5×2 紧凑排布） */
+.player-hero-info .hero-core{flex:1;display:flex;flex-direction:column;
+  margin-top:12px;padding-top:10px;border-top:1px dashed var(--border)}
+.player-hero-info .hero-core-h{font-size:12px;font-weight:700;color:var(--text-2);margin-bottom:8px}
+.player-hero-info .hero-core-grid{flex:1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));
+  grid-auto-rows:minmax(0,1fr);gap:6px;min-height:0}
+.player-hero-info .hc-stat{display:flex;flex-direction:column;justify-content:center;
+  min-width:0;padding:6px 8px;border-radius:9px;background:var(--bg-soft);cursor:help}
+.player-hero-info .hc-stat .k{font-size:10px;color:var(--text-3);white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.player-hero-info .hc-stat .v{font-size:clamp(15px,2vw,20px);font-weight:800;
+  line-height:1.15;font-variant-numeric:tabular-nums;color:var(--text);white-space:nowrap}
 .player-hero-radar .card-head{margin-bottom:2px}
 .player-hero-radar .cmp-radar-wrap{flex:1;min-height:0;width:100%;max-width:none;
   display:flex;align-items:center;justify-content:center}
@@ -2387,4 +2404,5 @@ html[lang="en"] .boot-card .en-only{display:inline}
 @media (max-width:560px){
   .player-hero-info .pid-ranks{grid-template-columns:1fr}
   .player-hero-info .pcard-h1{font-size:22px}
+  .player-hero-info .hero-core-grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:auto}
 }
