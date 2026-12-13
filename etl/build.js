@@ -683,30 +683,33 @@ function chainCost(eid, v) {
   }
   return x;
 }
-function pushChain(scope, eid, kind, gen, dn, fy, p, iso, cont, cty, cost) {
+function pushChain(scope, eid, kind, gen, dn, fy, p, iso, cont, cty, cost, raw) {
   if (!scope) return;
   const key = scope + '\u0001' + eid + '\u0001' + kind + '\u0001' + gen;
   let arr = recChain.get(key);
   if (!arr) { arr = []; recChain.set(key, arr); }
   /* cost：越小越强的整数代价。泳道图靠它区分「追平（同值，并列纪录）」和
-     「打破（更优）」—— 没有它就只能按时间顺序切段，追平会被画成易主。 */
-  arr.push({ dn: dn, fy: fy, pid: p.wcaId, name: p.name, iso: iso, country: cty || p.country, cont: cont, cost: cost });
+     「打破（更优）」—— 没有它就只能按时间顺序切段，追平会被画成易主。
+     raw：WCA 原始值（时间类 = 百分之一秒，最少步 = 步数，多盲 = 编码值）。
+     与 cost 分开存是因为多盲的 cost 取过负号、没法反推回可读成绩；
+     多人段的 tooltip 要用它显示「这条共享的纪录到底是多少」。 */
+  arr.push({ dn: dn, fy: fy, pid: p.wcaId, name: p.name, iso: iso, country: cty || p.country, cont: cont, cost: cost, raw: raw });
 }
 /* 官方标记推进（全体口径） */
-function feedRec(eid, kind, level, p, dn, fy, iso, cont, cty, cost) {
+function feedRec(eid, kind, level, p, dn, fy, iso, cont, cty, cost, raw) {
   if (level === 'WR') {
-    pushChain('W', eid, kind, '', dn, fy, p, iso, cont, cty, cost);
-    if (cont) pushChain('C:' + cont, eid, kind, '', dn, fy, p, iso, cont, cty, cost);
-    if (iso) pushChain('N:' + iso, eid, kind, '', dn, fy, p, iso, cont, cty, cost);
+    pushChain('W', eid, kind, '', dn, fy, p, iso, cont, cty, cost, raw);
+    if (cont) pushChain('C:' + cont, eid, kind, '', dn, fy, p, iso, cont, cty, cost, raw);
+    if (iso) pushChain('N:' + iso, eid, kind, '', dn, fy, p, iso, cont, cty, cost, raw);
   } else if (level === 'CR') {
-    if (cont) pushChain('C:' + cont, eid, kind, '', dn, fy, p, iso, cont, cty, cost);
-    if (iso) pushChain('N:' + iso, eid, kind, '', dn, fy, p, iso, cont, cty, cost);
+    if (cont) pushChain('C:' + cont, eid, kind, '', dn, fy, p, iso, cont, cty, cost, raw);
+    if (iso) pushChain('N:' + iso, eid, kind, '', dn, fy, p, iso, cont, cty, cost, raw);
   } else if (level === 'NR') {
-    if (iso) pushChain('N:' + iso, eid, kind, '', dn, fy, p, iso, cont, cty, cost);
+    if (iso) pushChain('N:' + iso, eid, kind, '', dn, fy, p, iso, cont, cty, cost, raw);
   }
 }
 /* 女子口径：只缓存「比已确认最好还快」的行，跨年时排序重放 */
-function offerFem(eid, kind, cost, p, dn, fy, iso, cont, cty) {
+function offerFem(eid, kind, cost, p, dn, fy, iso, cont, cty, raw) {
   if (cost == null) return;
   const scopes = ['W'];
   if (cont) scopes.push('C:' + cont);
@@ -717,7 +720,7 @@ function offerFem(eid, kind, cost, p, dn, fy, iso, cont, cty) {
     if (!(cost < confirmed)) continue;
     let arr = femPend.get(key);
     if (!arr) { arr = []; femPend.set(key, arr); }
-    arr.push({ dn: dn, fy: fy, cost: cost, pid: p.wcaId, name: p.name, iso: iso, country: cty || p.country, cont: cont });
+    arr.push({ dn: dn, fy: fy, cost: cost, raw: raw, pid: p.wcaId, name: p.name, iso: iso, country: cty || p.country, cont: cont });
   }
 }
 function flushFem() {
@@ -733,7 +736,7 @@ function flushFem() {
       const k2 = parts[0] + '\u0001' + parts[1] + '\u0001' + parts[2] + '\u0001f';
       let out = recChain.get(k2);
       if (!out) { out = []; recChain.set(k2, out); }
-      out.push({ dn: it.dn, fy: it.fy, pid: it.pid, name: it.name, iso: it.iso, country: it.country, cont: it.cont, cost: it.cost });
+      out.push({ dn: it.dn, fy: it.fy, pid: it.pid, name: it.name, iso: it.iso, country: it.country, cont: it.cont, cost: it.cost, raw: it.raw });
     }
     femBest.set(key, best);
   });
@@ -1030,16 +1033,16 @@ async function processResults() {
     {
       const piso = Calc.isoNorm(pcty) || Calc.isoNorm(p.country) || '';
       const pcont = continentShort[piso] || continentShort[pcty] || continentShort[p.country] || '';
-      if (rsr) feedRec(eid, 'single', rsr, p, wrDn, wrFy, piso, pcont, pcty, chainCost(eid, r.best));
-      if (rar) feedRec(eid, 'avg', rar, p, wrDn, wrFy, piso, pcont, pcty, chainCost(eid, r.average));
+      if (rsr) feedRec(eid, 'single', rsr, p, wrDn, wrFy, piso, pcont, pcty, chainCost(eid, r.best), toInt(r.best));
+      if (rar) feedRec(eid, 'avg', rar, p, wrDn, wrFy, piso, pcont, pcty, chainCost(eid, r.average), toInt(r.average));
       const isF = String(p.gender || '').charAt(0).toLowerCase() === 'f';
       if (isF) {
         /* results.tsv 按比赛 id 排序（= 年份前缀），跨年就 flush 一次；
            万一遇到年份回退（不同版本导出偶发），也立刻 flush，避免历史顺序被打乱。 */
         if (chainYear && year !== chainYear) flushFem();
         chainYear = year;
-        offerFem(eid, 'single', chainCost(eid, r.best), p, wrDn, wrFy, piso, pcont, pcty);
-        offerFem(eid, 'avg', chainCost(eid, r.average), p, wrDn, wrFy, piso, pcont, pcty);
+        offerFem(eid, 'single', chainCost(eid, r.best), p, wrDn, wrFy, piso, pcont, pcty, toInt(r.best));
+        offerFem(eid, 'avg', chainCost(eid, r.average), p, wrDn, wrFy, piso, pcont, pcty, toInt(r.average));
       }
     }
 
@@ -1439,7 +1442,9 @@ function buildChainLanes(asOf) {
       const sg = {
         from: e.fy, to: stopFy, fromDn: e.dn, toDn: stopDn,
         holder: first.h, country: first.country, iso: first.o,
-        id: first.i, days: 0, subs: [e.dn]
+        id: first.i, days: 0, subs: [e.dn],
+        /* 本平台的原始成绩（同一平台所有并列者同值）—— 多人段 tooltip 要显示它 */
+        raw: e.raw
       };
       if (hs.length > 1) sg.m = hs.map(function (x) { return x; });
       segs.push(sg);
@@ -1493,7 +1498,7 @@ function buildChainLanes(asOf) {
     out[ok2].push({
       ev: eid, retired: retired,
       zh: (Calc.EV[eid] || { zh: eid }).zh, en: (Calc.EV[eid] || { en: eid }).en,
-      segs: segs.map(packSeg)
+      segs: segs.map(function (x) { return packSeg(x, eid, kind); })
     });
   });
   return out;
@@ -1506,8 +1511,9 @@ function buildChainLanes(asOf) {
      s 段内每次刷新的日期（只有 1 次的段省略，前端按 1 次处理）
      m 并列持有者（口径 A 的「多人段」；单人段没有这个键）
          [{h:姓名, i:WCA ID, o:ISO2, d:加入日期(YYYYMMDD)}]，按加入先后排
+     r 多人段共享的那条纪录的成绩（格式化后的字符串；单人段不下发）
    持有天数 = fd 到 td 的天数，前端按同样口径算，不必存。 */
-function packSeg(sg) {
+function packSeg(sg, eid, kind) {
   const o = {
     f: Math.round(sg.from * 10000) / 10000,
     t: Math.round(sg.to * 10000) / 10000,
@@ -1517,6 +1523,10 @@ function packSeg(sg) {
   if (sg.m && sg.m.length > 1) {
     o.m = sg.m.map(function (x) { return { h: x.h, i: x.i, o: x.o, d: x.d }; });
     delete o.s;   /* 多人段不画「刷新次数」条纹，斜纹本身就是「多人在守」 */
+    /* r = 这条共享纪录本身的成绩（已按项目格式化：4.22 / 1:12.34 / 22 / 5/5 34:12）。
+       只给多人段下发：单人段的 tooltip 没有这项需求，全省下来能少 1MB 左右。 */
+    const txt = fmtResult(eid, sg.raw, kind === 'avg' ? 'avg' : 'single');
+    if (txt && txt !== '—') o.r = txt;
   }
   if (sg.subs && sg.subs.length > 1) {
     /* 同一天刷两次（同一场比赛的两轮）只留一个：图上刻度位置一样，tooltip 里列两遍

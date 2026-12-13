@@ -1460,6 +1460,32 @@ console.log('== 纪录持有图：范围纪录链 / 缩放平移 / 段内刷新 
     ok(!!seg0 && seg0.o !== undefined, '段带 ISO2（前端据此画国旗）');
     const many = Object.keys(LC).some((k) => LC[k].some((L) => (L.segs || []).some((s) => s.s && s.s.length > 1)));
     ok(many, '有人连续刷新多条的段（s 记录每次刷新日期）');
+    /* ★ 2026-12-13：口径 A 的并列纪录段（m）必须带「共享的那条成绩」（r），
+       tooltip 要靠它显示「N人共享 · 成绩 X」。样本数据里可能一段都没有，所以按条件断言。 */
+    const multiSegs = [];
+    Object.keys(LC).forEach((k) => LC[k].forEach((L) => (L.segs || []).forEach((s) => {
+      if (s.m && s.m.length > 1) multiSegs.push({ ev: L.ev, s: s });
+    })));
+    if (multiSegs.length) {
+      ok(multiSegs.every((x) => !!x.s.r && x.s.r !== '—'),
+        '每个并列纪录段都带共享成绩 r（核对 ' + multiSegs.length + ' 段，样例 '
+        + multiSegs[0].ev + ' ' + multiSegs[0].s.r + '）');
+    }
+    /* tooltip 抬头改成「N人共享 · 成绩 X」，不再写「多人 / 多人共享 · N 人」两截 */
+    {
+      const oW = P.tlOption('lane', 'cumulative', 2025, false, 'overall', '', '', 'single', [], 'all', 'all');
+      const dW = ((oW && oW.series && oW.series[0] && oW.series[0].data) || [])
+        .filter((d) => d.multi && d.multi.length > 1)[0];
+      if (dW) {
+        const tObj = Array.isArray(oW.tooltip) ? oW.tooltip[0] : oW.tooltip;
+        const html = tObj.formatter({ data: dW, value: dW.value });
+        ok(html.indexOf(dW.multi.length + '人共享') >= 0,
+          '多人段 tooltip 抬头写「' + dW.multi.length + '人共享」');
+        ok(html.indexOf('多人共享') < 0, '不再出现「多人共享 · N 人」旧文案');
+        ok(!dW.res || html.indexOf(dW.res) >= 0,
+          '多人段 tooltip 带上共享纪录成绩（实得 ' + (dW.res || '无') + '）');
+      }
+    }
   }
   /* 范围解析：大洲 / 地区 → C:，国家优先 → N:，都没有 → W */
   ok(P.laneScopeOf('', '') === 'W', '不筛选时用世界纪录');

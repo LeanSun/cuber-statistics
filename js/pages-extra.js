@@ -1530,6 +1530,7 @@
       mo: (t.isEn() ? 'mo' : '个月'), y: (t.isEn() ? 'y' : '年'), day: (t.isEn() ? 'd' : '天'),
       refresh: t('tl.rec.refresh'), times: t('tl.rec.times'),
       multi: t('tl.rec.multi'), shared: t('tl.rec.shared'), people: t('tl.rec.people'), since: t('tl.rec.since'),
+      shareN: t('tl.rec.shareN'), result: t('tl.rec.result'),
       click: t('tl.laneClick'),
       /* 分数竞速图 tooltip 的措辞（原来只塞了国家两位码 + 分数，没有可读信息） */
       raceRank: t('tl.race.rank'), raceAhead: t('tl.race.ahead'), raceOfTop: t('tl.race.ofTop'),
@@ -1639,6 +1640,8 @@
           id: sg.i != null ? sg.i : sg.id,
           multi: multi,
           subs: subs,
+          /* 多人段共享的那条纪录的成绩（ETL 已格式化；旧数据包没有这个字段） */
+          res: sg.r || '',
           days: sg.days != null ? sg.days : daysBetweenDn(fd, td)
         };
       }
@@ -1694,7 +1697,7 @@
             segs.push({
               from: c.f, to: c.e, holder: sg.holder, iso: sg.iso,
               id: sg.id, days: sg.days, fromDn: sg.fromDn, toDn: sg.toDn, subs: subs,
-              multi: sg.multi,
+              multi: sg.multi, res: sg.res,
               /* 抬头文字（世界纪录 / 亚洲纪录 / 中国纪录 …） */
               lab: isW ? wLabA : (isC ? cLabA : baseLab),
               /* 抬头胶囊（WR / AsR / OcR / NR …，含配色档 cls 与全称 name） */

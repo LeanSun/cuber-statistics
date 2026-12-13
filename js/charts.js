@@ -1043,49 +1043,9 @@
     });
   }
 
-  /* 斜纹几何：把多边形裁到 c1 ≤ x+y ≤ c2 这条 45° 带子里（Sutherland–Hodgman 半平面裁剪）。
-     多人段的彩色斜纹就是一根根这样的带子，间距固定（不随段宽缩放），肉眼密度恒定。 */
-  function clipHalf(poly, f) {
-    const out = [];
-    for (let i = 0; i < poly.length; i++) {
-      const a = poly[i], b = poly[(i + 1) % poly.length];
-      const fa = f(a), fb = f(b);
-      if (fa >= 0) out.push(a);
-      if ((fa >= 0) !== (fb >= 0)) {
-        const t = fa / (fa - fb);
-        out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
-      }
-    }
-    return out;
-  }
-  /* 圆角矩形采样成多边形（每角 4 段折线），给「斜纹」当裁剪窗口用：
-     斜纹多边形自己不认圆角，直接铺会把四角涂成直角，和相邻段的圆角对不上。 */
-  function roundRectPoly(x, y, w, h, r) {
-    r = Math.max(0, Math.min(r, w / 2, h / 2));
-    if (!(r > 0.01)) return [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
-    const pts = [], N = 4;
-    const corner = function (cx, cy, a0) {
-      for (let i = 0; i <= N; i++) {
-        const a = a0 + (Math.PI / 2) * (i / N);
-        pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]);
-      }
-    };
-    /* 顺时针：上边 → 右上角(-90°→0°) → 右下角(0°→90°) → 下边 → 左下角(90°→180°) → 左上角(180°→270°) */
-    pts.push([x + r, y]);
-    corner(x + w - r, y + r, -Math.PI / 2);
-    corner(x + w - r, y + h - r, 0);
-    corner(x + r, y + h - r, Math.PI / 2);
-    corner(x + r, y + r, Math.PI);
-    return pts;
-  }
-  /* 用任意多边形当底（这里是圆角矩形的折线版）把 45° 带子裁出来 */
-  function diagClip(poly, c1, c2) {
-    let p = clipHalf(poly, function (q) { return q[0] + q[1] - c1; });
-    if (p.length < 3) return null;
-    p = clipHalf(p, function (q) { return c2 - (q[0] + q[1]); });
-    return p.length >= 3 ? p : null;
-  }
-
+  /* 多人段的配色不再用「斜纹带子」，改为整段一条 45° 渐变（见 renderItem 里
+     多人段分支）：沿 x+y 方向按人数等分上色，2 人就是左 A 右 B，不会 ABAB 循环。
+     所以原来的半平面裁剪工具（clipHalf / roundRectPoly / diagClip / diagBand）已无用，删除。 */
 
   /* 日期整数（YYYYMMDD）→ 天数差。多人段的「各自持有多少天」要用它：
      每个人都从自己加入那天开始计时（并行，不是分摊），所以不能共用段的 days。 */
@@ -1153,6 +1113,8 @@
             return { name: h.name, id: h.id, iso: h.iso || '', from: h.from, col: cols[i2 % cols.length] };
           }) : null,
           cols: cols,
+          /* 多人段共享的那条纪录的成绩（ETL 已格式化好，例如 4.22 / 22 / 5/5 34:12） */
+          res: sg.res || '',
           /* 该段属于哪个项目（tooltip / 冒烟反查「这一段是不是也是世界纪录」都要用） */
           ev: L.ev,
           /* 合并段内每一次刷新的日期（同一个人连续破纪录时合并成一段，这里保留明细） */
@@ -1182,65 +1144,39 @@
       if (!rect) return;
       const row = data[params.dataIndex] || {};
       const w = rect.width;
-      /* ── 多人段（并列纪录）：彩色斜纹（渐变过渡）+ 「多人」标签 ────────────
+      /* ── 多人段（并列纪录）：按人数一次铺开的横向渐变 + 「多人」标签 ──────────
          口径 A 下「追平 = 并列」，同一段时间会有 2~6 个人同时是世界纪录保持者。
-         一段只能占一行，所以不能叠画，改成「斜纹」表达复数的持有者：
-           · 底 = 第一位并列者的颜色（压到 26% 不透明度，兜住圆角与描边）；
-           · 斜纹 = 各并列者的本色循环（一人一色，色表与单人段同源于 laneSegColors）；
-             每根带子内部由「本人色 → 下一位色」做线性渐变，带与带首尾同色且互相叠
-             半像素，所以整段是一层**连续的斜向渐变**，没有色块硬边拼接；
-           · 文字 = 「多人」（多个并列者写不下名字，具体是谁看 tooltip）。 */
+         一段只能占一行，所以不能叠画，用「一段分成几块颜色」表达复数的持有者：
+           · 把整段从左到右等分成 N 份，第 k 份 = 第 k 位并列者的本色
+             （色表与单人段同源于 laneSegColors，一人一色、按加入先后排）；
+           · 份与份之间用一段窄渐变过渡，相邻两人颜色平滑衔接 —— 于是
+             2 人＝左 A 右 B、3 人＝左中右，**绝不 ABAB 循环**；
+           · 文字 = 「多人」（写不下名字，具体是谁看 tooltip）。 */
       if (row.multi && row.cols && row.cols.length > 1) {
         const COL = row.cols, nC = COL.length;
         const LG = (window.echarts && window.echarts.graphic && window.echarts.graphic.LinearGradient) || null;
+        /* 渐变沿 x 轴（左→右）：offset 与「段内横向位置」严格成正比，与段高无关。
+           旧的 45° 斜纹之所以要绕弯算包围盒投影，就是因为斜向 offset 会随宽高比漂移；
+           改成横向后直接用 (0,0)→(1,0) 即可。 */
+        const stops = [];
+        if (nC === 1) {
+          stops.push({ offset: 0, color: COL[0] }, { offset: 1, color: COL[0] });
+        } else {
+          /* 边界处各留半个过渡带：段越窄过渡带越窄，保证每个人仍有一块纯色可辨 */
+          const hw = Math.min(0.12, 0.36 / nC);
+          stops.push({ offset: 0, color: COL[0] });
+          for (let k = 1; k < nC; k++) {
+            const tb = k / nC;
+            stops.push({ offset: Math.max(0, tb - hw), color: COL[k - 1] });
+            stops.push({ offset: Math.min(1, tb + hw), color: COL[k] });
+          }
+          stops.push({ offset: 1, color: COL[nC - 1] });
+        }
+        const fill = LG ? new LG(0, 0, 1, 0, stops) : COL[0];
         const mKids = [{
           type: 'rect', transition: ['shape'], shape: Object.assign({ r: 5 }, rect),
-          style: { fill: COL[0], opacity: 0.26, stroke: COL[0], strokeOpacity: 0.34, lineWidth: 1 }
+          style: { fill: fill, stroke: COL[0], strokeOpacity: 0.34, lineWidth: 1 }
         }];
-        const cMin = rect.x + rect.y, cMax = rect.x + w + rect.y + h;
-        /* 周期固定 11px（沿 45° 方向），密度不随段宽缩放；带子铺满整个周期 →
-           颜色在带宽内完成一次「本人色 → 下一位色」的过渡。 */
-        const PER = 11 * 1.414;
-        const OVER = 0.7;              /* 带子之间叠半像素，躲开抗锯齿留下的白缝 */
-        /* 斜纹底用圆角矩形折线（半径与底部 rect 一致），否则铺满后会盖掉四个圆角 */
-        const rrPoly = roundRectPoly(rect.x, rect.y, w, h, 5);
-        /* 每根带子前 45% 保持本人本色（颜色仍可辨识），后 55% 过渡到下一位并列者的
-           颜色；下一根带子又从这个颜色起步 → 整段是「彩色斜纹 + 柔和渐变过渡」，
-           既不会退化成一片糊掉的渐变色块，也没有原来那种硬边分割。 */
-        const MORPH = 0.45;
-        const cl01 = function (v) { return Math.max(0, Math.min(1, v)); };
-        let kc = 0;
-        for (let c = cMin - PER; c < cMax; c += PER) {
-          const pts = diagClip(rrPoly, c, c + PER + OVER);
-          if (!pts) continue;
-          const ca = COL[kc % nC], cb = COL[(kc + 1) % nC];
-          kc++;
-          /* 渐变向量必须严格沿 45°（与色带边界 x+y=const 垂直），所以只能按多边形
-             自己的包围盒把「45° 投影」拉满：起点 = 左上角，终点 = 左上角 + ((bw+bh)/2,
-             (bw+bh)/2)。bw≠bh 时终点会超出 [0,1]，zrender 只是做线性映射、不裁剪。
-             stop 落在带子两条边界（x+y=c / c+PER+OVER）上 → 带子内部颜色正好从 ca
-             走到 cb，与下一根带子的 ca（=cb）无缝衔接。 */
-          let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
-          for (let i = 0; i < pts.length; i++) {
-            const px = pts[i][0], py = pts[i][1];
-            if (px < bx0) bx0 = px; if (px > bx1) bx1 = px;
-            if (py < by0) by0 = py; if (py > by1) by1 = py;
-          }
-          const bw = bx1 - bx0, bh = by1 - by0, S = bw + bh;
-          const t1 = cl01((c - bx0 - by0) / S);
-          const t2 = cl01((c + PER + OVER - bx0 - by0) / S);
-          const fill = (LG && S > 0.5 && bw > 0.5 && bh > 0.5)
-            ? new LG(0, 0, S / (2 * bw), S / (2 * bh), [
-              { offset: t1, color: ca },
-              { offset: t1 + (t2 - t1) * MORPH, color: ca },
-              { offset: t2, color: cb }
-            ])
-            : ca;
-          mKids.push({
-            type: 'polygon', silent: true, shape: { points: pts },
-            style: { fill: fill, opacity: 0.94 }
-          });
-        }
         const label = String(api.value(4) || '');
         const font = '700 11px "Segoe UI",system-ui,sans-serif';
         const tw = label ? textW(label, font) : 0;
@@ -1447,15 +1383,20 @@
             : (labTxt ? '<div style="font-size:11px;opacity:.7;margin-bottom:2px">' + esc(labTxt) + '</div>' : '');
           /* ── 多人段：列出全部并列者（口径 A）────────────────────────────
              这一段里 2~6 个人同时持有同一条纪录，所以不能只写一个人名：
-             抬头写「多人共享 · N 人」，下面按加入先后逐行列出「国旗 + 姓名 + 自哪天起 + 已持有多少天」。
+             抬头写「N人共享 · 成绩 X」（口语化，不再写「多人 / 多人共享 · N 人」两截），
+             下面按加入先后逐行列出「国旗 + 姓名 + 自哪天起 + 已持有多少天」。
              各自的天数 = 加入日 → 本段结束（同一段里每人的计时是并行的，不是分摊）。 */
           const mm = p.data && p.data.multi;
           if (mm && mm.length > 1) {
-            const head = recTag + '<div style="display:flex;align-items:center;gap:4px;margin-bottom:3px">' +
-              '<b>' + esc(LANE_I18N.multi || '多人') + '</b>' +
-              '<span style="font-size:11px;opacity:.72">' +
-              esc(LANE_I18N.shared || '多人共享') + ' · ' + mm.length + ' ' + esc(LANE_I18N.people || '人') +
-              '</span></div>' +
+            const shareTxt = String(LANE_I18N.shareN || '{n}人共享').split('{n}').join(String(mm.length));
+            const resTxt = (p.data && p.data.res) || '';
+            const head = recTag + '<div style="display:flex;align-items:baseline;gap:6px;margin-bottom:3px;flex-wrap:wrap">' +
+              '<b>' + esc(shareTxt) + '</b>' +
+              (resTxt
+                ? '<span style="font-size:11px;opacity:.7">' + esc(LANE_I18N.result || '成绩') + '</span>' +
+                  '<b style="font-size:13px;letter-spacing:.2px">' + esc(resTxt) + '</b>'
+                : '') +
+              '</div>' +
               '<div style="font-size:11.5px;opacity:.85">' + fd(v[7]) + ' → ' + fd(v[8]) + ' · <b>' + days + '</b> ' + (LANE_I18N.day || '天') + '</div>';
             let rows = '';
             for (let i = 0; i < mm.length; i++) {
@@ -1509,7 +1450,10 @@
       }]
     });
   }
-  let LANE_I18N = { mo: '个月', y: '年', multi: '多人', shared: '多人共享', people: '人', since: '自' };
+  let LANE_I18N = {
+    mo: '个月', y: '年', multi: '多人', shared: '多人共享', people: '人', since: '自',
+    shareN: '{n}人共享', result: '成绩'
+  };
   function setLaneI18n(o) { LANE_I18N = o || LANE_I18N; }
 
   /* ---------- 折线 ---------- */

@@ -284,6 +284,7 @@
     'tl.rec.refresh': '刷新', 'tl.rec.times': '次',
     /* 多人段（并列纪录，口径 A） */
     'tl.rec.multi': '多人', 'tl.rec.shared': '多人共享', 'tl.rec.people': '人', 'tl.rec.since': '自',
+    'tl.rec.shareN': '{n}人共享', 'tl.rec.result': '成绩',
     'tl.zoom.reset': '恢复默认',
     'tl.zoom.tip': 'ctrl + 滚轮缩放 · alt + 滚轮平移 · 拖动可左右查看',
     /* 2026-11-29：时间轴导出图片 */
@@ -692,6 +693,7 @@
     'tl.rec.world': 'World record', 'tl.rec.suffix': ' record', 'tl.rec.women': "Women's ",
     'tl.rec.refresh': 'Refreshed', 'tl.rec.times': 'times',
     'tl.rec.multi': 'Shared', 'tl.rec.shared': 'Shared by', 'tl.rec.people': 'holders', 'tl.rec.since': 'since',
+    'tl.rec.shareN': 'Shared by {n}', 'tl.rec.result': 'result',
     'tl.zoom.reset': 'Reset view',
     'tl.zoom.tip': 'Ctrl + wheel to zoom · Alt + wheel to pan · drag to scroll',
     'tl.crown.world': 'world',
