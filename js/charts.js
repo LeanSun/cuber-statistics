@@ -471,6 +471,11 @@
         /* 有图例时中心略上移给图例让位；无图例则居中，六边形可用满整个容器 */
         center: opts.legend === false ? ['50%', '50%'] : ['50%', '48%'],
         radius: opts.radius || '62%',
+        /* 圆形底图（21 轴的全项目排名雷达用）：21 轴的多边形会被切成一圈细碎折线，
+           圆形的分环更清楚，也更容易看出「某一项凹得很深」。默认仍是多边形。 */
+        shape: opts.shape || 'polygon',
+        /* 分环数：六维用默认 5 环；21 轴排名雷达只有 0–1000 一档尺度，4 环更干净 */
+        splitNumber: opts.splitNumber || 5,
         indicator: indicators.map(function (n, i) {
           return { name: axisNameOf(n, i), max: maxArr ? (maxArr[i] || 1) : maxOne, color: T.text2 };
         }),
@@ -487,6 +492,24 @@
         data: mk
       }]
     });
+    /* 自定义 tooltip（2026-12-13：21 轴全项目排名雷达）：
+       默认 formatter 会把这 21 个轴逐行列出来，提示框被拉成一条长条、根本读不了。
+       调用方通过 opts.tipLines=[{n:'三阶', r:12, s:712}, …] 给出紧凑清单，
+       这里排成两列（每列 11 行），名次 + 排名分一起显示。 */
+    if (opts.tipLines && opts.tipLines.length) {
+      const tl = opts.tipLines;
+      option.tooltip.formatter = function () {
+        let h = '<b>' + esc(rows[0] ? rows[0].name : '') + '</b>' +
+          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:1px 16px;margin-top:4px;font-size:11.5px">';
+        tl.forEach(function (x) {
+          h += '<span style="display:flex;justify-content:space-between;gap:12px">' +
+            '<span>' + esc(x.n) + '</span><span><b>' + (x.r > 0 ? '#' + x.r : '—') + '</b>' +
+            (x.s > 0 ? ' <span style="opacity:.6">' + Math.round(x.s) + '</span>' : '') + '</span></span>';
+        });
+        return h + '</div>';
+      };
+    }
+
     /* 选手页首屏雷达：首次进入时六边形从中心（全 0）整体展开到当前分数。
        只在显式 opts.grow 且单序列时启用；真实 data 挂 __growData，
        render() 用 rAF 逐帧插值（见上方说明）。多序列（PK 页）不启用。

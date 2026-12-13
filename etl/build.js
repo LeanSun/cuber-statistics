@@ -411,7 +411,10 @@ const countryName = {};
 const continentShort = {};
 const events = new Map();
 const worldRank = new Map();
-const EVENT_BOARDS = {};           // event_id -> [{id, r, b, a, s, af}] 每项目世界排名榜（前 N）
+const EVENT_BOARDS = {};           // event_id -> [{id, r, ra, b, a, s, af}] 每项目世界排名榜（前 N）
+/* 每项目参赛深度 {eid:{w:世界人数, c:{ISO2:该国人数}}}：全项目排名雷达的归一化分母。
+   模块级（CFG 在 main 里拼装，函数内声明会拿不到）。 */
+const EV_DEPTH = {};
 const eventCounts = {};
 const continents = {};
 /* 国家-项目参赛规模：'eventId|ISO2' -> 该国在该项目上有成绩的人数（取 country_rank 最大值） */
@@ -563,11 +566,14 @@ async function loadDimensions() {
       }
     }
     let m = worldRank.get(pid); if (!m) { m = {}; worldRank.set(pid, m); }
-    if (!(eid in m)) m[eid] = { r: 0, b: 0, a: 0 };
+    if (!(eid in m)) m[eid] = { r: 0, ra: 0, b: 0, a: 0 };
     if (isAvg) {
       /* 平均成绩：存最佳平均；世界排名仅在该选手无单次排名时兜底
          （单次名次是该项目 canonical 排名，ranks_single 先于 ranks_average 加载） */
       if (best > 0 && (m[eid].a === 0 || best < m[eid].a)) m[eid].a = best;
+      /* ra = 平均世界排名（2026-12-13 新增）。此前的 r 是「单次优先、平均兜底」的
+         混合值，无法单独支撑「单次 / 平均」两轨的排名雷达；ra 只认 ranks_average。 */
+      if (wr > 0 && (m[eid].ra === 0 || wr < m[eid].ra)) m[eid].ra = wr;
       if (m[eid].r === 0 && wr > 0) m[eid].r = wr;
     } else {
       if (wr > 0 && (m[eid].r === 0 || wr < m[eid].r)) m[eid].r = wr;
@@ -1289,20 +1295,42 @@ function computeModules() {
     Object.keys(wr).forEach((eid) => {
       if (!Calc.EV[eid]) return;
       const o = wr[eid];
-      if (o.r > EVENT_BOARD_MAX || o.r <= 0) return;
+      /* 入选判定用「单次 / 平均两轨里更好的那个名次」：
+         纯单次榜会漏掉只有平均排名的人（老项目里有），
+         而排名雷达需要两轨都能查到。r 仍是单次名次（榜单排序依据）。 */
+      const bestRank = Math.min(o.r > 0 ? o.r : Infinity, o.ra > 0 ? o.ra : Infinity);
+      if (!isFinite(bestRank) || bestRank > EVENT_BOARD_MAX) return;
       const arr = EVENT_BOARDS[eid] || (EVENT_BOARDS[eid] = []);
       arr.push({
-        id: p.wcaId, r: o.r, b: o.b || 0, a: o.a || 0,
+        id: p.wcaId, r: o.r || 0, ra: o.ra || 0, b: o.b || 0, a: o.a || 0,
         s: o.b > 0 ? fmtResult(eid, o.b, 'single') : '',
         af: o.a > 0 ? fmtResult(eid, o.a, 'avg') : ''
       });
     });
   });
   Object.keys(EVENT_BOARDS).forEach((eid) => {
-    EVENT_BOARDS[eid].sort((x, y) => x.r - y.r);
+    /* 排序键：单次名次优先，没有单次名次的用平均名次（避免 0 排到最前） */
+    const key = (x) => (x.r > 0 ? x.r : x.ra + 0.5);
+    EVENT_BOARDS[eid].sort((x, y) => key(x) - key(y));
     if (EVENT_BOARDS[eid].length > EVENT_BOARD_MAX) EVENT_BOARDS[eid] = EVENT_BOARDS[eid].slice(0, EVENT_BOARD_MAX);
   });
   log('每项目榜单:', Object.keys(EVENT_BOARDS).length, '个项目, 最大深度', EVENT_BOARD_MAX);
+
+  /* ---------- 每项目参赛深度（排名雷达的归一化分母） ----------
+     排名雷达的分数 = 1000 × (1 − ln r / ln N)，N 必须是「该口径下该项目有多少人」，
+     否则名次相同的选手在不同项目上分数会失真。这里按国家统计后下发，
+     前端把国家相加得到洲 / 世界，三档口径天然自洽（世界 = Σ洲 = Σ国）。
+     数据源：natEventSize 的 country_rank 最大值（≈ 该国该项目的人数），
+     全量 ranks 表得出，与「每项目榜单」只截前 5000 不同，这里是完整规模。 */
+  Object.keys(natEventSize).forEach((ck) => {
+    const q = ck.indexOf('|');
+    const eid = ck.slice(0, q), iso = ck.slice(q + 1);
+    const n = natEventSize[ck];
+    if (!(n > 0)) return;
+    const o = EV_DEPTH[eid] || (EV_DEPTH[eid] = { w: 0, c: {} });
+    o.c[iso] = n; o.w += n;
+  });
+  log('每项目深度:', Object.keys(EV_DEPTH).length, '个项目');
 
   /* 归一化分母下发前端（选手页展示各模块归一化过程用）。
      保留 6 位小数：M5 / M6 这类本身在 0.1~0.4 量级，截断到 3 位会让
@@ -1852,7 +1880,10 @@ function buildEventMilestones() {
     lanes: buildLanes(wrSingleG, AS_OF), lanesAvg: buildLanes(wrAvgG, AS_OF),
     /* 纪录链：世界 / 洲（=地区）/ 国家 × 全体 / 女子，键为 `scope|s|gen`、`scope|a|gen` */
     laneChains: buildChainLanes(AS_OF),
-    eventBoards: EVENT_BOARDS
+    eventBoards: EVENT_BOARDS,
+    /* 每项目参赛深度 {eid: {w: 世界人数, c: {ISO2: 该国人数}}}：
+       排名雷达的归一化分母（见 EV_DEPTH 处说明）。 */
+    evDepth: EV_DEPTH
   };
 
   /* ---------- 首屏最小集 + 后台列增量（2026-11-12） ----------

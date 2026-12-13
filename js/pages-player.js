@@ -341,6 +341,241 @@
     }
     paintRadar(p);
   };
+
+  /* ══════════════════════════════════════════════════════════════════
+     全项目排名雷达（2026-12-13 新增）
+     ──────────────────────────────────────────────────────────────────
+     需求：把「选手在每个项目上的名次」画成一张全项目雷达（21 轴，含 4 个已停办
+     项目），名次倒置成 0–1000 的分数，并可按 单次 / 平均 / 总计 与
+     世界 / 本洲 / 本国 切换。
+
+     ★ 分数映射：为什么用对数归一，而不是倒数 1000/r
+       名次是幂律分布：三阶有 20 万人，第 1 名与第 2 名只差 1 个位次，
+       第 1 万名与第 2 万名差 1 万。用 1000/r 时第 10 名只剩 100 分、第 100 名 10 分，
+       21 根轴里除最顶尖的一两项外全部贴到圆心，图上什么也读不出来；
+       反过来用线性百分位 (N−r)/(N−1)，第 1 名 1000、第 1000 名 995，几乎全是满分，
+       同样没有区分度。
+       取两者中间的对数归一：
+           score = 1000 × (1 − ln r / ln N)      （r = 名次，N = 该项目人数）
+       性质：r = 1 → 1000（世界第一满分，符合需求）；
+             r 每乘 10，分数掉一个固定台阶（N = 20 万时：10 名 80%、100 名 60%、
+             1000 名 43%、1 万名 26%）；
+             跨项目可比 —— 分母用该项目**实际人数**，池子小的项目同一位次分数略低，
+             这正是想要的：四盲第 100 名是 4000 人里的前 2.5%，
+             三阶第 100 名是 20 万人里的前 0.05%。
+
+     ★ 名次来源：CFG.eventBoards（每项目世界排名榜，前 5000）。
+       · 世界名次 = 榜上的 r（单次）/ ra（平均）；
+       · 洲 / 国名次 = 榜内同洲 / 同国里名次更好的人数 + 1。选手世界名次 ≤ 5000，
+         所有比他靠前的同洲选手必然也在榜内 → 结果精确；
+       · 分母 N 来自 CFG.evDepth（全量 ranks 统计）：世界 = Σ 各国、洲 = Σ 洲内各国、
+         国 = 该国，三档口径自洽（旧数据包缺 evDepth 时退回榜内人数，图形仍可画）。
+       · 榜外（世界名次 > 5000）或没参加 → 该轴 0 分，tooltip 显示「—」。
+
+     ★ 「总计」轨 = 单次与平均里**更好的那个名次**（该项目上的最佳表现）：
+       WCA 官方 ranks 表本身就是单次 / 平均分开列的，两轨合起来才是「总计」。
+     ══════════════════════════════════════════════════════════════════ */
+  const RR_F = { track: 'all', scope: 'world' };
+  let RR_RAF = 0;
+  /* 21 个轴的英文短名：全名（"3x3x3 Multi-Blind"）放不下，统一用圈内惯用缩写 */
+  const EV_SHORT_EN = {
+    '333': '3x3', '222': '2x2', '444': '4x4', '555': '5x5', '666': '6x6', '777': '7x7',
+    '333oh': 'OH', '333bf': '3BLD', '444bf': '4BLD', '555bf': '5BLD', '333mbf': 'MBLD',
+    '333fm': 'FMC', clock: 'Clock', minx: 'Mega', pyram: 'Pyra', skewb: 'Skewb', sq1: 'SQ1',
+    '333ft': 'Feet', magic: 'Magic', mmagic: 'M.Magic', '333mbo': 'MBLD old'
+  };
+  function rrAxisName(e) {
+    return t.isEn() ? (EV_SHORT_EN[e.id] || e.en || e.id) : (e.zh || e.id);
+  }
+  /* 选手国家：eventBoards 里只有 id，需要一张 id → ISO2 的表（ranked 变了就重建） */
+  let RR_CTRY = null;
+  function rrCountryOf(id) {
+    if (!RR_CTRY || RR_CTRY.n !== M.ranked.length) {
+      const m = Object.create(null);
+      for (let i = 0; i < M.ranked.length; i++) m[M.ranked[i].id] = M.ranked[i].country;
+      RR_CTRY = { n: M.ranked.length, m: m };
+    }
+    return RR_CTRY.m[id] || '';
+  }
+  /* 榜上一条记录 → 指定轨的名次（0 = 无） */
+  function rrRankVal(ent, track) {
+    if (!ent) return 0;
+    const s = ent.r > 0 ? ent.r : 0, a = ent.ra > 0 ? ent.ra : 0;
+    if (track === 'single') return s;
+    if (track === 'avg') return a;
+    return (s && a) ? Math.min(s, a) : (s || a);
+  }
+  /* 该项目该口径下的人数（归一化分母） */
+  function rrDepth(ev, scope, cont, iso) {
+    const d = M.evDepth && M.evDepth[ev];
+    if (d && d.c && d.w > 0) {
+      if (scope === 'world') return d.w;
+      if (scope === 'country') return d.c[iso] || 0;
+      let n = 0;
+      for (const k in d.c) if (M.continentOf[k] === cont) n += d.c[k];
+      return n;
+    }
+    /* 旧数据包没有 evDepth：退回榜内人数（前 5000），分数偏低但不会全 0 */
+    return ((M.eventBoards && M.eventBoards[ev]) || []).length;
+  }
+  /* 名次 → 0–1000 排名分 */
+  function rrScore(rank, N) {
+    if (!(rank > 0)) return 0;
+    const n = N > 2 ? N : Math.max(rank, 2);
+    const v = 1000 * (1 - Math.log(rank) / Math.log(n));
+    return v > 0 ? (v > 1000 ? 1000 : v) : 0;
+  }
+  /* 把世界名次换成洲 / 国名次：榜内同洲（同国）里名次更好的人数 + 1 */
+  function rrScopedRank(p, ev, rank, track, scope) {
+    if (!(rank > 0) || scope === 'world') return rank;
+    const arr = (M.eventBoards && M.eventBoards[ev]) || [];
+    const nation = scope === 'nation' || scope === 'country';
+    const cont = M.continentOf[p.country] || '';
+    let better = 0;
+    for (let i = 0; i < arr.length; i++) {
+      const e2 = arr[i];
+      if (e2.id === p.id) continue;
+      const c2 = rrCountryOf(e2.id);
+      if (!c2) continue;
+      if (nation ? c2 !== p.country : (M.continentOf[c2] !== cont)) continue;
+      const v = rrRankVal(e2, track);
+      if (v > 0 && v < rank) better++;
+    }
+    return better + 1;
+  }
+  /* 当前筛选下每个项目的 {名次, 分数} + 轴名 */
+  function rrData(p) {
+    const cont = M.continentOf[p.country] || '';
+    const evs = M.events || [];
+    const pts = [], vals = [], names = [];
+    for (let i = 0; i < evs.length; i++) {
+      const e = evs[i];
+      /* FTO 是 app.js 注入的「展示用」项目（WCA 导出里没有它的数据），
+         画进来会是一根恒为 0 的轴，只会误导 —— 跳过，21 轴。 */
+      if (e.id === 'fto') continue;
+      const ent = (boardIdx(e.id) || {})[p.id];
+      const raw = rrRankVal(ent, RR_F.track);
+      const rank = rrScopedRank(p, e.id, raw, RR_F.track, RR_F.scope);
+      const N = rrDepth(e.id, RR_F.scope, cont, p.country);
+      const nm = rrAxisName(e);
+      pts.push({ n: nm, r: rank, s: rrScore(rank, N) });
+      names.push(nm);
+      vals.push(rrScore(rank, N));
+    }
+    return { pts: pts, vals: vals, indicators: names, cont: cont };
+  }
+  function rrRadius() { return (window.innerWidth <= 960) ? '62%' : '82%'; }
+  function rrHeight() { return (window.innerWidth <= 960) ? 400 : 500; }
+  function rrChipsHTML(p) {
+    const cont = contName(M.continentOf[p.country] || '');
+    const bT = function (v, label) {
+      return '<button class="chip' + (RR_F.track === v ? ' on' : '') + '" data-rrtrack="' + v + '">' + esc(label) + '</button>';
+    };
+    const bS = function (v, label) {
+      return '<button class="chip' + (RR_F.scope === v ? ' on' : '') + '" data-rrscope="' + v + '">' + esc(label) + '</button>';
+    };
+    return '<div class="rr-ctl">' +
+      '<div class="rr-seg">' + bT('all', t('rank.type.all')) + bT('single', t('rank.type.single')) + bT('avg', t('rank.type.avg')) + '</div>' +
+      '<div class="rr-seg">' + bS('world', t('radar.world')) + bS('continent', cont) + bS('country', countryName(p.country)) + '</div>' +
+      '</div>';
+  }
+  function rrOption(p, d, vals) {
+    const o = window.Charts.radar({
+      rows: [{ name: p.name, color: 'hsl(' + p.hue + ',58%,50%)', values: vals }],
+      indicators: d.indicators
+    }, {
+      max: 1000, radius: rrRadius(), shape: 'circle', splitNumber: 4, legend: false,
+      /* 21 个轴名 + 分数会糊成一片：关掉轴上的数值，名次与分数走两列 tooltip */
+      valueLabels: false, tipLines: d.pts
+    });
+    o.backgroundColor = 'transparent';
+    o.animation = false; o.animationDuration = 0; o.animationDurationUpdate = 0;
+    if (o.radar && o.radar.axisName) o.radar.axisName.fontSize = 10.5;
+    o.series[0].symbolSize = 4;
+    return o;
+  }
+  /* 首屏静态渲染（ecBox 交给 Charts.mount）：与切换后的图形同一套口径。
+     桌面把 21 行名次表放在雷达右侧 —— 雷达只画形状，具体第几名、几分要靠这张表读，
+     否则整宽卡片里只有一个偏小的圆、两侧全是空白。窄屏隐藏表格（一行放不下）。 */
+  function rrListHTML(d) {
+    let h = '<div class="rr-list"><div class="rr-row rr-lh"><span class="rr-nm">' + esc(t('pod.event')) +
+      '</span><b>' + esc(t('pod.place')) + '</b><i>' + esc(t('rr.score')) + '</i></div>';
+    d.pts.forEach(function (x) {
+      h += '<div class="rr-row' + (x.r > 0 ? '' : ' zero') + '">' +
+        '<span class="rr-nm">' + esc(x.n) + '</span>' +
+        '<b>' + (x.r > 0 ? '#' + U.num(x.r) : '—') + '</b>' +
+        '<i>' + (x.r > 0 ? Math.round(x.s) : '') + '</i></div>';
+    });
+    return h + '</div>';
+  }
+  function rrCanvasHTML(p) {
+    const d = rrData(p);
+    const allZero = d.vals.every(function (v) { return !(v > 0); });
+    return '<div class="rr-wrap"><div class="rr-chart">' + ecBox('radar',
+      { rows: [{ name: p.name, color: 'hsl(' + p.hue + ',58%,50%)', values: d.vals }], indicators: d.indicators },
+      { max: 1000, radius: rrRadius(), shape: 'circle', splitNumber: 4, legend: false, valueLabels: false, tipLines: d.pts },
+      rrHeight()) + '</div>' + rrListHTML(d) + '</div>' +
+      (allZero ? '<p class="tiny muted rr-hint">' + esc(t('player.evRadar.empty')) + '</p>' : '');
+  }
+  /* 切换单次 / 平均 / 总计、世界 / 洲 / 国：600ms 匀速补间（与六维雷达同一节奏）。
+     满分固定 1000、没有 capAt 压缩（值恒 ≤ 满分），所以直接插值就是视觉匀速。 */
+  function rrPaint(p, anim) {
+    const card = document.querySelector('.rank-radar');
+    if (!card || !p || !window.Charts) return;
+    const ctl = card.querySelector('.rr-ctl');
+    if (ctl) ctl.outerHTML = rrChipsHTML(p);
+    const el = card.querySelector('.ec');
+    if (!el) return;
+    const d = rrData(p);
+    const list = card.querySelector('.rr-list');
+    if (list) list.outerHTML = rrListHTML(d);
+    /* 全轴为 0（榜外 / 未参赛）时补一句说明：否则用户看到的只是一个空网格，像是图坏了 */
+    const hint = card.querySelector('.rr-hint');
+    const allZero = d.vals.every(function (v) { return !(v > 0); });
+    if (allZero) {
+      if (!hint) {
+        const wrap = card.querySelector('.rr-wrap');
+        if (wrap) wrap.insertAdjacentHTML('afterend', '<p class="tiny muted rr-hint">' + esc(t('player.evRadar.empty')) + '</p>');
+      }
+    } else if (hint) hint.remove();
+    const toV = d.vals.slice();
+    el.__ecSpec = {
+      type: 'radar',
+      data: { rows: [{ name: p.name, color: 'hsl(' + p.hue + ',58%,50%)', values: toV }], indicators: d.indicators },
+      opts: { max: 1000, radius: rrRadius(), shape: 'circle', splitNumber: 4, legend: false, valueLabels: false, tipLines: d.pts }
+    };
+    const fromV = (el.__rrCur || toV).slice();
+    if (RR_RAF) { cancelAnimationFrame(RR_RAF); RR_RAF = 0; }
+    const draw = function (vals, merge) {
+      const o = rrOption(p, d, vals);
+      window.Charts.resolveDeep(o);
+      window.Charts.render(el, o, merge ? { notMerge: false } : {});
+      el.__rrCur = vals.slice();
+    };
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const same = toV.every(function (v, i) { return v === fromV[i]; });
+    if (!anim || reduce || same || fromV.length !== toV.length) { draw(toV, false); return; }
+    const t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+    const dur = 600;
+    const step = function () {
+      if (!el.isConnected) { RR_RAF = 0; return; }
+      const now = (window.performance && performance.now) ? performance.now() : Date.now();
+      const pgs = Math.min(1, (now - t0) / dur);
+      draw(toV.map(function (v, i) { return fromV[i] + (v - fromV[i]) * pgs; }), true);
+      RR_RAF = pgs < 1 ? requestAnimationFrame(step) : 0;
+    };
+    RR_RAF = requestAnimationFrame(step);
+  }
+  P.rankRadarPaint = rrPaint;
+  P.rankRadarPick = function (el) {
+    const card = el.closest('.rank-radar');
+    const pid = card && card.getAttribute('data-pid');
+    const p = pid ? M.ranked.filter(function (x) { return x.id === pid; })[0] : null;
+    if (!p) return;
+    if (el.hasAttribute('data-rrtrack')) RR_F.track = el.getAttribute('data-rrtrack');
+    else if (el.hasAttribute('data-rrscope')) RR_F.scope = el.getAttribute('data-rrscope');
+    rrPaint(p, true);
+  };
   /* 领奖台按赛级的**真实**计数：ETL 会把明细截断到前 10 条（按 R 排序），
      洲锦 / 国家赛的领奖台几乎进不了前 10，前端再数一遍必然全是 0。
      所以这里优先读 ETL 在截断前算好的 podTier / podGold；旧数据没有这两个字段时，
@@ -567,6 +802,16 @@
     h += '</div></div>';
 
     /* 核心数据已集成进上方左卡（hero-core），不再单独占一个板块。 */
+
+    /* 全项目排名雷达（2026-12-13）：21 个项目各占一根轴，分数 = 该项目上的名次
+       按对数归一倒置成 0–1000（世界第 1 = 满分）。右上角可切单次 / 平均 / 总计
+       与 世界 / 本洲 / 本国 —— 名次与分母都随口径一起换，见 rrData。 */
+    h += '<div class="card reveal rank-radar" data-pid="' + esc(p.id) + '">';
+    h += '<div class="card-head"><h2>' + esc(t('player.evRadar')) + '</h2>' +
+      rrChipsHTML(p) + infoTip(t('player.evRadar.d')) + '</div>';
+    h += '<p class="tiny muted rr-note">' + esc(t('player.evRadar.note')) + '</p>';
+    h += rrCanvasHTML(p);
+    h += '</div>';
 
     /* 项目领域：按需求移到「核心数据」下方（原在页面最末），方便在看过基础数据后紧接着看项目覆盖 */
     h += '<div class="card reveal"><div class="card-head"><h2>' + esc(t('player.coverage')) + '</h2>' +

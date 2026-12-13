@@ -1807,7 +1807,7 @@
   /* ---------- 全局事件委托 ---------- */
   /* ⚠ 这里少一个选择器，对应的按钮就「点了没反应」——2026-10-27 的六维筛选按钮
      正是因为漏了 [data-dim]/[data-tldim]，事件委托根本收不到点击，才表现为「加了按钮但没功能」。 */
-    const DELEGATE = '[data-sort],[data-page],[data-expand],[data-prow],[data-tab],[data-type],[data-stack],[data-dim],[data-dimonly],[data-tldim],[data-pkadd],[data-pkrm],[data-pktrayrm],[data-pktrayclear],[data-toggle],[data-expandall],[data-goto],[data-group],[data-gender],[data-retired],[data-tlmode],[data-tlview],[data-tlstep],[data-tlmetric],[data-tllane],[data-topic],[data-topicboard],[data-other],[data-nation],[data-scope],[data-continent],[data-evpick],[data-evtab],[data-evtoggle],[data-evall],[data-evnone],[data-evsave],[data-gload],[data-gdel],[data-reclevel],[data-rectype],[data-podtier],[data-mdanchor],[data-mdsec],[data-msimport],[data-msreset],[data-msdel],[data-msedit],[data-msunhide],[data-msjump],[data-copy],[data-share],[data-cohort],[data-radarev],[data-radarscope],[data-radarpre],[data-radarmulti]';
+    const DELEGATE = '[data-sort],[data-page],[data-expand],[data-prow],[data-tab],[data-type],[data-stack],[data-dim],[data-dimonly],[data-tldim],[data-pkadd],[data-pkrm],[data-pktrayrm],[data-pktrayclear],[data-toggle],[data-expandall],[data-goto],[data-group],[data-gender],[data-retired],[data-tlmode],[data-tlview],[data-tlstep],[data-tlmetric],[data-tllane],[data-topic],[data-topicboard],[data-other],[data-nation],[data-scope],[data-continent],[data-evpick],[data-evtab],[data-evtoggle],[data-evall],[data-evnone],[data-evsave],[data-gload],[data-gdel],[data-reclevel],[data-rectype],[data-podtier],[data-mdanchor],[data-mdsec],[data-msimport],[data-msreset],[data-msdel],[data-msedit],[data-msunhide],[data-msjump],[data-copy],[data-share],[data-cohort],[data-radarev],[data-radarscope],[data-radarpre],[data-radarmulti],[data-rrtrack],[data-rrscope]';
 
   /* ★ 2026-11-07：纪录 / 领奖台明细行以前是纯 <div data-toggle>，可点却不可聚焦、
      也没有展开状态播报。抽成公用函数，让 click 与 Enter/Space 走同一条路径。 */
@@ -1869,6 +1869,11 @@
     if (el.hasAttribute('data-radarev') || el.hasAttribute('data-radarscope') || el.hasAttribute('data-radarpre') ||
       el.hasAttribute('data-radarmulti')) {
       if (P.radarPick) P.radarPick(el);
+      return;
+    }
+    /* 全项目排名雷达：成绩口径（总计 / 单次 / 平均）与参照范围（世界 / 本洲 / 本国） */
+    if (el.hasAttribute('data-rrtrack') || el.hasAttribute('data-rrscope')) {
+      if (P.rankRadarPick) P.rankRadarPick(el);
       return;
     }
 

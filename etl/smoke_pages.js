@@ -798,6 +798,37 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
     /* 筛选切换：600ms 匀速（末三版按用户要求「过渡加快一倍」，仍是线性插值） */
     ok(/const dur = 600/.test(psrc) && /const e = pgs;/.test(psrc),
       '雷达切换过渡 600ms 匀速（线性插值，无缓动）');
+    /* 全项目排名雷达（2026-12-13 新增）：21 个轴，名次倒置成 0–1000 的对数归一。
+       这里锁死「用对数而不是倒数」这个决定 —— 倒数会让第 10 名只剩 100 分、
+       21 根轴里除顶尖一两项全贴圆心；线性百分位又几乎全是满分。 */
+    ok(/function rrScore\(rank, N\)/.test(psrc) &&
+      /1000 \* \(1 - Math\.log\(rank\) \/ Math\.log\(n\)\)/.test(psrc),
+      '全项目排名雷达用对数归一分（世界第 1 = 1000，名次越低分越低）');
+    ok(/const RR_F = \{ track: 'all', scope: 'world' \}/.test(psrc) &&
+      /data-rrtrack="/.test(psrc) && /data-rrscope="/.test(psrc),
+      '排名雷达可切 总计 / 单次 / 平均 与 世界 / 本洲 / 本国');
+    ok(/function rrScopedRank\(p, ev, rank, track, scope\)/.test(psrc) &&
+      /function rrDepth\(ev, scope, cont, iso\)/.test(psrc),
+      '洲 / 国名次由榜内同区域选手重算，分母取 evDepth');
+    ok(/function rrRankVal\(ent, track\)/.test(psrc) &&
+      /return \(s && a\) \? Math\.min\(s, a\) : \(s \|\| a\)/.test(psrc),
+      '「总计」轨取单次与平均中更好的名次');
+    ok(/class="card reveal rank-radar"/.test(psrc) && /rrCanvasHTML\(p\)/.test(psrc) &&
+      /function rrListHTML\(d\)/.test(psrc),
+      '选手页渲染全项目排名雷达卡片（图 + 名次表）');
+    ok(/player\.evRadar\.empty/.test(psrc) && /player\.evRadar\.empty/.test(fs.readFileSync(path.join(ROOT, 'js/i18n.js'), 'utf8')),
+      '全轴为 0 时有中文 / 英文提示文案');
+    ok(/evDepth: cfg\.evDepth \|\| \{\}/.test(fs.readFileSync(path.join(ROOT, 'js/calc.js'), 'utf8')),
+      '每项目参赛深度已从 CFG 暴露到 M');
+    ok(/ra: o\.ra \|\| 0/.test(fs.readFileSync(path.join(ROOT, 'etl/build.js'), 'utf8')) &&
+      /evDepth: EV_DEPTH/.test(fs.readFileSync(path.join(ROOT, 'etl/build.js'), 'utf8')),
+      'ETL 下发平均世界排名（ra）与每项目深度（evDepth）');
+    ok(/hasAttribute\('data-rrtrack'\) \|\| el\.hasAttribute\('data-rrscope'\)/.test(asrc) &&
+      /data-rrtrack\],\[data-rrscope\]/.test(asrc),
+      '排名雷达的 chip 已进事件委托与分发');
+    ok(/shape: opts\.shape \|\| 'polygon'/.test(csrc) &&
+      /splitNumber: opts\.splitNumber \|\| 5/.test(csrc) && /opts\.tipLines/.test(csrc),
+      '雷达 builder 支持圆形底图 / 分环数 / 两列 tooltip（21 轴用）');
     /* 抖动修复：过渡逐帧用增量合并（不重建组件）+ 逐轴满分固定为目标值 */
     ok(/drawRadar\(el, sp, vals, mx, merge\)/.test(psrc) &&
       /notMerge: false/.test(psrc) && /drawRadar\(el, sp, vals, toM, true\)/.test(psrc),

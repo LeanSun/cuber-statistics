@@ -2428,6 +2428,34 @@ html[lang="en"] .boot-card .en-only{display:inline}
 .player-hero-radar .radar-scope{display:inline-flex;gap:4px;flex:none;margin-left:auto}
 .player-hero-radar .radar-scope .chip{padding:3px 9px;font-size:11.5px;border-radius:999px}
 .player-hero-radar .radar-scope .chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+/* 全项目排名雷达（2026-12-13）：21 轴，右上角两组 chip —— 成绩口径（总计/单次/平均）
+   与参照范围（世界/本洲/本国）。桌面与标题同一行，窄屏整组换到第二行。 */
+.rank-radar .card-head{flex-wrap:wrap;row-gap:8px}
+.rank-radar .card-head h2{flex:none}
+.rr-ctl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-left:auto}
+.rr-seg{display:inline-flex;align-items:center;gap:4px}
+.rr-ctl .chip{padding:3px 9px;font-size:11.5px;border-radius:999px}
+.rr-ctl .chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.rr-note{margin:0 0 6px}
+/* 雷达 + 名次表并排：整宽卡片里只放一个圆会左右大片空白，
+   右侧 21 行表格同时解决「不悬停就读不到具体名次」的问题。 */
+.rr-wrap{display:grid;grid-template-columns:minmax(0,1fr) 336px;gap:16px;align-items:stretch}
+.rr-chart{min-width:0;display:flex;justify-content:center}
+/* 雷达半径由容器**高度**决定（ECharts 取 min(w,h)/2），而卡片是整宽的 ——
+   不限宽的话圆会在 1000px 里居中成一个小点、左右全是空白。
+   这里把画布收到 680 宽，圆占比与轴名间距都回到舒服的比例。 */
+.rr-chart .ec{width:100%;max-width:680px}
+.rr-list{display:grid;grid-auto-rows:1fr;min-width:0}
+.rr-row{display:grid;grid-template-columns:1fr 66px 46px;gap:8px;align-items:center;
+  padding:0 4px;border-bottom:1px solid var(--border);font-size:12px;min-height:0}
+.rr-row:last-child{border-bottom:0}
+.rr-row .rr-nm{color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rr-row b{font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;font-size:12.5px;text-align:right}
+.rr-row i{font-style:normal;text-align:right;color:var(--text-3);font-size:11.5px;font-variant-numeric:tabular-nums}
+.rr-row.zero .rr-nm,.rr-row.zero b,.rr-row.zero i{color:var(--text-3)}
+.rr-row.rr-lh{font-size:11px;color:var(--text-3);border-bottom:1px solid var(--border-2);align-items:end}
+.rr-row.rr-lh b,.rr-row.rr-lh i{font-size:11px;font-weight:600;color:var(--text-3)}
+.rr-hint{margin:8px 0 0;padding:8px 10px;border:1px dashed var(--border-2);border-radius:8px}
 /* 项目图标条：22 个项目按 **2 行 × 11 个** 排（46px 图标），
    正好铺满 11×46 + 10×6 = 566 宽、2×46 + 6 = 98 高；
    行首是竖排的两枚按钮（全部项目 / 多选），高度与图标行对齐。
@@ -2495,6 +2523,12 @@ html[lang="en"] .boot-card .en-only{display:inline}
 .player-hero-info .pid-rank .pr-sub{display:none}  /* 国旗已表达国家，窄胶囊不再塞文字 */
 /* 中宽度（961–1180）不再需要单独收窄：图标已在雷达上方，左侧只剩 92px 的快捷分组，
    雷达画布宽度足够，轴名不会被裁。 */
+/* 中宽度（≤1180）：双栏卡片里雷达区只剩 ~600 宽，再塞 336 的名次表会把圆压到
+   看不清轴名 —— 表格让位，雷达独占整行。 */
+@media (max-width:1180px){
+  .rr-wrap{grid-template-columns:minmax(0,1fr);gap:0}
+  .rr-list{display:none}
+}
 @media (max-width:960px){
   /* 单列时两卡各占一行，固定 800 高会把两卡都压扁 → 放开高度，各按内容自然展开 */
   .player-hero{grid-template-columns:1fr;height:auto}
@@ -2519,6 +2553,12 @@ html[lang="en"] .boot-card .en-only{display:inline}
   .player-hero-radar .card-head h2{flex:1 1 auto}
   .player-hero-radar .card-head .tip{margin-left:auto}
   .player-hero-radar .radar-scope{order:3;flex-basis:100%;margin-left:0;justify-content:flex-start}
+  /* 全项目排名雷达：两组 chip 在窄屏各占一行（3 + 3 个胶囊挤不进 390 宽） */
+  .rank-radar .rr-ctl{order:4;flex-basis:100%;margin-left:0;gap:6px}
+  .rank-radar .rr-seg{flex-basis:100%}
+  /* 窄屏只剩雷达（名次表 21 行放不下，藏掉） */
+  .rr-wrap{grid-template-columns:minmax(0,1fr);gap:0}
+  .rr-list{display:none}
   .player-hero-info .pcard-topline{flex-direction:row;align-items:center}
 }
 @media (max-width:560px){
