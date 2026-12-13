@@ -729,10 +729,10 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
     /* 单人页删图例、PK 页保留 */
     ok(/legend: false/.test(psrc), '选手页雷达关闭单人图例');
     ok(/opts\.legend !== false/.test(csrc), '雷达图例默认开启（PK 页多人对比需要）');
-    /* 2026-12-13：双栏卡高固定 500px，雷达容器 410（= 500 − padding 28 − head 26 − 项目条 30） */
-    ok(/const RADAR_H = \(window\.innerWidth <= 960\) \? 440 : 410/.test(psrc), '雷达容器按 500 卡高配 410px');
-    ok(/function radarRadius\(\)/.test(psrc) && /\? '44%' : '64%'/.test(psrc),
-      '雷达半径按视口分档（桌面 64% / 窄屏 44%，窄屏不再裁轴标签）');
+    /* 2026-12-13 末版：卡高 500px，雷达容器 405（= 500 − padding 32 − head 25 − 预设条 28 − 间距 6） */
+    ok(/const RADAR_H = \(window\.innerWidth <= 960\) \? 360 : 405/.test(psrc), '雷达容器按 500 卡高配 405px');
+    ok(/function radarRadius\(\)/.test(psrc) && /\? '46%' : '64%'/.test(psrc),
+      '雷达半径按视口分档（桌面 64% / 窄屏 46%，窄屏不再裁轴标签）');
     /* 雷达筛选：区域 chip（data-radarscope）+ 项目图标多选（data-radarev），
        满分随筛选走 radarAxisMax（同样取第 10 名），点选后原地重画不重播动画 */
     const asrc = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
@@ -751,17 +751,33 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
       '筛选切换逐帧插值（多边形与顶点同步过渡）');
     ok(/data-radarpre="/.test(psrc) && /radarPresetHTML/.test(psrc) &&
       /PRESET_GROUPS/.test(psrc),
-      '雷达左侧预设分组（正阶组 / 盲拧组 / 异型组 / 已停办）已渲染');
+      '雷达快捷分组（正阶组 / 盲拧组 / 异型组 / 已停办）已渲染');
     const cssR = fs.readFileSync(path.join(ROOT, 'css/style.css'), 'utf8');  /* cssSrc 在本段之后才声明 */
-    ok(/\.radar-presets\{display:flex;flex-direction:column/.test(cssR) &&
+    ok(/\.radar-presets\{display:flex;flex-direction:row/.test(cssR) &&
       /\.radar-presets \.radar-pre\.on/.test(cssR),
-      '预设分组竖排在雷达左侧并有选中态');
+      '快捷分组横排单行贴在雷达上方并有选中态');
+    /* 项目图标栏：雷达左侧 3 列 × 8 行、34px；窄屏改回单行横滑 */
+    ok(/\.radar-ev-grid\{display:grid;grid-template-columns:repeat\(3,34px\);grid-template-rows:repeat\(8,34px\)/
+      .test(cssR) && /grid-auto-flow:column/.test(cssR),
+      '项目图标栏在雷达左侧按 3 列 × 8 行排布');
+    ok(/\.radar-bar \.ev-tab\.ev-sm\{width:34px;height:34px/.test(cssR) &&
+      /\.radar-bar \.ev-tab\.ev-sm \.ev-ic\{width:23px/.test(cssR),
+      '项目图标加大到 34px（字形 23px）');
+    ok(/data-radarpre='/.test(psrc) === false && /h \+= radarPresetHTML\(\);/.test(psrc),
+      '预设条渲染在 .cmp-radar-wrap 之前（雷达上方）');
     /* 姓名 → 粗饼；WCA 徽标 → WCA 官网（2026-12-13 按用户要求拆分） */
     ok(/cubing\.com\/results\/person\//.test(psrc) && /worldcubeassociation\.org\/persons\//.test(psrc) &&
       /class="wca-badge"/.test(psrc),
       '姓名指向粗饼、WCA 徽标指向 WCA 官网');
-    ok(/\.player-hero-info \.pcard-h1\{[^}]*margin-bottom:12px/.test(cssR),
-      '姓名与国籍 / ID / 性别行之间留 12px 间隙');
+    /* WCA 徽标用官方 logo SVG 而不是「WCA」文字块 */
+    ok(/vendor\/wca-logo\.svg/.test(psrc) && /\.wca-badge img\{width:22px;height:22px/.test(cssR),
+      'WCA 徽标使用官方 logo 图标（vendor/wca-logo.svg）');
+    ok(fs.existsSync(path.join(ROOT, 'vendor/wca-logo.svg')), 'WCA logo 已随仓库提供（不依赖站外资源）');
+    ok(/\.player-hero-info \.pcard-h1\{[^}]*margin-bottom:18px/.test(cssR),
+      '姓名与国籍 / ID / 性别行之间留 18px 间隙');
+    /* 筛选切换：900ms 匀速（去掉 cubicOut，用户要求「放慢 + 匀速」） */
+    ok(/const dur = 900/.test(psrc) && /const e = pgs;/.test(psrc),
+      '雷达切换过渡 900ms 匀速（线性插值，无缓动）');
     const cssSrc = fs.readFileSync(path.join(ROOT, 'css/style.css'), 'utf8');
     ok(/\.player-hero\{[^}]*height:500px/.test(cssSrc), '选手页双栏卡高固定 500px');
     ok(/\.player-hero-info \.hero-core\{flex:1;min-height:0/.test(cssSrc),

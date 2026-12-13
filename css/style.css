@@ -846,17 +846,18 @@ tr:hover .pname .linkish,tr:hover .pname .pname-txt{
 .pcard-name{flex:1;min-width:0}
 .pcard-name h1{font-size:34px;margin-bottom:4px;letter-spacing:-.01em;line-height:1.15}
 /* 姓名 → 粗饼（cubing.com）成绩页；姓名右侧 WCA 徽标 → WCA 官网选手页。
-   旧实现姓名直接指向 WCA、并在后面挂一个「外链箭头」，箭头既不像图标也不好点。 */
+   旧实现姓名直接指向 WCA、并在后面挂一个「外链箭头」，箭头既不像图标也不好点。
+   徽标用 WCA 官方 logo SVG（vendor/wca-logo.svg）：白底圆形托底，两个主题下
+   都能看清 logo 里那条浅灰（#EEEEEE）扇区，且不会被深色卡片吃掉边缘。 */
 .pcard-name-link{color:var(--text);text-decoration:none;transition:color .16s ease}
 .pcard-name-link:hover{color:var(--accent);text-decoration:none}
 .wca-badge{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;
-  margin-left:9px;padding:0 7px;height:22px;border-radius:7px;border:1px solid var(--border-2);
-  background:var(--bg-soft);color:var(--text-2);text-decoration:none;
-  font:800 11px/1 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;letter-spacing:.06em;
-  transform:translateY(-3px);
-  transition:background .16s ease,border-color .16s ease,color .16s ease,transform .22s cubic-bezier(.34,1.6,.5,1)}
-.wca-badge:hover{background:var(--accent);border-color:var(--accent);color:#fff;
-  text-decoration:none;transform:translateY(-5px)}
+  margin-left:10px;width:22px;height:22px;border-radius:50%;background:#fff;overflow:hidden;
+  text-decoration:none;box-shadow:0 0 0 1px var(--border-2);transform:translateY(-3px);
+  transition:box-shadow .16s ease,transform .22s cubic-bezier(.34,1.6,.5,1),filter .16s ease}
+.wca-badge img{width:22px;height:22px;display:block;border-radius:50%}
+.wca-badge:hover{text-decoration:none;transform:translateY(-5px);filter:saturate(1.08);
+  box-shadow:0 0 0 1px var(--accent),0 4px 12px rgba(47,111,235,.28)}
 .p-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .tag{background:var(--bg-soft);border-radius:999px;padding:3px 11px;font-size:12px;color:var(--text-2)}
 .tag.acc{background:var(--accent-soft);color:var(--accent)}
@@ -2407,44 +2408,49 @@ html[lang="en"] .boot-card .en-only{display:inline}
   color:transparent;background-size:200% 200%;
   animation:gradShift calc(9s / var(--anim-rate,1)) ease infinite}
 .player-hero-radar .card-head{margin-bottom:2px}
-/* 雷达筛选：区域单选（世界 / 本洲 / 本国）+ 项目多选图标条。
-   区域 chips 放在 card-head 右侧（省一行高度），项目条单独一行 28px，
-   横向可滚不换行 —— 21 个项目图标放不下时用户直接滑，卡片高度不受影响。 */
+/* 雷达筛选（2026-12-13 末版布局）：
+     · 区域单选（世界 / 本洲 / 本国）在 card-head 右侧，省一行高度；
+     · 「正阶组 / 盲拧组 / 异型组 / 已停办」快捷分组改到**顶部横排单行**；
+     · 21 个项目图标从顶部一行改到**雷达左侧 3 列 × 8 行**，图标放大到 34px。 */
 .player-hero-radar .card-head h2{flex:none}
 .player-hero-radar .radar-scope{display:inline-flex;gap:4px;flex:none;margin-left:auto}
 .player-hero-radar .radar-scope .chip{padding:3px 9px;font-size:11.5px;border-radius:999px}
 .player-hero-radar .radar-scope .chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
-.radar-bar{display:flex;align-items:center;gap:4px;flex:none;min-width:0;margin:0 0 4px;
-  padding-bottom:2px;overflow-x:auto;scrollbar-width:none}
-.radar-bar::-webkit-scrollbar{height:0}
-.radar-bar .ev-all{flex:none;border:1px solid var(--border-2);background:transparent;
-  color:var(--text-2);border-radius:999px;padding:3px 9px;font-size:11px;cursor:pointer;
-  white-space:nowrap;transition:background .16s,color .16s,border-color .16s}
-.radar-bar .ev-all:hover{border-color:var(--accent);color:var(--accent)}
-.radar-bar .ev-all.on{background:var(--accent);border-color:var(--accent);color:#fff}
-/* 紧凑档项目图标：筛选条里用 26px 方块，和 46px 的主筛选条区分开 */
-.radar-bar .ev-tab.ev-sm{width:28px;height:28px;border-width:1px;border-radius:7px;flex:none}
-.radar-bar .ev-tab.ev-sm .ev-ic{width:18px;height:18px;font-size:18px}
-/* 雷达容器高度已由 grid 的 minmax(0,1fr) + .card{height:100%} 精确决定，
-   这里只去掉 .cmp-radar-wrap 的上下 10px 内边距（否则 410 会超出可用 415）。 */
-.player-hero-radar .cmp-radar-wrap{padding:0}
-.player-hero-radar .cmp-radar-wrap{flex:1;min-height:0;width:100%;max-width:none;
-  display:flex;align-items:center;justify-content:center}
-.player-hero-radar .cmp-radar-wrap{gap:8px}
-/* 雷达卡片左侧原本空着一整条竖带：放「正阶组 / 盲拧组 / 异型组 / 已停办」快捷分组。
-   竖排 84px 宽、按钮等高，雷达画布仍按容器高度出图（ECharts 半径按 min(宽,高) 算，
-   410 高度不变 → 六边形大小不受影响，只是整体略右移）。 */
-.radar-presets{display:flex;flex-direction:column;gap:6px;flex:none;align-self:center;width:84px}
-.radar-presets .radar-pre{width:100%;height:30px;padding:0 6px;font-size:11.5px;font-weight:600;
+/* 快捷分组：横排单行（窄屏可横滑，不换行、不占第二行高度） */
+.radar-presets{display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:6px;
+  flex:none;width:100%;margin:0 0 8px;overflow-x:auto;scrollbar-width:none}
+.radar-presets::-webkit-scrollbar{height:0}
+.radar-presets .radar-pre{flex:none;height:28px;padding:0 12px;font-size:11.5px;font-weight:600;
   border:1px solid var(--border-2);border-radius:8px;background:var(--bg-elev);
   color:var(--text-2);cursor:pointer;white-space:nowrap;
   transition:background .16s ease,border-color .16s ease,color .16s ease}
 .radar-presets .radar-pre:hover{border-color:var(--accent);color:var(--accent)}
 .radar-presets .radar-pre.on{background:var(--accent);border-color:var(--accent);color:#fff}
+/* 左侧项目栏：竖排 112px（= 3×34 + 2×5），「全部项目」按钮压在网格上方兼作栏标题。
+   高度 8×34 + 7×5 = 307，加按钮 26 + 间距 6 = 339 < 雷达容器 405，不会撑高卡片。 */
+.radar-bar{display:flex;flex-direction:column;gap:6px;flex:none;align-self:center;width:112px;min-width:0}
+.radar-bar .ev-all{flex:none;width:100%;height:26px;border:1px solid var(--border-2);background:transparent;
+  color:var(--text-2);border-radius:8px;padding:0 4px;font-size:11px;font-weight:600;cursor:pointer;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  transition:background .16s,color .16s,border-color .16s}
+.radar-bar .ev-all:hover{border-color:var(--accent);color:var(--accent)}
+.radar-bar .ev-all.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.radar-ev-grid{display:grid;grid-template-columns:repeat(3,34px);grid-template-rows:repeat(8,34px);
+  grid-auto-flow:column;gap:5px}
+/* 项目图标：28 → 34px（用户要求「图标加大」），内部字形 18 → 23px */
+.radar-bar .ev-tab.ev-sm{width:34px;height:34px;border-width:1px;border-radius:8px;flex:none}
+.radar-bar .ev-tab.ev-sm .ev-ic{width:23px;height:23px;font-size:23px}
+/* 雷达容器高度已由 grid 的 minmax(0,1fr) + .card{height:100%} 精确决定，
+   这里只去掉 .cmp-radar-wrap 的上下 10px 内边距（否则容器会超出可用高）。 */
+.player-hero-radar .cmp-radar-wrap{padding:0}
+.player-hero-radar .cmp-radar-wrap{flex:1;min-height:0;width:100%;max-width:none;
+  display:flex;align-items:center;justify-content:center}
+.player-hero-radar .cmp-radar-wrap{gap:8px}
 .player-hero-radar .pk-radar-wrap{flex:1;width:auto;min-width:0;max-width:none;margin:0}
 /* 左栏压缩：姓名 / 分数 / 标签 / 排名胶囊整体收紧，两栏在首屏内等高 */
 .player-hero-info .pcard-topline{gap:10px}
-.player-hero-info .pcard-h1{font-size:26px;margin-bottom:12px}  /* 姓名与国籍/ID/性别行之间留出呼吸感 */
+/* 姓名与「国旗 / WCA ID / 性别」行之间留 18px（用户要求再宽一点，12 → 18） */
+.player-hero-info .pcard-h1{font-size:26px;margin-bottom:18px}
 .player-hero-info .sc-value{font-size:clamp(28px,3.4vw,40px)}
 .player-hero-info .p-tags{margin-top:6px;gap:5px}
 .player-hero-info .tag{font-size:11px;padding:2px 8px}
@@ -2475,16 +2481,27 @@ html[lang="en"] .boot-card .en-only{display:inline}
   /* 单列时两卡各占一行，固定 800 高会把两卡都压扁 → 放开高度，各按内容自然展开 */
   .player-hero{grid-template-columns:1fr;height:auto}
   .player-hero>.card{height:auto;overflow:visible}
-  .player-hero-radar{order:-1;min-height:calc(470px + 52px)}  /* 窄屏雷达优先且降高 */
-  /* 单列时雷达左侧没有空带，预设分组改横排贴在雷达上方 */
+  .player-hero-radar{order:-1;min-height:calc(430px + 92px)}  /* 窄屏雷达优先且降高 */
   /* ⚠ 列方向时 flex:1 作用在**高度**上，宽度由 align-items 决定：
      靠 center 会让 .pk-radar-wrap 收缩到内容宽（.ec 是 width:100% → 解析成 0）。
      这里显式 stretch + width:100%，否则窄屏雷达画布宽度为 0、整图空白。 */
   .player-hero-radar .cmp-radar-wrap{flex-direction:column;gap:6px;align-items:stretch}
   .player-hero-radar .pk-radar-wrap{width:100%;flex:none}
-  .player-hero-radar .radar-presets{flex-direction:row;width:auto;align-self:stretch;
-    justify-content:center;flex-wrap:wrap}
-  .player-hero-radar .radar-presets .radar-pre{width:auto;padding:0 10px}
+  /* 窄屏没有左侧竖栏的空间：项目栏改回雷达上方单行横滑（34px 图标一行放不下就滑，
+     不换行、不额外占多行高度） */
+  .player-hero-radar .radar-bar{width:100%;align-self:stretch}
+  .player-hero-radar .radar-bar .ev-all{width:auto;padding:0 10px;align-self:flex-start}
+  .player-hero-radar .radar-ev-grid{grid-template-columns:repeat(21,34px);grid-template-rows:34px;
+    grid-auto-flow:column;justify-content:start;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+  .player-hero-radar .radar-ev-grid::-webkit-scrollbar{height:0}
+  .player-hero-radar .radar-presets{justify-content:flex-start;flex-wrap:nowrap}
+  /* 窄屏 card-head 会换行：让区域 chips 独占第二行靠左，
+     标题留在第一行、ⓘ 被 margin-left:auto 推到第一行右端
+     （否则 21px 的 ⓘ 会孤零零掉到第二行最左边） */
+  .player-hero-radar .card-head{row-gap:6px}
+  .player-hero-radar .card-head h2{flex:1 1 auto}
+  .player-hero-radar .card-head .tip{margin-left:auto}
+  .player-hero-radar .radar-scope{order:3;flex-basis:100%;margin-left:0;justify-content:flex-start}
   .player-hero-info .pcard-topline{flex-direction:row;align-items:center}
 }
 @media (max-width:560px){

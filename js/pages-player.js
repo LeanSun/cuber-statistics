@@ -136,19 +136,23 @@
       btn('country', countryName(p.country)) +
       '</div>';
   }
-  /* 项目多选图标条：首颗「全部项目」，其后每个项目一颗（停办项目一并列出、可悬停看名） */
+  /* 项目多选栏（2026-12-13 末版：从雷达上方挪到雷达**左侧**）：
+     竖向 3 列 × 8 行（grid-auto-flow:column，列优先填充，21 个项目自然排成 8/8/5），
+     图标 34px。「全部项目」按钮横跨整条栏宽压在网格上方，兼作栏标题
+     （选中若干项时显示「已选 n 项」）。停办项目一并列出、可悬停看名。 */
   function radarEvHTML() {
     const evs = RADAR_F.evs;
     let h = '<div class="radar-bar">';
     h += '<button class="ev-all' + (evs.length ? '' : ' on') + '" data-radarev="all">' +
       esc(evs.length ? t('radar.picked', { n: evs.length }) : t('radar.allEv')) + '</button>';
+    h += '<div class="radar-ev-grid">';
     (M.events || []).forEach(function (e) {
       const on = evs.indexOf(e.id) >= 0;
       h += '<button class="ev-tab ev-sm' + (on ? ' on' : '') + (e.retired ? ' retired' : '') +
         '" data-radarev="' + e.id + '" data-tip="' + esc(t.isEn() ? e.en : e.zh) + '" data-tip-pos="top"' +
         ' aria-pressed="' + (on ? 'true' : 'false') + '">' + Ic.event(e.id) + '</button>';
     });
-    h += '</div>';
+    h += '</div></div>';
     return h;
   }
   /* 项目预设分组（正阶组 / 盲拧组 / 异型组 / 已停办）：
@@ -178,11 +182,13 @@
      ⚠ ECharts 的 radar 在 setOption 时**只补间 symbol，line/area 直接跳到终值**，
        所以「直接 setOption 到最终形状」看起来就是「面先变、点随后追」。
        这里改成和入场生长同一套办法：rAF 逐帧把「真实值 + 逐轴满分」一起线性插值，
-       每帧重建整条 option 并关掉 ECharts 自身动画 —— 面、线、点、外环同步变化。 */
+       每帧重建整条 option 并关掉 ECharts 自身动画 —— 面、线、点、外环同步变化。
+     2026-12-13 末版：用户要求「放慢 + 匀速」→ 900ms **线性**（原来是 520ms cubicOut，
+       起步猛、收尾拖，视觉上像「先冲一下再磨」）。 */
   /* 雷达半径：桌面 64%（410 高、~700 宽的画布很饱满）；
      窄屏画布只有 ~330 宽，64% 会把「领奖台 2058.3」这类左右轴名裁掉，
      所以压到 44% 让标签完整落在画布内。 */
-  function radarRadius() { return (window.innerWidth <= 960) ? '44%' : '64%'; }
+  function radarRadius() { return (window.innerWidth <= 960) ? '46%' : '64%'; }
   let RADAR_RAF = 0;
   function stopRadarRaf() { if (RADAR_RAF) { cancelAnimationFrame(RADAR_RAF); RADAR_RAF = 0; } }
   function drawRadar(el, sp, vals, mx) {
@@ -225,12 +231,12 @@
       toM.every(function (v, i) { return v === fromM[i]; });
     if (reduce || same) { drawRadar(el, sp, toV, toM); return; }
     const t0 = (window.performance && performance.now) ? performance.now() : Date.now();
-    const dur = 520;
+    const dur = 900;
     const step = function () {
       if (!el.isConnected) { RADAR_RAF = 0; return; }
       const now = (window.performance && performance.now) ? performance.now() : Date.now();
       const pgs = Math.min(1, (now - t0) / dur);
-      const e = 1 - Math.pow(1 - pgs, 3);   /* cubicOut：起步快、收尾稳 */
+      const e = pgs;   /* 匀速：进度即插值系数，起收都不加缓动 */
       drawRadar(el, sp,
         toV.map(function (v, i) { return fromV[i] + (v - fromV[i]) * e; }),
         toM.map(function (v, i) { return fromM[i] + (v - fromM[i]) * e; }));
@@ -382,14 +388,15 @@
     h += '<div class="pcard-idcol">';
     /* 姓名双链接（2026-12-13 按用户要求拆分）：
        · 姓名 → 粗饼（cubing.com）成绩页，路径 /results/person/<wcaId>，与 WCA 同一套 ID；
-       · 姓名右侧的 WCA 徽标 → WCA 官网选手页。
+       · 姓名右侧的徽标 → WCA 官网选手页，用 WCA 官方 logo SVG（原来是「WCA」文字块）。
        旧实现把姓名指向 WCA、并在名字后面挂一个「外链箭头」，箭头不好辨识也不像图标。 */
     h += '<h1 class="pcard-h1">' +
       '<a class="pcard-name-link" href="https://cubing.com/results/person/' + esc(p.wcaId) + '"' +
       ' target="_blank" rel="noopener" title="' + esc(t('player.cubing')) + '">' + esc(p.nameZh || p.name) + '</a>' +
       '<a class="wca-badge" href="https://www.worldcubeassociation.org/persons/' + esc(p.wcaId) + '"' +
       ' target="_blank" rel="noopener" title="' + esc(t('player.wca')) + '"' +
-      ' aria-label="' + esc(t('player.wca')) + '">WCA</a>' +
+      ' aria-label="' + esc(t('player.wca')) + '">' +
+      '<img src="vendor/wca-logo.svg" alt="WCA" width="22" height="22" draggable="false"></a>' +
       '</h1>';
     h += '<div class="pid-box">' +
       '<span class="pid-cell pid-flag">' + flag(p.country, 'f-lg') + '<span class="pid-txt">' + esc(countryName(p.country)) + '</span></span>' +
@@ -467,14 +474,14 @@
     h += '<div class="card-head"><h2>' + esc(t('player.cmp')) + '</h2>' + radarScopeHTML(p) + infoTip(t('player.cmp.d')) + '</div>';
     if (cmp) {
       /* 外环 = 所选范围 / 口径下各维第 10 名分数；前十名按真实比例溢出环外（capAt 1.45 防冲出画布）。
-         双栏卡高固定 500px（见 css .player-hero）：padding 28 + head 26 + 项目条 30 ≈ 84，
-         雷达容器取 410。单人页关掉图例（只有一个名字，冗余且占底部空间），中心随之居中。 */
+         双栏卡高固定 500px（见 css .player-hero）：padding 32 + head 25 + 预设条 28 + 间距 6 ≈ 91，
+         雷达容器取 405。单人页关掉图例（只有一个名字，冗余且占底部空间），中心随之居中。 */
       const sp = radarSpec(p);
-      h += radarEvHTML();
-      const RADAR_H = (window.innerWidth <= 960) ? 440 : 410;
-      /* 左上角那圈空白拿来放「正阶组 / 盲拧组 / 异型组 / 已停办」快捷分组，
-         竖排在雷达左侧（窄屏横排到雷达上方，见 css 媒体查询）。 */
-      h += '<div class="cmp-radar-wrap">' + radarPresetHTML() +
+      const RADAR_H = (window.innerWidth <= 960) ? 360 : 405;
+      /* 快捷分组（正阶组 / 盲拧组 / 异型组 / 已停办）横排在雷达上方；
+         项目图标栏竖排在雷达左侧（3 列 × 8 行）。 */
+      h += radarPresetHTML();
+      h += '<div class="cmp-radar-wrap">' + radarEvHTML() +
         '<div class="pk-radar-wrap">' + ecBox('radar', { rows: sp.rows, indicators: sp.indicators },
         { max: sp.max, radius: radarRadius(), capAt: 1.45, valueLabels: true, legend: false,
           grow: true, growDuration: 2000, growKey: 'player:' + (p.wcaId || p.id) }, RADAR_H) + '</div></div>';

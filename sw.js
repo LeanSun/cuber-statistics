@@ -13,12 +13,13 @@
    注册往往赶不上这次请求），并在 boot 一开始注册 SW、预热页面模块。
    同日追加 data_cols.js（首屏最小集的列增量），与 detail 一并走数据缓存。
    ============================================================ */
-const SHELL_VER = 'goat-shell-20261213l';
+const SHELL_VER = 'goat-shell-20261213m';
 const DATA_VER = 'goat-data-v1';
 const SHELL = [
   './', './index.html', './404.html', './manifest.json', './favicon.svg', './favicon.ico',
   './css/style.css', './css/flags.css',
   './vendor/cubing-icons.css', './vendor/cubing-icons.woff2', './vendor/echarts.min.js',
+  './vendor/wca-logo.svg',
   './js/i18n.js', './js/boot.js', './js/calc.js', './js/params.js', './js/groups.js',
   './js/country-table.js', './js/icons.js', './js/top10years.js', './js/charts.js',
   './js/pages-core.js', './js/pages-player.js', './js/pages-extra.js',
