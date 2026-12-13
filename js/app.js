@@ -1827,6 +1827,17 @@
     e.preventDefault();
     toggleRec(el);
   });
+  /* 选手页项目图标条（.radar-bar）在 46px 下一行放不下，只能横滑；
+     鼠标没有横向滚轮，这里把竖向 wheel 转成横向滚动（仅在该条确实溢出时接管，
+     其它区域的正常竖向滚动完全不受影响）。 */
+  document.addEventListener('wheel', function (e) {
+    const bar = e.target.closest ? e.target.closest('.radar-bar') : null;
+    if (!bar || !e.deltaY) return;
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;   /* 触控板横向手势：交给原生滚动 */
+    if (bar.scrollWidth <= bar.clientWidth + 1) return;
+    bar.scrollLeft += e.deltaY;
+    e.preventDefault();
+  }, { passive: false });
 
   document.addEventListener('click', function (e) {
     const el = e.target.closest ? e.target.closest(DELEGATE) : null;

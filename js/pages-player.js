@@ -138,12 +138,11 @@
       btn('country', countryName(p.country)) +
       '</div>';
   }
-  /* 项目多选栏（2026-12-13 末二版：从雷达上方挪到雷达**左侧**）：
-     竖向 4 列 × 6 行（grid-auto-flow:column，列优先填充，22 个项目自然排成 6/6/6/4），
-     图标 46px（3 列 × 8 行配 46px 会超出 405 高的容器，故由 3×8 改 4×6）。
-     「全部项目」按钮横跨整条栏宽压在网格上方，兼作栏标题
-     （选中若干项时显示「已选 n 项」）。停办项目一并列出、可悬停看名。
-     中宽度（961–1180）退回 3 列 × 8 行 / 34px，避免挤掉雷达画布裁轴名。 */
+  /* 项目多选栏（2026-12-13 末三版：回到第一版位置——雷达**上方**单行横排）：
+     22 个 46px 图标 + 间距 6 ≈ 1138px，卡片内宽只有 ~630，必然横滑；
+     卡片高度按 46px 预留，不会因为滑条多占一行。
+     「全部项目」按钮在行首（选中若干项时显示「已选 n 项」）；
+     停办项目一并列出、可悬停看名。 */
   function radarEvHTML() {
     const evs = RADAR_F.evs;
     let h = '<div class="radar-bar">';
@@ -161,7 +160,8 @@
   }
   /* 项目预设分组（正阶组 / 盲拧组 / 异型组 / 已停办）：
      复用 calc.js 的 PRESET_GROUPS（与顶部筛选条同一套定义，避免两处口径漂移），
-     去掉其中的「全部项目」——它由项目条首颗「全部项目」按钮负责。 */
+     去掉其中的「全部项目」——它由项目条首颗「全部项目」按钮负责。
+     位置：雷达**左侧**竖排（第一版排法）。 */
   function radarPresets() {
     const G = (window.Calc && window.Calc.PRESET_GROUPS) || [];
     return G.filter(function (g) { return g.id !== 'all'; });
@@ -197,7 +197,7 @@
        起止点各自先把 (v, 满分) 换算成显示比例 d，对 d 做线性插值（视觉匀速），
        每帧再用反函数把 d 还原成 (v, 满分) 交给 charts.js —— 图形严格匀速，
        轴名上的数字也始终等于那条边代表的分数（图形与数字同步）。
-       时长 900ms → 1200ms（用户要求再慢一点），全程线性、无缓动。 */
+       时长 900 → 1200 → **600ms**（末三版：用户要求过渡再快一倍），全程线性、无缓动。 */
   /* 与 charts.js 的 radar 保持同一组常量（改那边务必同步改这里） */
   const R_CAP = 1.45, R_OVER = 7;
   function dispRatio(v, mx) {
@@ -238,7 +238,14 @@
     const scope = card.querySelector('.radar-scope');
     if (scope) scope.outerHTML = radarScopeHTML(p);
     const bar = card.querySelector('.radar-bar');
-    if (bar) bar.outerHTML = radarEvHTML();
+    if (bar) {
+      /* 图标条可能已横滑到中段（46px × 22 一行放不下）：重排后要保住滚动位置，
+         否则点一下就弹回最左边，后面的图标再点又得重新滑。 */
+      const sl = bar.scrollLeft;
+      bar.outerHTML = radarEvHTML();
+      const nb = card.querySelector('.radar-bar');
+      if (nb) nb.scrollLeft = sl;
+    }
     const pre = card.querySelector('.radar-presets');
     if (pre) pre.outerHTML = radarPresetHTML();
     const el = card.querySelector('.ec');
@@ -265,7 +272,7 @@
     const dFrom = fromV.map(function (v, i) { return dispRatio(v, fromM[i]); });
     const dTo = toV.map(function (v, i) { return dispRatio(v, toM[i]); });
     const t0 = (window.performance && performance.now) ? performance.now() : Date.now();
-    const dur = 1200;
+    const dur = 600;
     const step = function () {
       if (!el.isConnected) { RADAR_RAF = 0; return; }
       const now = (window.performance && performance.now) ? performance.now() : Date.now();
@@ -518,14 +525,14 @@
     h += '<div class="card-head"><h2>' + esc(t('player.cmp')) + '</h2>' + radarScopeHTML(p) + infoTip(t('player.cmp.d')) + '</div>';
     if (cmp) {
       /* 外环 = 所选范围 / 口径下各维第 10 名分数；前十名按真实比例溢出环外（capAt 1.45 防冲出画布）。
-         双栏卡高固定 500px（见 css .player-hero）：padding 32 + head 25 + 预设条 28 + 间距 6 ≈ 91，
-         雷达容器取 405。单人页关掉图例（只有一个名字，冗余且占底部空间），中心随之居中。 */
+         双栏卡高固定 500px（见 css .player-hero）：padding 32 + head 26 + 项目图标条 52 ≈ 110，
+         雷达容器取 390。单人页关掉图例（只有一个名字，冗余且占底部空间），中心随之居中。 */
       const sp = radarSpec(p);
-      const RADAR_H = (window.innerWidth <= 960) ? 360 : 405;
-      /* 快捷分组（正阶组 / 盲拧组 / 异型组 / 已停办）横排在雷达上方；
-         项目图标栏竖排在雷达左侧（4 列 × 6 行、46px）。 */
-      h += radarPresetHTML();
-      h += '<div class="cmp-radar-wrap">' + radarEvHTML() +
+      const RADAR_H = (window.innerWidth <= 960) ? 360 : 390;
+      /* 第一版排法：项目图标条横排在雷达**上方**，
+         快捷分组（正阶组 / 盲拧组 / 异型组 / 已停办）竖排在雷达**左侧**。 */
+      h += radarEvHTML();
+      h += '<div class="cmp-radar-wrap">' + radarPresetHTML() +
         '<div class="pk-radar-wrap">' + ecBox('radar', { rows: sp.rows, indicators: sp.indicators },
         { max: sp.max, radius: radarRadius(), capAt: 1.45, valueLabels: true, legend: false,
           grow: true, growDuration: 2000, growKey: 'player:' + (p.wcaId || p.id) }, RADAR_H) + '</div></div>';
