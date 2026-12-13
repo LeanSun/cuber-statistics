@@ -1244,6 +1244,23 @@ tr:hover .pname .linkish,tr:hover .pname .pname-txt{
 .md-block p code{font-family:var(--mono);font-size:12px;padding:1px 5px;border-radius:5px;
   background:var(--bg-soft);border:1px solid var(--border)}
 .md-block mjx-container[jax="CHTML"][display="false"]{font-size:1.06em!important}
+/* 2026-12-13：范本三段式 —— 1 简要原理 / 2 计算公式 / 3 详细介绍 */
+.md-part{margin-bottom:16px}
+.md-h3{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:650;color:var(--text);
+  margin:0 0 8px;padding-bottom:6px;border-bottom:1px solid var(--border)}
+.md-h3-n{display:inline-flex;align-items:center;justify-content:center;flex:none;
+  width:20px;height:20px;border-radius:6px;background:var(--accent);color:#fff;font-size:11px;font-weight:700}
+.md-item{margin:0 0 9px;line-height:1.72}
+.md-item-h{display:block;color:var(--text);font-weight:650;margin-bottom:2px}
+.md-where{margin:2px 0 10px}
+.md-where ul{margin:3px 0 0;padding-left:20px}
+.md-where li{font-size:12.5px;line-height:1.7;color:var(--text-3);list-style:disc}
+.md-summary{margin:4px 0 16px}
+.md-sum-tb{width:100%;border-collapse:collapse;font-size:12.5px}
+.md-sum-tb th,.md-sum-tb td{padding:7px 10px;border-bottom:1px solid var(--border);text-align:left}
+.md-sum-tb th{font-weight:650;color:var(--text-2);background:var(--bg-soft)}
+.md-sum-tb td.num,.md-sum-tb th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.md-sum-total td{font-weight:650;color:var(--accent);border-bottom:none;background:var(--accent-soft)}
 .fml-note{margin:-2px 0 12px;padding:3px 12px;font-size:12px;line-height:1.65;
   color:var(--text-3);border-left:2px solid var(--border-2)}
 .fml-note b{color:var(--text-2)}

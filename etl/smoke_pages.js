@@ -650,9 +650,16 @@ ok(hB.indexOf('data-cmod') >= 0, '模块配色自定义控件存在');
   ok(exSrc.indexOf('data-mdtgl') < 0 && exSrc.indexOf('mdDetail') < 0 &&
     appSrc0.indexOf('mdDetail') < 0 && hB.indexOf('md-togglebar') < 0,
     '参数设置已删除「简约原理 / 详情介绍」切换，合并为单页');
-  ok(hB.indexOf('md-lead-tag') >= 0 && hB.indexOf('class="fml-note') >= 0 &&
-    hB.indexOf('\\(') >= 0, '简约原理在章节首行，公式与注释均为 LaTeX');
-  ok(hB.indexOf('简约原理') < 0 || hB.indexOf('md-lead-tag') >= 0, '简约原理标签仍在首行');
+  ok(hB.indexOf('md-h3') >= 0 && hB.indexOf('简要原理') >= 0 &&
+    hB.indexOf('计算公式') >= 0 && hB.indexOf('详细介绍') >= 0 &&
+    hB.indexOf('综合评价') >= 0 && hB.indexOf('md-sum-tb') >= 0,
+    '维度说明按范本三段式（简要原理/计算公式/详细介绍）+ 综合评价表');
+  ok(hB.indexOf('class="fml-note') >= 0 && hB.indexOf('\\(') >= 0 &&
+    hB.indexOf('md-where') >= 0, '公式带 LaTeX 符号说明（其中：列表）');
+  const mSrc = fs.readFileSync(path.join(ROOT, 'js/pages-extra.js'), 'utf8');
+  ok(mSrc.indexOf('M1 · 纪录持有') >= 0 && mSrc.indexOf('（1）纪录持有区间的划分') >= 0 &&
+    mSrc.indexOf('（6）纪录所属国家的确定') >= 0 && mSrc.indexOf('综合得分') >= 0,
+    'M1–M6 采用学术范本正文与编号小标题');
   const cssSrc0 = fs.readFileSync(path.join(ROOT, 'css/style.css'), 'utf8');
   ok(/font-size:1\.32em!important/.test(cssSrc0) && /font-size:1\.28em/.test(cssSrc0),
     '正文公式与算例公式字号已加大');

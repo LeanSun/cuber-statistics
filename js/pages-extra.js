@@ -2565,186 +2565,13 @@
 
   /* ================= 评分原理说明 ================= */
   const MD = [
-    {
-      id: 'overview', h: ['六维模型总览', 'Six-dimension overview'], g: null,
-      simple: [
-        '总分是六维的线性加权和：\\(t=\\sum_d w_d s_d\\)，权重之和为 \\(\\sum_d w_d=1\\)，默认 \\(w=(0.42,0.20,0.10,0.14,0.06,0.08)\\)，依次对应 M1–M6。每一维再按项目累加：在项目 \\(e\\) 内，把选手成绩除以当前筛选范围内该项目榜首 \\(v_{d,e}^{*}\\)，乘项目系数 \\(\\kappa_e=10/\\mathrm{rank}_e\\) 与 1000 后求和（M5 用 Kinch 绝对刻度，不做这一步）。所以维度分不是百分制，而是一把可以跨项目相加的成就尺。六维分别是纪录持有、领奖台、大赛表现、统治力、纪录比、突破幅度；旧七模块（含 Elo）已停用。',
-        'The total is a linear sum of six dimensions: \\(t=\\sum_d w_d s_d\\) with \\(\\sum_d w_d=1\\) and defaults \\(w=(0.42,0.20,0.10,0.14,0.06,0.08)\\) for M1–M6. Each dimension adds up event by event: inside event \\(e\\), a result is divided by the leader in the current filter \\(v_{d,e}^{*}\\), multiplied by \\(\\kappa_e=10/\\mathrm{rank}_e\\) and 1000, then summed (M5 uses the absolute Kinch scale and skips this step). Dimension scores are therefore an additive achievement scale rather than percentages. The six dimensions are record ownership, podiums, championship performance, dominance, WR ratio and breakthrough margin. The old seven-module model including Elo is retired.'
-      ],
-      f: [
-        '$$t=\\sum_{d=1}^{6}w_{d}\\,s_{d},\\qquad \\sum_{d=1}^{6}w_{d}=1,\\qquad s_{d}=1000\\sum_{e}\\kappa_{e}\\,\\frac{v_{d,e}}{v_{d,e}^{*}}$$',
-        '$$\\kappa_{e}=\\frac{10}{\\mathrm{rank}_{e}},\\qquad \\sum_{e}\\kappa_{e}=3.3951,\\qquad w=(0.42,\\,0.20,\\,0.10,\\,0.14,\\,0.06,\\,0.08)$$'
-      ],
-      fn: [
-        ['符号：\\(d\\) 是维度编号 1–6，\\(w_d\\) 是该维权重，\\(s_d\\) 是该维得分，\\(e\\) 是项目，\\(v_{d,e}\\) 与 \\(v_{d,e}^{*}\\) 分别是选手在该项目的原始分与该项目榜首分。',
-          'Symbols: \\(d\\) indexes the six dimensions, \\(w_d\\) is its weight, \\(s_d\\) its score, \\(e\\) an event, and \\(v_{d,e}\\) / \\(v_{d,e}^{*}\\) the player score and the event leader score.'],
-        ['符号：\\(\\mathrm{rank}_e\\) 取 WCA 官网项目序号（三阶为 10，故 \\(\\kappa=1\\)）；17 个现役项目与停办魔板的 \\(\\kappa\\) 合计约 3.3951。',
-          'Symbols: \\(\\mathrm{rank}_e\\) is the WCA event order (3x3x3 is 10, so \\(\\kappa=1\\)); all active events plus retired Magic sum to about 3.3951.']
-      ],
-      detail: [
-        ['M1 和 M6 说的是同一条纪录的两件事：M1 问这条纪录被独占了多少天，M6 问这次刷新把人类极限推进了多少。以前把两者合在一条公式里，同一份事实被算了两次；2026-10-25 起分开计分。',
-          'M1 and M6 look at the same record from two angles. M1 asks how many days it was held outright; M6 asks how far the frontier moved. They used to share one formula, which counted one fact twice, so they were separated on 2026-10-25.'],
-        ['维度分按当前榜单的项目榜首归一，所以总榜、单项目榜、女子榜和任意截止年份各有各的基准，数值不能跨榜比较，只比同一榜里的顺序。M5 是例外：它用 Kinch 绝对刻度，不随筛选范围变化。',
-          'Every dimension is normalised against the event leader inside the current board. The overall board, an event board, the womens board and any as-of cut therefore have different baselines: compare order inside one board, not raw numbers across boards. M5 is the exception, using the absolute Kinch scale.'],
-        ['项目差异在合成这一步处理：\\(\\kappa_e=10/\\mathrm{rank}_e\\) 让三阶（\\(\\kappa=1\\)）相当于 3×3 多盲（\\(\\kappa=0.0556\\)）的 18 倍，刷很多小项目盖不过一条三阶世界纪录。\\(\\kappa\\) 只出现在合成层，改它不用重算事实表。',
-          'Event size is handled at composition time. \\(\\kappa_e=10/\\mathrm{rank}_e\\) makes 3x3x3 (\\(\\kappa=1\\)) worth 18 times 3x3 multiblind (\\(\\kappa=0.0556\\)), so collecting minor events cannot outweigh a 3x3 world record. \\(\\kappa\\) lives only in the composition step and changing it needs no fact-table rebuild.'],
-        ['有两对维度相关性偏高：M1×M6 为 0.769（只有 281 人有 M6 分），M1×M4 为 0.732。它们只在两维都非零的选手中计算，分年代桶后仍然如此，所以不合并维度，只通过权重把影响压低。',
-          'Two pairs correlate strongly: M1 x M6 at 0.769 (only 281 players score on M6) and M1 x M4 at 0.732. Both are computed only on players non-zero in each pair and persist inside decade buckets, so the dimensions stay separate and their impact is reduced through weights.'],
-        ['性别、项目、成绩口径（单次 / 平均 / 合计）和截止年份都直接改各维的原始输入，而不是在总分上做截断。数据来自 WCA 官方导出的 2026-10-15 快照。',
-          'Gender, event, result track (single, average or combined) and the as-of year all change the raw inputs of each dimension rather than truncating a finished total. The source is the official WCA export dated 2026-10-15.']
-      ],
-      ex: 'sum'
-    },
-    {
-      id: 'm1', h: ['M1 · 纪录持有（权重 42%）', 'M1 · Record ownership (42%)'], g: 'm1', ex: 1,
-      simple: ['看的不是破纪录次数，而是破完之后独自占着这条纪录多少天。每条纪录阶梯按选手切成「占有段」，段内再刷几次都不加分：从破纪录那天算起，到别人打破为止。级别越高（\\(WR>CR>NR\\)）、当年竞争越激烈、年代越晚，同样的天数越值钱。',
-        'This is not about how many times a record was broken but how many days it stood outright. Each record ladder is cut into ownership runs; refreshes inside a run add nothing. The clock starts when a player breaks the record and stops when someone else does. Higher tiers (\\(WR>CR>NR\\)), deeper fields and later years make the same number of days worth more.'],
-      f: [
-        '$$M_{1}=\\sum_{\\mathrm{run}}\\frac{\\min(T,\\,30\\,\\mathrm{yr})}{365}\\,V_{L}\\,\\rho_{s}\\,f_{L}\\,w_{e}$$',
-        '$$V_{L}=\\{\\mathrm{WR}:1.0,\\ \\mathrm{CR}:0.4,\\ \\mathrm{NR}:0.15\\},\\qquad T=\\tau_{\\mathrm{end}}-\\tau_{\\mathrm{start}}$$'
-      ],
-      fn: [
-        ['符号：\\(T\\) 是一段持有的天数（单段最多按 30 年计），\\(V_L\\) 是纪录级别价格，\\(\\rho_s\\) 是当年竞争密度，\\(f_L\\) 是时代折算，\\(w_e\\) 是项目系数。',
-          'Symbols: \\(T\\) is the length of one run in days (capped at 30 years), \\(V_L\\) the tier price, \\(\\rho_s\\) the field density of that year, \\(f_L\\) the era factor and \\(w_e\\) the event coefficient.'],
-        ['符号：\\(\\tau_{\\mathrm{start}}\\) 是开始持有的日期，\\(\\tau_{\\mathrm{end}}\\) 是被打破或快照截止的日期；WR / CR / NR 分别是世界 / 洲 / 国家纪录。',
-          'Symbols: \\(\\tau_{\\mathrm{start}}\\) is the start date of a run and \\(\\tau_{\\mathrm{end}}\\) is when it was taken or the snapshot date; WR / CR / NR mean world, continental and national record.']
-      ],
-      detail: [
-        ['先确定「阶梯」：项目 × 轨道 × 纪录级别 × 属地。把这条阶梯上所有被承认的纪录提交按日期排序，连续的同一人就是一段。段首是本人第一次提交，段尾是下一位选手第一次提交；如果至今没人打破，段尾取快照日。段长由别人决定，本人无法延长。',
-          'Start with a ladder: one event, track, record tier and territory. Sort all recognised submissions on that ladder by date; consecutive submissions by the same player form one run. It starts with that players first submission and ends with the next players first submission, or with the snapshot date if nobody has taken it. Its length is decided by others.'],
-        ['段内刷新不额外得分。把一次进步拆成 \\(k\\) 次慢刷，若按破纪录次数计分会变成 \\(k\\) 倍；占有段口径下，\\(k\\) 次对数进步的望远镜求和与一次到位完全相同，\\(k\\) 根本不进公式。被抢走后再抢回来算新段，基准换成抢走者留下的成绩。',
-          'Refreshes inside a run add nothing. Counting record breaks would make one improvement split into \\(k\\) steps worth \\(k\\) times as much. Under ownership runs the telescoping sum of \\(k\\) log improvements equals one jump, so \\(k\\) never appears. Winning a record back starts a new run against the value left by the previous holder.'],
-        ['WR 按全球切段，CR 按所属洲，NR 按所属国。竞争密度 \\(\\rho_s\\) 取当年的同一池子，分子分母同年，所以每周更新数据不会让历史分数整体漂移。时代折算也按各自级别的池子算：\\(f=\\ln(1+N)/\\ln(1+N_{\\mathrm{base}})\\)。',
-          'WR runs are global, CR runs continental and NR runs national. Field density \\(\\rho_s\\) uses the same-year pool, so weekly refreshes do not drift older scores. The era factor uses each tiers own pool: \\(f=\\ln(1+N)/\\ln(1+N_{\\mathrm{base}})\\).'],
-        ['同一次提交只按最高级别计一次：既是 WR 又是 CR/NR 时只算 WR。追平世界纪录也算破纪录，与 WCA 的口径一致，并开启新的一段。单段封顶 30 年，避免一条远古纪录撑起整个生涯。',
-          'One submission scores once at its highest tier: a result that is both WR and CR or NR counts as WR only. Tying the world record also counts as breaking it, following WCA practice, and starts a new run. A run is capped at 30 years so one ancient record cannot carry a career.'],
-        ['小国家的 NR 很难刷分：价格约 \\(0.15\\rho\\)，而 \\(\\rho\\) 常在 0.001–0.02；站内纯 NR 得分最高者约 0.31 分，一条 WR 约 0.8–1.5 分，1 条 WR 大致等于 52 条洲纪录。CR/NR 保留下来是为了承认它们的意义，但权重只到这个程度。',
-          'National records in small countries are hard to farm: the price is about \\(0.15\\rho\\) with \\(\\rho\\) often between 0.001 and 0.02. The highest purely national score on the site is about 0.31 while one WR is about 0.8 to 1.5, and one WR is worth roughly 52 continental records. CR and NR are kept as recognition, at that price.'],
-        ['纪录归刷新当时所代表的国家，取成绩表里登记的国籍，不按今天的现籍。换过代表国的选手，早年 NR 仍记在原国家名下；国家榜按同样的规则求和，各国之和精确等于个人总分。',
-          'A record belongs to the country represented when it was set, taken from the result table rather than the players current nationality. If a player switched countries, older national records stay with the original one. The country board sums by the same rule, so country totals add up exactly to player totals.']
-      ]
-    },
-    {
-      id: 'm2', h: ['M2 · 领奖台（权重 20%）', 'M2 · Podiums (20%)'], g: 'm2', ex: 2,
-      simple: ['锦标赛决赛的官方名次：冠军记 \\(1\\)，亚军 \\(0.6\\)，季军 \\(0.4\\)，再乘赛事级别（世锦 \\(1.0\\) / 洲锦 \\(0.4\\) / 国锦 \\(0.15\\)）、属地规模与时代折算。只认官方名次，不按单次或平均重排——名次本身就是一个事实。',
-        'Official final placings at championships: gold \\(1\\), silver \\(0.6\\), bronze \\(0.4\\), multiplied by the competition tier (worlds \\(1.0\\), continental \\(0.4\\), national \\(0.15\\)), field size and an era factor. Only the official placing counts; it is not re-derived from single or average.'],
-      f: [
-        '$$M_{2}=\\sum_{i}P(r_{i})\\,T_{L}\\,\\rho_{s}\\,f(y)\\,w_{e},\\qquad P(1):P(2):P(3)=1:0.6:0.4$$',
-        '$$T_{L}=\\{\\mathrm{WC}:1.0,\\ \\mathrm{CC}:0.4,\\ \\mathrm{NC}:0.15\\}$$'
-      ],
-      fn: [
-        ['符号：\\(i\\) 遍历每次登台，\\(P(r_i)\\) 是按名次 \\(r_i\\) 折价后的分，\\(T_L\\) 是赛事级别价，\\(\\rho_s\\) 是属地竞争密度，\\(f(y)\\) 是按年份折算，\\(w_e\\) 是项目系数。',
-          'Symbols: \\(i\\\) runs over podium appearances, \\(P(r_i)\\) is the placing value for rank \\(r_i\\), \\(T_L\\) the competition tier price, \\(\\rho_s\\) field density, \\(f(y)\\) the year factor and \\(w_e\\) the event coefficient.'],
-        ['符号：WC / CC / NC 分别是世锦赛 / 洲锦赛 / 国锦赛，与 M1 的纪录级别表是同一套价格。',
-          'Symbols: WC / CC / NC stand for world, continental and national championships, using the same price table as the record tiers in M1.']
-      ],
-      detail: [
-        ['M2 直接复用 M1 的级别价格、竞争密度、时代折算和项目系数，不另立一套。理由很简单：世界冠军和世界纪录属于同一类成就，站内若给两个价格，两套模型会互相打架。M2 新增的只有名次折价 \\(P(\\mathrm{pos})\\)。',
-          'M2 reuses the M1 tier prices, field density, era factor and event weights as they are. A world title and a world record are the same class of achievement, so two different prices would contradict each other. The only new part is the placing discount \\(P(\\mathrm{pos})\\).'],
-        ['切到「单次」或「平均」轨时，M2 会用该轮决赛的对应成绩重排前三，再按新顺序计价；同一批评决赛轮，基准不变。合计档不受影响。这是全站唯一一处同一场比赛可能给出两个领奖台的地方，所以只在用户主动切轨时生效。',
-          'When the track is switched to single or average, M2 re-ranks the top three of each final by that result before pricing them, using the same finals and baseline. The combined track is unchanged. This is the only place where one competition can produce two podiums, so it happens only when the track is explicitly switched.'],
-        ['进决赛前三才计分，参赛本身没有分。小赛靠属地密度 \\(\\rho\\) 自然压低：小国冠军本身就近乎零分，不需要再加「每届最多计几个」的规定。多次登台线性累加。',
-          'Only a top-three finish scores; taking part does not. Small championships are priced down by field density \\(\\rho\\), so a small-country title is already almost worthless and no per-championship cap is needed. Repeat podiums add up linearly.'],
-        ['举办国写成 XE / XA / XW / XO 这类伪代码的多区赛，不属于任何单一国家，归 M3 处理，不进 M2。这样区域赛选手的成绩既不会被记成某国冠军，也不会凭空消失。',
-          'Multi-region championships, marked with host codes such as XE, XA, XW or XO, belong to no single country and are handled in M3. Regional competitors therefore get neither a false national title nor a silent drop.']
-      ]
-    },
-    {
-      id: 'm3', h: ['M3 · 大赛表现（权重 10%）', 'M3 · Championship performance (10%)'], g: 'm3', ex: 3,
-      simple: ['只奖励「在锦标赛现场把纪录打出来」这件事：同样的 WR，在世锦赛打出比在周末公开赛打出更难。按纪录级别（WR/CR/NR）× 赛事级别（世锦/洲锦/国锦）计价，单次与平均各计一次。',
-        'This rewards one act: breaking a record on a championship floor, where the same WR is harder than at a weekend open. It is priced by record tier (WR / CR / NR) times competition tier (worlds, continental, national), once for single and once for average.'],
-      f: [
-        '$$M_{3}=\\sum_{k}W_{\\mathrm{REC}}(L_{k})\\,W_{\\mathrm{TIER}}(T_{k})\\,f(y,e)$$',
-        '$$W_{\\mathrm{REC}}=\\{1.0,\\ 0.4,\\ 0.15\\},\\qquad W_{\\mathrm{TIER}}=\\{\\mathrm{WC}:1.0,\\ \\mathrm{CC}:0.6,\\ \\mathrm{NC}:0.4\\}$$'
-      ],
-      fn: [
-        ['符号：\\(k\\) 遍历锦标赛上打出的纪录，\\(L_k\\) 是纪录级别，\\(T_k\\) 是赛事级别，\\(f(y,e)\\) 是按年份和项目折算的系数。',
-          'Symbols: \\(k\\) runs over records set at championships, \\(L_k\\) is the record tier, \\(T_k\\) the competition tier and \\(f(y,e)\\) the year-and-event factor.'],
-        ['符号：\\(W_{\\mathrm{REC}}\\) 按 WR / CR / NR 取 \\(1.0/0.4/0.15\\)；\\(W_{\\mathrm{TIER}}\\) 按世锦 / 洲锦 / 国锦取 \\(1.0/0.6/0.4\\)。',
-          'Symbols: \\(W_{\\mathrm{REC}}\\) takes \\(1.0/0.4/0.15\\) for WR / CR / NR; \\(W_{\\mathrm{TIER}}\\) takes \\(1.0/0.6/0.4\\) for worlds, continentals and nationals.']
-      ],
-      detail: [
-        ['只算世锦赛、洲锦赛和国锦赛，普通公开赛不算。M3 与 M1 独立并存、各计一次：M1 奖励守了多久，M3 奖励在什么场合打出来。同场同项目同类型的多次记录只算一次，避免多轮决赛反复计分。',
-          'Only world, continental and national championships count; opens do not. M3 and M1 coexist and each scores once: M1 rewards holding, M3 rewards the stage. Repeated records of the same kind in one competition and event are removed so multi-round finals cannot double count.'],
-        ['从 2026-11-01 起加时代折算：\\(f=\\min(1,\\ln(1+N(y,e))/\\ln(1+N_{\\mathrm{base}}))\\)，\\(N\\) 是该年该项目的活跃人数，基准取该项目历史峰值人数；停办项目用鼎盛年作基准，不能靠「没有未来」躲过折算。2003 年约 90 名活跃选手打出 72 条锦标赛纪录，2026 年 5.2 万人打出 505 条，差距需要被承认。',
-          'Since 2026-11-01 an era factor applies: \\(f=\\min(1,\\ln(1+N(y,e))/\\ln(1+N_{\\mathrm{base}}))\\), where \\(N\\) is the active field that year and the baseline is the events historical peak. Retired events use their peak year so they cannot dodge the discount. About 90 active players produced 72 championship records in 2003, while 52,000 produced 505 in 2026.'],
-        ['默认不算开荒成绩：某个（范围, 项目, 轨道）此前完全没有成绩时，第一条被录入的成绩自动成为 WR/CR/NR，前面没有人可以打破，因此不算突破。2003 年世锦赛 18 条 WR 中有 16 条属于这种情况，1982 年 Minh Thai 的 22.95 也是。判定范围随级别变化：WR 看全球，CR 看洲，NR 看国家。',
-          'Pioneer results score nothing by default. When a scope, event and track has no earlier result at all, the first entry automatically becomes a record without anyone to beat. Sixteen of the 18 world records at the 2003 Worlds and Minh Thai 22.95 in 1982 fall here. Scope follows the tier: global for WR, continental for CR, national for NR.'],
-        ['WR/CR/NR 都是客观成就，客场破纪录照样计分。NR 给 \\(0.15\\)，承认国家纪录是真实突破，但含金量明显低于世界纪录，相邻档之间差 2.5 倍。',
-          'Records are objective achievements and count wherever they happen. A national record earns \\(0.15\\) as a real breakthrough but sits well below a world record, with a 2.5 times gap between adjacent tiers.']
-      ]
-    },
-    {
-      id: 'm4', h: ['M4 · 统治力（权重 14%）', 'M4 · Dominance (14%)'], g: 'm4', ex: 4,
-      simple: ['对「坐在世界前十」做时间积分：不是看某天排第几，而是看在前十待了多少天、以什么名次待着、当时有多少人竞争。名次按 \\(g(r)=r^{-1}\\) 加权，第 1 名是第 10 名的十倍；项目之间再按 \\(w_e\\) 加权。',
-        'This integrates time spent in the world top ten: how many days, at what rank and against how deep a field. Rank uses \\(g(r)=r^{-1}\\), so first is worth ten times tenth, and events are weighted by \\(w_e\\).'],
-      f: [
-        '$$M_{4}=\\sum_{e}w_{e}\\sum_{\\mathrm{run}}\\frac{\\mathrm{days}}{365}\\,g(r)\\,f(y),\\qquad g(r)=r^{-1.0}$$',
-        '$$f(y)=\\frac{\\ln\\bigl(1+N(y)\\bigr)}{\\ln\\bigl(1+N_{\\mathrm{base}}\\bigr)}$$'
-      ],
-      fn: [
-        ['符号：\\(e\\) 是项目，\\(w_e\\) 是项目系数，一段是在世界前十里名次不变的一段时间，\\(\\mathrm{days}\\) 是这段天数，\\(r\\) 是世界名次，\\(f(y)\\) 是时代折算。',
-          'Symbols: \\(e\\) is the event, \\(w_e\\) its coefficient, a run is a stretch with an unchanged world top-ten rank, \\(\\mathrm{days}\\) its length, \\(r\\) the world rank and \\(f(y)\\) the era factor.'],
-        ['符号：\\(N(y)\\) 是该年的活跃选手数，\\(N_{\\mathrm{base}}\\) 是活跃人数基准年的人数。',
-          'Symbols: \\(N(y)\\) is the number of active players that year and \\(N_{\\mathrm{base}}\\) the reference-year count.']
-      ],
-      detail: [
-        ['必须重建排名历史：WCA 导出里的 ranks_single / ranks_average 只是导出当天的快照，没有历史序列。「某时刻的世界排名」等于所有人截至该时刻的最好成绩排序，所以逐条扫描 PB 突破点，维护一个长度 10 的前十名单，名单一变就切段计时。',
-          'The ranking history has to be rebuilt because the WCA export carries only a snapshot of ranks_single and ranks_average for the export date. A world rank at a given moment is the ordering of everyones best results up to that moment, so the scan walks PB improvements, keeps a ten-player list and cuts a run whenever that list changes.'],
-        ['名次函数取 \\(r^{-1}\\)，第 1 名是第 10 名的 10 倍，比主模型平缓：长年第 5 不该被拉成第 1 的十几分之一。世界前十总天数 \\(d_{10}\\) 和坐第一的总天数 \\(d_1\\) 也保留下来，选手页能直接看到这两个原始数字。',
-          'The rank curve \\(r^{-1}\\) makes first worth ten times tenth, gentler than the main model because a long-term fifth should not fall dozens of times behind a long-term first. The raw facts \\(d_{10}\\) and \\(d_1\\), total days in the top ten and at number one, are kept and shown on player pages.'],
-        ['某项目某年零人参赛时，那一年的席位一律不计分。没有人竞争，「世界前十」只是极小样本内部的排序，不能叫统治力；直接作废比打折更清楚，免得「没人参赛」被读成「压过所有对手」。',
-          'If an event had no competitors in a given year, its seats for that year score nothing. With no rivals, a top-ten rank is only an ordering inside a tiny sample and cannot demonstrate dominance. Voiding it is clearer than discounting it.'],
-        ['只统计正式成绩：DNF（\\(-1\\)）、DNS（\\(-2\\)）和无成绩（\\(0\\)）一律剔除。停办项目的计时停在停办日，否则「没人挑战」会白送十几年席位；多盲成绩先解码成 cost 再比较；被取消的赛事不计入。',
-          'Only valid results count; DNF (\\(-1\\)), DNS (\\(-2\\)) and no result (\\(0\\)) are dropped. Retired events stop at their retirement date, otherwise a dead event would hand out free tenure. Multiblind results are decoded to cost before comparison, and cancelled competitions are ignored.']
-      ]
-    },
-    {
-      id: 'm5', h: ['M5 · 纪录比（权重 6%）', 'M5 · WR ratio (6%)'], g: 'm5', ex: 5,
-      simple: ['唯一使用绝对刻度的维度：你的最好成绩离世界纪录有多近。每个项目按 \\(k=100\\,WR/PB\\) 打分，世界纪录本人 100 分，慢一倍 50 分；17 个现役项目等权平均，没打过的项目记 0。',
-        'The only dimension on an absolute scale: how close your best result is to the world record. Each event scores \\(k=100\\,WR/PB\\), so the WR holder gets 100 and a result twice as slow gets 50. The 17 active events are averaged equally and unplayed events count as zero.'],
-      f: ['$$K=\\frac{1}{17}\\sum_{e=1}^{17}k_{e},\\qquad k_{e}=100\\times\\frac{WR_{e}}{PB_{e}},\\qquad s_{5}=10K$$'],
-      fn: [
-        ['符号：\\(e\\) 是 17 个现役项目之一，\\(WR_e\\) 与 \\(PB_e\\) 分别是该项目世界纪录和选手个人最好成绩，\\(K\\) 是 17 项 \\(k_e\\) 的平均值，\\(s_5\\) 是站内满分 1000 的维度分。',
-          'Symbols: \\(e\\) runs over the 17 active events, \\(WR_e\\) and \\(PB_e\\) are the world record and the players personal best, \\(K\\) is the mean of the 17 \\(k_e\\) values and \\(s_5\\) is the dimension score on a 1000-point scale.']
-      ],
-      detail: [
-        ['选轨跟参考站一致：多盲 / 四盲 / 五盲只有单次榜，取单次；三盲 / 最少步取单次与平均中较优的一项；其余 12 项取平均。站点切到「单次 / 平均」时按对应轨重算，但分母始终是 17 个现役项目，缺项记 0，避免少打几个项目反而抬高平均分。',
-          'Track choice follows the reference board: multiblind, 4BLD and 5BLD use single; 3BLD and FMC take the better of single and average; the other twelve use average. Switching the track recomputes from that track, but the denominator stays at 17 active events so missing events cannot inflate the mean.'],
-        ['\\(k\\) 是相对世界纪录的绝对刻度，不按本站榜首归一。\\(s_5=10K\\)，所以显示值除以 10 就是官方 0–100 的 Kinch 值，可以直接和参考站核对。',
-          '\\(k\\) is absolute relative to the world record and is not normalised against the site leader. Since \\(s_5=10K\\), dividing the displayed score by ten reproduces the official 0 to 100 Kinch value.'],
-        ['数字对不上先看快照时间：本站用 2026-10-15 的导出，比参考站新约 10 个月，期间 WR 和 PB 都在变，逐项 \\(k\\) 有升有降，合计差 1 分左右是正常的。曾用全单次、全平均、两轨取优三套规则反算，没有一套能复现参考站数值，主因不是选轨而是时间差。',
-          'Check the snapshot date first when numbers disagree. This site uses the 2026-10-15 export, about ten months newer than the reference, so WRs and PBs have moved and a one-point difference in the total is expected. Three alternative track policies were tested and none reproduced the reference figures, which points to the time gap.'],
-        ['这一维权重 6%，因为它只是一张截面快照：只说明「现在离纪录多近」，不带任何历史信息。它和 M1（守了多久）、M6（推得多远）的差别最清楚，但也最薄，所以权重压在较低的位置。',
-          'M5 carries a 6 percent weight because it is a cross-section: it says how close a player is right now and carries no history. It differs most clearly from M1 (how long a record was held) and M6 (how far the frontier moved), but it is also the thinnest, so its weight stays low.']
-      ],
-      link: ['https://wca.cuber.pro/', 'Kinch 参考榜：wca.cuber.pro']
-    },
-    {
-      id: 'm6', h: ['M6 · 突破幅度（权重 8%）', 'M6 · Breakthrough margin (8%)'], g: 'm6', ex: 6,
-      simple: ['每次刷新世界纪录，把人类前沿往前推了多远。只看相对幅度：5.00 打到 4.00 是推远约 22%，4.00 打到 3.90 只有 2.5%。再按同时代难度归一——早期随便一推就是大幅度的年代，不该天然占便宜。',
-        'How far each world record pushed the frontier. Only the relative margin counts: 5.00 to 4.00 is about 22 percent while 4.00 to 3.90 is 2.5 percent. The gain is then normalised against its own era, so an age of easy gains gets no free head start.'],
-      f: [
-        '$$M_{6}=\\sum_{i}\\min\\!\\left(\\frac{\\mathrm{rawNorm}_{i}}{\\mathrm{eraMedian}},\\;5\\right),\\qquad \\mathrm{rawNorm}_{i}=\\frac{\\min\\!\\left(\\ln\\frac{v_{\\mathrm{prev}}}{v_{\\mathrm{next}}},\\,0.5\\right)}{\\mathrm{ref}_{i}}$$',
-        '$$\\mathrm{ref}_{i}=\\text{该事件此前 WR 刷新增益的滚动中位数},\\qquad \\mathrm{eraMedian}=\\text{5 年纪元中位数}$$'
-      ],
-      fn: [
-        ['符号：\\(i\\) 遍历每次 WR 刷新，\\(v_{\\mathrm{prev}}\\) 与 \\(v_{\\mathrm{next}}\\) 是刷新前后的成绩，\\(\\mathrm{ref}_i\\) 是该事件此前增益的滚动中位数，\\(\\mathrm{eraMedian}\\) 是同一纪元的中位数。单次归一后再封顶 5。',
-          'Symbols: \\(i\\) runs over world record breaks, \\(v_{\\mathrm{prev}}\\) and \\(v_{\\mathrm{next}}\\) are the results before and after, \\(\\mathrm{ref}_i\\) is the rolling median of earlier gains in that event and \\(\\mathrm{eraMedian}\\) is the median of the five-year era. Each normalised gain is capped at 5.'],
-        ['符号：\\(\\mathrm{ref}_i\\) 取同一项目此前 WR 刷新幅度的滚动中位数；\\(\\mathrm{eraMedian}\\) 取所在 5 年纪元内 \\(\\mathrm{rawNorm}\\) 的中位数。',
-          'Symbols: \\(\\mathrm{ref}_i\\) is the rolling median of earlier WR gains in the same event; \\(\\mathrm{eraMedian}\\) is the median \\(\\mathrm{rawNorm}\\) inside the five-year era.']
-      ],
-      detail: [
-        ['做两步归一。第一步除以该事件在此之前的典型增益：把 4×4 从 30 秒推到 25 秒，和把三阶从 6 秒推到 5 秒不是同一件事，除以各自历史典型值后才有可比性；没有历史基准的第一条刷新记 1 单位。第二步按 5 年纪元回中：再除以该纪元 \\(\\mathrm{rawNorm}\\) 的中位数，于是任一纪元的典型刷新都约等于 1 单位。',
-          'There are two normalisations. First divide by the typical gain of the same event before that moment, because a 4x4 going from 30 to 25 seconds is not the same act as a 3x3 going from 6 to 5. The first refresh has no history and gets one unit. Then re-centre by a five-year era, dividing by its median \\(\\mathrm{rawNorm}\\), so a typical refresh in any era is worth about one unit.'],
-        ['2026-10-31 做这一步，是因为原先直接累加 \\(\\ln(v_{\\mathrm{prev}}/v_{\\mathrm{next}})\\)：早期纪录少、提升空间大，后期选手即便打出更硬的推进也被压平。平权之后，同一份增益在不同年代得到相近的分数。',
-          'This was added on 2026-10-31 because the raw sum of \\(\\ln(v_{\\mathrm{prev}}/v_{\\mathrm{next}})\\) let early years with huge headroom dominate while later players were flattened even when their gains were harder. After equalisation the same gain scores similarly across decades.'],
-        ['两处截顶：单次增益先截在 \\(0.5\\)（约 65% 的幅度），吸收链条断裂和早期粗糙记录造成的假增益；归一后再截在 \\(5\\)，防止极端事件一家独大。自我刷新同样计分，不做额外的人数折算，因为这里量的是推进高度，不是环境难度。',
-          'Two caps are applied. A single gain is first capped at \\(0.5\\), about 65 percent, to absorb broken chains and rough early records; after normalisation the value is capped again at 5 so one extreme event cannot dominate. Self-refreshes count too, with no extra field discount, because this measures the height of a push rather than the environment.'],
-        ['成绩先统一折成「越小越强」：time 用厘秒，number 用于最少步，multi 解码成 \\(cost=(99-\\text{solved})\\times100000+\\text{seconds}\\)。只统计 WR 链条，不涉 CR/NR——国家纪录的领先幅度受本国人数影响太大，不适合放进「人类前沿」这把尺。',
-          'All results are folded into a smaller-is-stronger scale: centiseconds for time, moves for fewest moves, and multiblind decoded to \\(cost=(99-\\text{solved})\\times100000+\\text{seconds}\\). Only world record chains count; continental and national margins depend too much on domestic depth to belong on a human-frontier scale.']
-      ]
-    },
+    {"id":"overview","h":["六维模型总览","Six-dimension model overview"],"g":null,"ex":"sum","summary":true,"simple":[["本模型（WCA 魔方选手历史地位六维评价模型）从纪录持有、锦标赛领奖台、重大赛事纪录、竞技统治力、纪录接近度及纪录突破幅度六个维度，对 WCA 选手的历史竞技成就进行量化评价。综合得分采用线性加权方式计算，六个维度的默认权重依次为 42%、20%、10%、14%、6% 和 8%。","This model quantifies the historical competitive achievements of WCA cubers along six dimensions: record ownership, championship podiums, records set at major competitions, competitive dominance, proximity to world records, and the margin of record breakthroughs. The composite score is a linear combination, with default weights of 42%, 20%, 10%, 14%, 6% and 8% respectively."],["每个维度先独立计算，再以该维度榜首为 1000 归一；六维得分按权重相加得到总分。","Each dimension is scored independently and normalised so its leader scores 1000; the six scores are then combined by weight."]],"f":["$$S=\\sum_{d=1}^{6}w_{d}M_{d}$$"],"fn":[["\\(S\\)：综合得分，\\(w_d\\)：第 \\(d\\) 个维度的权重，\\(M_d\\)：第 \\(d\\) 个维度的得分。","\\(S\\): composite score, \\(w_d\\): weight of dimension \\(d\\), \\(M_d\\): score of dimension \\(d\\)."]],"detail":[["维度分按当前榜单的项目榜首归一，所以总榜、单项目榜、女子榜和任意截止年份各有各的基准，数值不能跨榜比较，只比同一榜里的顺序。M5 是例外：它用 Kinch 绝对刻度，不随筛选范围变化。","Every dimension is normalised against the event leader inside the current board. The overall board, an event board, the women’s board and any as-of cut therefore have different baselines: compare order inside one board, not raw numbers across boards. M5 is the exception, using the absolute Kinch scale."],["性别、项目、成绩口径（单次 / 平均 / 合计）和截止年份都直接改各维的原始输入，而不是在总分上做截断。数据来自 WCA 官方导出的 2026-10-15 快照。","Gender, event, result track (single, average or combined) and the as-of year all change the raw inputs of each dimension rather than truncating a finished total. The source is the official WCA export dated 2026-10-15."]]},
+    {"id":"m1","h":["M1 · 纪录持有（权重 42%）","M1 · Record ownership (42%)"],"g":"m1","ex":1,"simple":[["评价选手在世界纪录、洲际纪录及国家纪录领域的历史贡献，以纪录的实际持有时间作为核心指标，并结合纪录级别、竞争密度、时代因素及项目系数进行加权。不同级别的纪录赋予不同价值，同一选手在连续持有期间的重复刷新不重复计分。","This dimension evaluates a player’s historical contribution in world, continental and national records, using the actual time a record was held as the core measure, weighted by record tier, field density, era and event coefficient. Higher tiers carry more value, and repeated refreshes within one continuous holding run are not counted again."],["该维度主要衡量选手对项目纪录格局的长期影响。","It measures a player’s lasting influence on the landscape of an event’s records."]],"f":["$$M_1=\\sum_{\\mathrm{run}}\\frac{\\min(T,\\,30\\,\\mathrm{yr})}{365}\\,V_L\\,\\rho_s\\,f_L\\,w_e$$","$$V_L=\\begin{cases}1.0 & \\mathrm{WR}\\\\0.4 & \\mathrm{CR}\\\\0.15 & \\mathrm{NR}\\end{cases}$$","$$T=\\tau_{\\mathrm{end}}-\\tau_{\\mathrm{start}}$$"],"fn":[["\\(T\\)：单次连续持有纪录的天数，单段最多按 30 年计算。","\\(T\\): days in one continuous holding run, capped at 30 years."],["\\(V_L\\)：纪录级别系数。","\\(V_L\\): record-tier coefficient."],["\\(\\rho_s\\)：对应范围及年份的竞争密度。","\\(\\rho_s\\): field density for that scope and year."],["\\(f_L\\)：纪录级别对应的时代折算系数。","\\(f_L\\): era factor for that record tier."],["\\(w_e\\)：项目系数。","\\(w_e\\): event coefficient."],["\\(\\tau_{\\mathrm{start}}\\)：纪录持有开始日期。","\\(\\tau_{\\mathrm{start}}\\): date the holding run began."],["\\(\\tau_{\\mathrm{end}}\\)：纪录被其他选手打破的日期，未被打破时取数据快照截止日期。","\\(\\tau_{\\mathrm{end}}\\): date another player broke the record, or the snapshot date if it still stands."],["WR、CR、NR 分别代表世界纪录、洲际纪录和国家纪录。","WR, CR and NR denote world, continental and national records."]],"detail":[{"h":["（1）纪录持有区间的划分","(1) Defining a holding run"],"p":["以项目、成绩轨道、纪录级别及所属地域共同确定一条独立纪录序列。按照纪录产生时间排序，将连续由同一选手持有的纪录归为一个持有区间。区间起点为该选手首次取得纪录的日期，终点为下一位选手首次打破纪录的日期；尚未被打破的纪录则以数据快照日期作为终点。","A record ladder is defined by event, result track, record tier and territory. Sort all recognised submissions by date; consecutive submissions by the same player form one holding run. The run starts on that player’s first submission and ends on the next player’s first submission, or on the snapshot date if the record still stands."]},{"h":["（2）连续刷新不重复计分","(2) Refreshes within one run are not counted twice"],"p":["同一选手在连续持有纪录期间多次刷新自身纪录，均属于同一持有区间，不额外增加持有时间得分。该规则能够避免因刷新次数不同而产生的重复奖励，使最终得分主要取决于实际持有时间。若纪录被其他选手打破后再次夺回，则建立新的持有区间。","Multiple refreshes by the same player within one holding run belong to that run and add no extra time. This avoids rewarding the number of refreshes and makes the score depend on actual holding time. Winning a record back after losing it starts a new run."]},{"h":["（3）纪录级别与竞争密度调整","(3) Tier and field-density adjustment"],"p":["世界纪录按照全球选手范围统计，洲际纪录按照所属洲统计，国家纪录按照所属国家统计。竞争密度系数根据对应范围内的年度竞争情况计算，以反映不同纪录序列的竞争规模。各年度分别计算竞争密度，使新增数据不会改变既有年份的历史计算基准。时代折算系数采用对数函数：\\(f=\\frac{\\ln(1+N)}{\\ln(1+N_{\\mathrm{base}})}\\)，其中 \\(N\\) 为对应年份的活跃选手数量，\\(N_{\\mathrm{base}}\\) 为基准人数。","World records are counted globally, continental records by continent and national records by country. The field-density coefficient reflects the annual competition in that scope, so that new data never changes the historical baseline of earlier years. The era factor uses a logarithmic form \\(f=\\frac{\\ln(1+N)}{\\ln(1+N_{\\mathrm{base}})}\\), where \\(N\\) is the number of active players that year and \\(N_{\\mathrm{base}}\\) is the reference count."]},{"h":["（4）纪录归属与重复计分处理","(4) Attribution and double counting"],"p":["同一次成绩提交仅按照其取得的最高纪录级别计分。例如，同时刷新 WR、CR 和 NR 时，仅计算 WR 得分。追平世界纪录同样视为取得世界纪录，并开启新的纪录持有区间。为限制极端长期纪录对总分的影响，每个持有区间最多按照 30 年计算。","One submission scores only at its highest tier: a result that is WR, CR and NR at once counts as WR only. Tying a world record also counts as taking it and starts a new run. To limit the effect of extreme long-lived records, each run is capped at 30 years."]},{"h":["（5）不同级别纪录的价值差异","(5) Value differences between tiers"],"p":["模型采用 WR、CR、NR 分别为 1.0、0.4 和 0.15 的基础价值系数，并结合竞争密度进行调整。由于国家纪录的竞争范围相对有限，其最终得分通常明显低于世界纪录。该设计既保留了国家及洲际纪录的评价价值，也避免区域性纪录的大量积累对世界级成就形成不合理的竞争。","The base coefficients are 1.0, 0.4 and 0.15 for WR, CR and NR, adjusted by field density. National records score far below world records because their competitive scope is narrow. This keeps regional records meaningful while preventing their accumulation from competing unfairly with world-class achievements."]},{"h":["（6）纪录所属国家的确定","(6) Determining the country of a record"],"p":["国家纪录按照选手刷新纪录时在 WCA 成绩数据中登记的代表国家确定，而非采用其当前国籍。对于曾变更代表国家的选手，其历史纪录仍归属于纪录产生时对应的国家。国家维度的统计采用相同的归属规则，确保国家汇总得分与对应选手的纪录得分保持一致。","A national record belongs to the country registered in the WCA result at the time it was set, not to the player’s current nationality. If a player changed representation, older records stay with the original country. The country board uses the same rule, so country totals match player totals."]}]},
+    {"id":"m2","h":["M2 · 锦标赛领奖台（权重 20%）","M2 · Championship podiums (20%)"],"g":"m2","ex":2,"simple":[["评价选手在世界锦标赛、洲际锦标赛及国家锦标赛中的正式获奖成绩，以决赛前三名次为依据，对冠军、亚军和季军赋予不同分值，并结合赛事级别、地区竞争规模、时代因素及项目系数进行加权。","This dimension evaluates official prize-winning results at world, continental and national championships, assigning different values to first, second and third place in the final, weighted by competition tier, regional field size, era and event coefficient."],["该维度主要衡量选手在正式锦标赛中的荣誉积累及竞争表现。","It measures a player’s accumulation of honours and competitive performance at official championships."]],"f":["$$M_2=\\sum_i P(r_i)\\,T_L\\,\\rho_s\\,f(y)\\,w_e$$","$$P(1):P(2):P(3)=1:0.6:0.4$$","$$T_L=\\begin{cases}1.0 & \\mathrm{WC}\\\\0.4 & \\mathrm{CC}\\\\0.15 & \\mathrm{NC}\\end{cases}$$"],"fn":[["\\(i\\)：每一次有效领奖台成绩。","\\(i\\): each valid podium finish."],["\\(P(r_i)\\)：按名次 \\(r_i\\) 折价后的分。","\\(P(r_i)\\): value after discounting by placing \\(r_i\\)."],["\\(T_L\\)：赛事级别系数。","\\(T_L\\): competition-tier coefficient."],["\\(\\rho_s\\)：属地竞争密度。","\\(\\rho_s\\): field density of the region."],["\\(f(y)\\)：年份 \\(y\\) 的时代折算系数。","\\(f(y)\\): era factor for year \\(y\\)."],["\\(w_e\\)：项目系数。","\\(w_e\\): event coefficient."],["WC / CC / NC 分别是世锦赛 / 洲锦赛 / 国锦赛，与 M1 的纪录级别表是同一套价格。","WC / CC / NC stand for world, continental and national championships, using the same price table as the record tiers in M1."]],"detail":[{"h":["（1）与纪录持有维度的统一","(1) Shared prices with record ownership"],"p":["M2 直接复用 M1 的级别价格、竞争密度、时代折算和项目系数，不另立一套。理由很简单：世界冠军和世界纪录属于同一类成就，站内若给两个价格，两套模型会互相打架。M2 新增的只有名次折价 \\(P(\\mathrm{pos})\\)。","M2 reuses the M1 tier prices, field density, era factor and event weights as they are. A world title and a world record are the same class of achievement, so two different prices would contradict each other. The only new part is the placing discount \\(P(\\mathrm{pos})\\)."]},{"h":["（2）名次认定与赛事范围","(2) Placings and competition scope"],"p":["仅统计世界锦标赛、洲际锦标赛及国家锦标赛的官方决赛成绩。选手获得前三名时，分别按照 1.0、0.6 和 0.4 的名次系数计分，未进入前三名的成绩不产生领奖台得分。模型采用赛事官方最终名次作为默认评价依据，不根据单次或平均成绩重新排列选手。","Only official finals at world, continental and national championships count. First, second and third place earn 1.0, 0.6 and 0.4; lower placings earn nothing. The official final placing is the default basis, not a re-ranking by single or average."]},{"h":["（3）单次与平均成绩的评价","(3) Single and average tracks"],"p":["当模型切换至单次或平均成绩评价模式时，可根据对应成绩轨道重新确定该场决赛的前三名，并按照调整后的名次计算得分。该规则仅影响 M2，综合统计模式仍采用官方最终名次。","When the track switches to single or average, the top three of each final are re-ranked by that result and priced accordingly. This affects M2 only; the combined track keeps the official placing."]},{"h":["（4）竞争规模与重复获奖","(4) Field size and repeat podiums"],"p":["领奖台得分根据赛事所属地域的竞争密度进行调整，以降低参赛规模较小的国家或地区赛事对总分的影响。多届赛事及不同届次获得的领奖台成绩均可累积计分，不设置固定的获奖次数上限。","Podium scores are adjusted by the field density of the region so small national championships carry less weight. Podiums across editions and competitions add up linearly, with no cap on the number of awards."]},{"h":["（5）跨地域赛事的归属","(5) Multi-region competitions"],"p":["对于无法归属于单一国家的多地区赛事，例如使用 XE、XA、XW、XO 等特殊属地代码的赛事，不纳入 M2 的国家锦标赛统计，而统一交由 M3 进行相应评价。这样区域赛选手的成绩既不会被记成某国冠军，也不会凭空消失。","Multi-region championships, marked with host codes such as XE, XA, XW or XO, belong to no single country and are handled in M3 instead. Regional competitors get neither a false national title nor a silent drop."]}]},
+    {"id":"m3","h":["M3 · 重大赛事纪录（权重 10%）","M3 · Records at major competitions (10%)"],"g":"m3","ex":3,"simple":[["评价选手在世界锦标赛、洲际锦标赛及国家锦标赛中创造世界纪录、洲际纪录和国家纪录的表现。根据纪录级别与赛事级别进行交叉赋分，并结合年份及项目因素进行调整。","This dimension evaluates records a player set at world, continental and national championships. Record tier and competition tier are priced jointly, then adjusted for year and event."],["该维度重点衡量选手在高级别竞技赛事中的纪录突破能力及赛事表现。","It focuses on a player’s ability to break records on the biggest stages and their performance at those events."]],"f":["$$M_3=\\sum_k W_{\\mathrm{REC}}(L_k)\\,W_{\\mathrm{TIER}}(T_k)\\,f(y,e)$$","$$W_{\\mathrm{REC}}=\\begin{cases}1.0 & \\mathrm{WR}\\\\0.4 & \\mathrm{CR}\\\\0.15 & \\mathrm{NR}\\end{cases}$$","$$W_{\\mathrm{TIER}}=\\begin{cases}1.0 & \\mathrm{WC}\\\\0.6 & \\mathrm{CC}\\\\0.4 & \\mathrm{NC}\\end{cases}$$"],"fn":[["\\(k\\)：每一次符合条件的赛事纪录。","\\(k\\): each qualifying record at a competition."],["\\(L_k\\)：纪录级别。","\\(L_k\\): record tier."],["\\(T_k\\)：赛事级别。","\\(T_k\\): competition tier."],["\\(f(y,e)\\)：按年份 \\(y\\) 与项目 \\(e\\) 计算的折算系数。","\\(f(y,e)\\): adjustment for year \\(y\\) and event \\(e\\)."]],"detail":[{"h":["（1）赛事范围与重复计分","(1) Competition scope and double counting"],"p":["只算世锦赛、洲锦赛和国锦赛，普通公开赛不算。纪录级别与赛事级别分别赋予独立系数，两者相乘确定单次纪录的基础得分。同一场赛事、同一项目及同一纪录类型在多个比赛轮次中重复出现时，仅计入一次。","Only world, continental and national championships count; opens do not. Record tier and competition tier carry independent coefficients whose product gives the base score. A record of the same kind repeated across rounds of one competition and event is counted once."]},{"h":["（2）与纪录持有维度的关系","(2) Relationship with record ownership"],"p":["M3 与 M1 分别评价纪录成就的不同方面。M1 衡量纪录的持有时间及持续影响，M3 衡量纪录产生时的赛事级别与竞技环境。两者评价对象不同，因此允许同一项纪录分别在两个维度中获得得分。","M1 and M3 score different things: M1 rewards how long a record was held, M3 rewards the stage and environment where it was set. Because the objects differ, the same record may score in both dimensions."]},{"h":["（3）时代折算机制","(3) Era adjustment"],"p":["从 2026-11-01 起，M3 引入基于年度活跃选手数量的时代折算：\\(f(y,e)=\\min\\left(1,\\frac{\\ln(1+N(y,e))}{\\ln(1+N_{\\mathrm{base}})}\\right)\\)，其中 \\(N(y,e)\\) 为对应年份、对应项目的活跃选手数量，\\(N_{\\mathrm{base}}\\) 为该项目历史活跃人数峰值。对于已经停办的项目，仍采用其历史鼎盛时期作为基准，避免因项目停办而产生不合理的时代优势。","Since 2026-11-01 M3 applies an era factor based on annual active players: \\(f(y,e)=\\min\\left(1,\\frac{\\ln(1+N(y,e))}{\\ln(1+N_{\\mathrm{base}})}\\right)\\), where \\(N(y,e)\\) is the active field for that event and year and \\(N_{\\mathrm{base}}\\) is the event’s historical peak. Retired events keep their peak-year baseline so retirement cannot create an unfair advantage."]},{"h":["（4）早期项目开荒成绩的处理","(4) Pioneer results"],"p":["对于某一地域范围、项目及成绩轨道，在此前完全不存在有效成绩的情况下，首次出现的成绩属于项目初始记录，而非对既有纪录的突破，因此不纳入 M3。该规则分别适用于全球、洲际及国家三个范围：WR 以全球历史成绩为判断依据，CR 以所属洲为判断依据，NR 以所属国家为判断依据。","When a scope, event and track has no earlier valid result, the first entry is an initial record rather than a breakthrough and scores nothing. The rule follows the tier: global for WR, continental for CR, national for NR."]},{"h":["（5）纪录级别的价值差异","(5) Value differences between tiers"],"p":["WR、CR、NR 的基础系数分别为 1.0、0.4 和 0.15。世界纪录代表全球竞技水平的突破，洲际纪录和国家纪录反映相应范围内的成绩提升。客场破纪录同样计分，NR 给 \\(0.15\\)，承认国家纪录是真实突破，但含金量明显低于世界纪录。","The base coefficients for WR, CR and NR are 1.0, 0.4 and 0.15. A world record breaks a global barrier while continental and national records reflect progress in a narrower field. Records count even away from home; NR earns \\(0.15\\) — a real breakthrough but clearly below a world record."]}]},
+    {"id":"m4","h":["M4 · 竞技统治力（权重 14%）","M4 · Competitive dominance (14%)"],"g":"m4","ex":4,"simple":[["评价选手在各项目世界排名前十中的持续竞争能力，以进入世界前十的累计时间及对应名次作为核心指标，并结合年度活跃选手规模和项目系数进行加权。","This dimension evaluates sustained competition in the world top ten of each event, using cumulative time in the top ten and the rank held as core measures, weighted by annual field size and event coefficient."],["该维度同时考察选手的排名高度与维持高水平竞技状态的时间，用于衡量其长期竞技统治力。","It considers both how high a player ranked and how long they sustained that level, measuring long-term dominance."]],"f":["$$M_4=\\sum_e w_e\\sum_{\\mathrm{run}}\\frac{\\mathrm{days}}{365}\\,g(r)\\,f(y)$$","$$g(r)=r^{-1.0}$$","$$f(y)=\\frac{\\ln\\bigl(1+N(y)\\bigr)}{\\ln\\bigl(1+N_{\\mathrm{base}}\\bigr)}$$"],"fn":[["\\(e\\)：统计项目，\\(w_e\\) 为项目系数。","\\(e\\): the event, \\(w_e\\) its coefficient."],["一段：在世界前十里名次不变的一段时间，\\(\\mathrm{days}\\) 为这段天数。","A run is a stretch with unchanged world top-ten rank; \\(\\mathrm{days}\\) is its length."],["\\(r\\)：对应世界名次，\\(g(r)\\) 为名次权重函数。","\\(r\\): world rank, \\(g(r)\\) the rank-weight function."],["\\(N(y)\\)：年份 \\(y\\) 的项目活跃选手数量，\\(N_{\\mathrm{base}}\\) 为基准值。","\\(N(y)\\): active players in year \\(y\\), \\(N_{\\mathrm{base}}\\) the reference count."]],"detail":[{"h":["（1）历史排名数据的重建","(1) Rebuilding ranking history"],"p":["由于 WCA 数据导出中的单次及平均排名主要反映数据快照时的排名状态，无法直接提供完整的历史排名序列，因此需要根据选手历次个人最好成绩的变化重建排名历史。通过依次扫描个人最好成绩的突破记录，按照各时点的有效成绩重新计算世界排名，并维护世界前十名单。当选手排名发生变化时，结束原有排名区间并建立新的区间，以此累计其在不同名次上的实际持有时间。","The WCA export carries only a snapshot of single and average ranks, not a history, so ranking history must be rebuilt from personal-best progression. Scanning each PB improvement, the world order is recomputed and a top-ten list maintained; whenever that list changes, the old run ends and a new one starts, accumulating actual time at each rank."]},{"h":["（2）名次权重与时间累计","(2) Rank weighting and time"],"p":["采用反比例函数 \\(g(r)=1/r\\) 作为名次权重，使世界第一的单位时间得分为世界第十的 10 倍。相较于更陡峭的排名衰减方式，该设计兼顾顶尖排名的价值与长期稳定保持前列的贡献。除综合得分外，模型还保留选手进入世界前十的累计天数及保持世界第一的累计天数，分别记为 \\(d_{10}\\) 和 \\(d_1\\)，用于展示选手的历史排名表现。","The inverse curve \\(g(r)=1/r\\) makes one day at world number one worth ten days at number ten. Gentler than a steeper decay, it balances the value of the top spot against long-term consistency. The raw totals \\(d_{10}\\) and \\(d_1\\) — days in the top ten and at number one — are kept and shown on player pages."]},{"h":["（3）年度竞争规模调整","(3) Annual field adjustment"],"p":["根据各项目年度活跃选手数量进行时代折算。活跃人数越多，代表该项目的竞争参与规模越大，相应的排名成就具有更高的评价价值。当某项目某年度不存在有效参赛选手时，该年度的排名时间不产生得分，避免将缺乏实际竞争的排名状态视为竞技统治力。","An era factor uses each event’s annual active-player count: more players means a deeper field and a more valuable ranking. If an event had no competitors in a given year, its ranking time that year earns nothing, so an empty field cannot be read as dominance."]},{"h":["（4）有效成绩与特殊项目处理","(4) Valid results and special events"],"p":["仅统计正式有效成绩。DNF（-1）、DNS（-2）及无成绩（0）不参与排名计算。对于已经停办的项目，排名累计时间截止至项目停办日期，避免因后续缺乏竞争者而持续获得排名积分。多盲项目需要先将成绩转换为统一的数值形式，再进行成绩比较。被取消的赛事成绩不纳入历史排名重建。","Only valid results count: DNF (−1), DNS (−2) and no result (0) are dropped. Retired events stop at their retirement date so a dead event cannot hand out free tenure. Multiblind results are decoded to a common number before comparison, and cancelled competitions are ignored."]}]},
+    {"id":"m5","h":["M5 · 纪录接近度（权重 6%）","M5 · Proximity to world records (6%)"],"g":"m5","ex":5,"link":["https://wca.cuber.pro/","Kinch 参考榜：wca.cuber.pro"],"simple":[["评价选手当前个人最好成绩与世界纪录之间的相对差距，以 17 个现役项目的世界纪录比值作为统一评价标准，并计算各项目得分的平均值。","This dimension evaluates the relative gap between a player’s current personal bests and the world records, using the ratio in each of the 17 active events on a common scale and averaging the event scores."],["该维度主要反映选手当前竞技水平与世界顶尖水平之间的接近程度，不涉及历史纪录持有或突破贡献。","It reflects how close current performance is to the world elite, without regard to historical record ownership or breakthroughs."]],"f":["$$K=\\frac{1}{17}\\sum_{e=1}^{17}k_e,\\qquad k_e=100\\times\\frac{WR_e}{PB_e},\\qquad s_5=10K$$"],"fn":[["\\(e\\)：17 个现役项目之一。","\\(e\\): one of the 17 active events."],["\\(WR_e\\)：项目 \\(e\\) 的世界纪录，\\(PB_e\\)：选手个人最好成绩。","\\(WR_e\\): world record of event \\(e\\), \\(PB_e\\): the player’s personal best."],["\\(k_e\\)：单项目纪录接近度得分，\\(K\\)：17 项的平均值。","\\(k_e\\): event score, \\(K\\): the mean over 17 events."],["\\(s_5\\)：M5 维度最终得分。","\\(s_5\\): final M5 score."]],"detail":[{"h":["（1）成绩轨道的选取","(1) Track selection"],"p":["不同项目根据其官方排名体系采用相应成绩轨道：多盲、四盲和五盲采用单次成绩；三盲和最少步在单次与平均成绩中选取较优的一项；其余 12 个项目采用平均成绩。当模型切换至单次或平均成绩模式时，按照对应轨道重新计算，但始终以 17 个现役项目作为固定分母。未参加的项目按零分计算，避免因缺少参赛项目而获得更高的平均得分。","Track choice follows each event’s official ranking: multiblind, 4BLD and 5BLD use single; 3BLD and FMC take the better of single and average; the other twelve use average. Switching tracks recomputes accordingly, but the denominator stays at 17 active events so missing events cannot inflate the mean."]},{"h":["（2）固定世界纪录作为评价基准","(2) World record as fixed baseline"],"p":["M5 采用世界纪录作为绝对参照，而非根据本站选手排名进行归一化。单个项目的得分由个人最好成绩与世界纪录的比值直接决定。当选手达到世界纪录水平时，该项目得分为 100；个人最好成绩为世界纪录的两倍时，得分为 50。","M5 uses world records as an absolute reference, not the site leader. Each event score follows directly from the ratio of personal best to world record: reaching the WR scores 100, and a personal best twice as slow scores 50."]},{"h":["（3）得分转换与外部参考","(3) Score conversion and external reference"],"p":["模型最终得分采用 \\(s_5=10K\\) 进行转换，使其显示值与常用的 0—1000 维度分制保持一致。其中 \\(K\\) 除以 10 即可得到对应的 0—100 Kinch 值，可用于与外部参考榜单比较。本站采用 2026-10-15 的导出，比参考站新约 10 个月，期间 WR 和 PB 都在变，合计差 1 分左右属于正常。","The final score uses \\(s_5=10K\\) to match the site’s 0–1000 scale. Dividing \\(K\\) by 10 recovers the 0–100 Kinch value for comparison with external boards. This site uses the 2026-10-15 export, about ten months newer than the reference, so a one-point difference is expected."]},{"h":["（4）评价范围与权重设置","(4) Scope and weight"],"p":["M5 仅反映当前成绩水平，不包含选手在过去的纪录持有时间、历史排名或突破幅度。因此，该维度具有明显的时间截面属性。考虑到其与 M1、M4 和 M6 在评价对象上的区别，M5 主要作为当前竞技实力的补充指标，权重设定为 6%，低于历史成就类维度。","M5 reflects only current performance — no holding time, ranking history or breakthrough margin — so it is a time cross-section. Distinct from M1, M4 and M6, it serves as a supplement for current strength and carries a 6% weight, below the historical achievement dimensions."]}]},
+    {"id":"m6","h":["M6 · 纪录突破幅度（权重 8%）","M6 · Record breakthrough margin (8%)"],"g":"m6","ex":6,"simple":[["评价选手刷新世界纪录时对项目历史成绩水平的实际推进幅度。以纪录刷新前后的相对成绩变化为基础，并结合项目历史突破幅度及五年时代区间进行标准化处理。","This dimension measures how far a player actually pushed an event when breaking a world record. It starts from the relative change in the result and normalises against the event’s historical gains and a five-year era."],["该维度主要衡量选手对人类竞技水平边界的推进贡献，而非单纯统计世界纪录刷新次数。","It measures the contribution to pushing back the frontier of human performance, not simply the number of world records broken."]],"f":["$$M_6=\\sum_i\\min\\left(\\frac{\\mathrm{rawNorm}_i}{\\mathrm{eraMedian}},\\,5\\right)$$","$$\\mathrm{rawNorm}_i=\\frac{\\min\\left(\\ln\\frac{v_{\\mathrm{prev}}}{v_{\\mathrm{next}}},\\,0.5\\right)}{\\mathrm{ref}_i}$$","$$\\mathrm{ref}_i=\\text{该项目此前 WR 刷新增益的滚动中位数},\\qquad \\mathrm{eraMedian}=\\text{五年纪元内的增益中位数}$$"],"fn":[["\\(i\\)：每一次有效 WR 刷新。","\\(i\\): each valid world-record break."],["\\(v_{\\mathrm{prev}}\\)、\\(v_{\\mathrm{next}}\\)：刷新前后的成绩。","\\(v_{\\mathrm{prev}}\\), \\(v_{\\mathrm{next}}\\): results before and after the break."],["\\(\\mathrm{ref}_i\\)：该项目此前 WR 刷新幅度的滚动中位数。","\\(\\mathrm{ref}_i\\): rolling median of earlier gains in that event."],["\\(\\mathrm{eraMedian}\\)：所在五年纪元的中位数；\\(\\mathrm{rawNorm}_i\\)：经历史基准调整后的突破幅度。","\\(\\mathrm{eraMedian}\\): median of the five-year era; \\(\\mathrm{rawNorm}_i\\): gain adjusted by the event baseline."]],"detail":[{"h":["（1）纪录突破幅度的计算","(1) Computing the margin"],"p":["以世界纪录刷新前后的成绩变化计算相对突破幅度：\\(\\Delta_i=\\ln\\left(\\frac{v_{\\mathrm{prev}}}{v_{\\mathrm{next}}}\\right)\\)。对于时间类及最少步项目，成绩数值越低代表表现越好，因此刷新前后的比值能够反映成绩提升的相对幅度。采用对数形式计算，可以降低不同成绩量级之间的差异，使不同项目的纪录突破具有可比较的基础。","The relative margin is \\(\\Delta_i=\\ln\\left(\\frac{v_{\\mathrm{prev}}}{v_{\\mathrm{next}}}\\right)\\). For time and move-count events a lower number is better, so the ratio captures the relative improvement. The logarithm reduces differences in scale so gains across events become comparable."]},{"h":["（2）项目历史基准标准化","(2) Normalising by event history"],"p":["不同魔方项目的成绩提升空间存在明显差异，不能直接比较原始突破幅度。因此首先使用该项目此前世界纪录刷新幅度的滚动中位数作为参考值，对每次突破进行标准化：\\(\\mathrm{rawNorm}_i=\\frac{\\min(\\Delta_i,0.5)}{\\mathrm{ref}_i}\\)。该处理反映某次突破相对于该项目历史典型突破水平的大小；对于缺乏历史数据的初始情况，采用 1 个标准单位作为参考基准。","Events differ in how much headroom they have, so raw gains cannot be compared directly. Each gain is standardised by the rolling median of earlier gains in that event: \\(\\mathrm{rawNorm}_i=\\frac{\\min(\\Delta_i,0.5)}{\\mathrm{ref}_i}\\). This shows a gain relative to what is typical for the event; with no history, one unit is used as the baseline."]},{"h":["（3）时代差异标准化","(3) Normalising by era"],"p":["考虑到魔方项目在不同历史时期的技术发展水平和纪录提升空间存在差异，进一步按照五年为一个纪元，对标准化突破幅度进行调整。以对应五年纪元内的突破幅度中位数作为时代基准：\\(M_{6,i}^{*}=\\frac{\\mathrm{rawNorm}_i}{\\mathrm{eraMedian}}\\)。通过该处理，使不同年代的典型纪录突破具有相近的评价尺度，降低早期纪录提升空间较大所带来的系统性优势。","Techniques and headroom differ across eras, so standardised gains are further adjusted in five-year eras. Dividing by the era median, \\(M_{6,i}^{*}=\\frac{\\mathrm{rawNorm}_i}{\\mathrm{eraMedian}}\\), gives typical breaks in any decade a similar scale and removes the systematic advantage of early, high-headroom years."]},{"h":["（4）极端突破值限制","(4) Capping extreme values"],"p":["模型设置两级上限：原始对数突破幅度上限为 0.5，用于限制异常成绩变化对计算结果的影响；标准化后的单次突破得分上限为 5，用于避免个别极端突破对选手总分产生过度影响。上述限制分别作用于原始突破幅度及最终标准化得分。自我刷新同样计分，不根据竞争人数额外折算。","Two caps apply: the raw logarithmic gain is capped at 0.5 to absorb anomalous results, and the standardised single-break score at 5 so one extreme event cannot dominate. The caps act on the raw gain and the final score respectively. Self-refreshes count too, with no extra field discount."]},{"h":["（5）成绩统一与统计范围","(5) Common result scale and scope"],"p":["为保证不同项目之间的计算一致性，首先将成绩统一转换为数值越小、竞技表现越好的形式：时间类项目统一使用厘秒，最少步项目使用步数，多盲项目转换为统一的成本值 \\(cost=(99-\\text{solved})\\times100000+\\text{seconds}\\)。M6 仅统计世界纪录的历史刷新链条，不纳入洲际纪录和国家纪录，因为后两者的突破幅度受到地域竞争规模的显著影响，不适合作为衡量人类整体竞技水平推进程度的统一标准。","All results are folded into a smaller-is-better scale: centiseconds for time, moves for fewest moves, and a cost value for multiblind, \\(cost=(99-\\text{solved})\\times100000+\\text{seconds}\\). Only world-record chains count; continental and national margins depend too much on regional field depth to serve as a common measure of human progress."]}]},
     {
       id: 'weights', h: ['维度权重与合成', 'Dimension weights'], g: 'weights', ex: 'w',
       simple: ['权重按三条标准定：信息量、抗刷分、覆盖度。M1 是主币（42%），M2 次之（20%），M4 给 14%，M3 只覆盖锦标赛但含金量高给 10%，M6 只有 281 人能得分给 8%，M5 是截面快照给 6%。六者之和恒为 1，页面顶部可以实时调整。',
@@ -3321,26 +3148,88 @@
     return feliksDim(en, kind);
   }
 
+  /* 2026-12-13：按用户提供的学术范本重排维度说明 —— 每章三段：
+     1 简要原理 / 2 计算公式 / 3 详细介绍（带编号小标题）。
+     新章节（overview + M1–M6）用新数据形态（simple 多段、fn 为“其中”列表、detail 为 {h,p}）；
+     辅助三章（weights / uncertainty / dataprep）沿用旧形态，这里做兼容分支。 */
+  function isNewStyle(s) { return Array.isArray(s.simple) && Array.isArray(s.simple[0]); }
+
+  /* 范本末尾的综合评价总表：六维一句话概括 + 权重 */
+  const SUM_ROWS = [
+    ['M1', '纪录持有与历史影响', 'Record ownership and historical impact', '42%'],
+    ['M2', '锦标赛领奖台与赛事荣誉', 'Championship podiums and event honours', '20%'],
+    ['M3', '重大赛事中的纪录突破', 'Record breakthroughs at major competitions', '10%'],
+    ['M4', '长期世界排名与竞技统治力', 'Long-term world ranking and competitive dominance', '14%'],
+    ['M5', '当前成绩与世界纪录的接近程度', 'Proximity of current results to world records', '6%'],
+    ['M6', '世界纪录突破幅度与历史推进贡献', 'World-record breakthrough margin and historical progress', '8%']
+  ];
+  function summaryTableHtml(en) {
+    let h = '<div class="md-summary"><h3 class="md-h3"><span class="md-h3-n">4</span>' +
+      esc(en ? 'Comprehensive evaluation' : '综合评价') + '</h3>' +
+      '<table class="data mini md-sum-tb"><thead><tr>' +
+      '<th scope="col">' + esc(en ? 'Dimension' : '维度') + '</th>' +
+      '<th scope="col">' + esc(en ? 'What it measures' : '评价内容') + '</th>' +
+      '<th scope="col" class="num">' + esc(en ? 'Weight' : '权重') + '</th></tr></thead><tbody>';
+    SUM_ROWS.forEach(function (r) {
+      h += '<tr><td><b>' + r[0] + '</b></td><td>' + esc(en ? r[2] : r[1]) + '</td><td class="num">' + r[3] + '</td></tr>';
+    });
+    h += '<tr class="md-sum-total"><td><b>' + esc(en ? 'Total' : '合计') + '</b></td><td>' +
+      esc(en ? 'Six-dimension composite evaluation' : '六维综合评价') + '</td><td class="num">100%</td></tr>';
+    h += '</tbody></table></div>';
+    return h;
+  }
+
   function mdSectionHtml(s, en, state) {
+    const nz = isNewStyle(s);
     let h = '<section class="card reveal md-sec" id="md-' + s.id + '">';
     h += '<div class="md-sec-head"><span class="md-sec-ic">' + Ic.glyph('book') + '</span><h2>' + s.h[en ? 1 : 0] + '</h2></div>';
-    /* 2026-12-13：简约原理与详情介绍合成一页。简约原理固定在首行，公式、符号注释和详细解释紧随其后。 */
-    h += '<div class="md-block md-lead"><p><span class="md-lead-tag">' + esc(t('md.simple')) + '</span>' +
-      mdInline(s.simple[en ? 1 : 0]) + '</p></div>';
-    h += '<div class="md-block md-detail">';
+
+    /* 1 简要原理 */
+    h += '<div class="md-block md-part md-lead"><h3 class="md-h3"><span class="md-h3-n">1</span>' +
+      esc(t('md.brief')) + '</h3>';
+    const simples = nz ? s.simple : [s.simple];
+    simples.forEach(function (p) { h += '<p>' + mdInline(p[en ? 1 : 0]) + '</p>'; });
+    h += '</div>';
+
+    /* 2 计算公式 */
+    h += '<div class="md-block md-part"><h3 class="md-h3"><span class="md-h3-n">2</span>' +
+      esc(t('md.formula')) + '</h3>';
     (s.f || []).forEach(function (f, i) {
-      h += '<div class="fml">' + f + '</div>' + fmlNote((s.fn || [])[i], en);
+      h += '<div class="fml">' + f + '</div>';
+      if (!nz && (s.fn || [])[i]) h += fmlNote(s.fn[i], en);
     });
-    (s.detail || []).forEach(function (d) { h += '<p>' + mdInline(d[en ? 1 : 0]) + '</p>'; });
+    if (nz && (s.fn || []).length) {
+      h += '<div class="md-where fml-note"><b>' + esc(t('md.where')) + '</b><ul>';
+      s.fn.forEach(function (n) { h += '<li>' + mdInline(n[en ? 1 : 0]) + '</li>'; });
+      h += '</ul></div>';
+    }
+    h += '</div>';
+
+    /* 3 详细介绍 */
+    h += '<div class="md-block md-part md-detail"><h3 class="md-h3"><span class="md-h3-n">3</span>' +
+      esc(t('md.detailBody')) + '</h3>';
+    (s.detail || []).forEach(function (d) {
+      if (nz && d && d.h) {
+        h += '<p class="md-item"><b class="md-item-h">' + mdInline(d.h[en ? 1 : 0]) + '</b>' +
+          mdInline(d.p[en ? 1 : 0]) + '</p>';
+      } else if (nz && d && d.p) {
+        h += '<p>' + mdInline(d.p[en ? 1 : 0]) + '</p>';
+      } else {
+        h += '<p>' + mdInline(d[en ? 1 : 0]) + '</p>';
+      }
+    });
     if (s.warn) h += '<div class="warnbox"><b>' + esc(t('md.warn')) + '</b> ' + mdInline(s.warn[en ? 1 : 0]) + '</div>';
     h += '</div>';
-    /* 2026-11-30：算例分散到各章 —— 总览只留加权合成（'sum'），
-       M1–M6 各章挂自己的逐维展开（1–6），权重/敏感/口径三章各挂 'w'/'u'/'d'。 */
+
+    /* 综合评价表（总览章，范本末尾那张表） */
+    if (s.summary) h += summaryTableHtml(en);
+
+    /* 算例：总览只留加权合成（'sum'），M1–M6 各章挂自己的逐项展开，
+       权重/敏感/口径三章各挂 'w'/'u'/'d'。 */
     if (s.ex) h += feliksExample(en, s.ex);
-    /* 外部参考链接（目前只有 M5 的 Kinch 参考榜）：opt-in，只有章节自己声明才渲染 */
     if (s.link) {
       h += '<p class="md-ext"><a href="' + esc(s.link[0]) + '" target="_blank" rel="noopener">' +
-        esc(s.link[1]) + ' ↗</a></p>';
+        esc(s.link[1]) + '</a></p>';
     }
     if (s.g) {
       const grp = Pm.meta.filter(function (x) { return x.g === s.g; })[0];

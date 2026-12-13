@@ -351,6 +351,7 @@
     'md.weightsNote': '「权重恢复默认」回到定稿权重（M1 45 / M3 20 / M2 15 / M4 15 / M6 4 / M5 1）；「平均分配」把六维各设为 16.7%；改动只保存在本机，不影响他人的在线版本。',
     'md.note': '说明', 'md.basis': '数学依据', 'md.warn': '注意',
     'md.simple': '简约原理', 'md.detail': '详情介绍', 'md.params': '可调参数',
+    'md.brief': '简要原理', 'md.formula': '计算公式', 'md.detailBody': '详细介绍', 'md.where': '其中：',
     'md.colors': '模块配色', 'md.colorsHint': '六个维度的主色可在此自定义，立即生效并保存在本机（色条、堆叠图、雷达图都会同步）。', 'md.colorsOk': '配色已更新',
     'md.countryColors': '国家配色', 'md.countryColorsHint': '分数演进图与纪录时间轴按国籍取色。可在此逐国改成任意颜色，立即生效并保存在本机；未列出的国家按国码稳定自动取色。中国默认已加深，避免与国旗红混在一起。', 'md.countryColorsOk': '国旗配色已更新', 'md.paramsHint': '修改后点击「应用」立即重算全部榜单；「恢复默认」回到模型定稿 v1.0 的取值。',
     /* ---- 参数设置页重排后新增的文案（第十三轮） ---- */
@@ -743,6 +744,7 @@
     'md.weightsNote': '"Reset weights" returns to the frozen weights (M1 45 / M3 20 / M2 15 / M4 15 / M6 4 / M5 1); "Distribute evenly" sets all six to 16.7%. Changes are stored locally only.',
     'md.note': 'Note', 'md.basis': 'Mathematical basis', 'md.warn': 'Caution',
     'md.simple': 'Concise', 'md.detail': 'In detail', 'md.params': 'Tunable parameters',
+    'md.brief': 'Brief principle', 'md.formula': 'Formula', 'md.detailBody': 'In detail', 'md.where': 'Where:',
     'md.colors': 'Module colours', 'md.colorsHint': 'Customise the six dimension colours here; changes apply instantly and are stored locally (bars, stacks and radar all follow).', 'md.colorsOk': 'Colours updated',
     'md.countryColors': 'Country colours', 'md.countryColorsHint': 'The score evolution and record timeline colour each bar by nationality. Set any country to any colour here — changes apply instantly and are stored locally; countries not listed get a stable colour from their code. China defaults to a darker red so it does not blend into its own flag.', 'md.countryColorsOk': 'Country colours updated', 'md.paramsHint': 'Click Apply to recompute every ranking; Reset returns to the values of model v1.0.',
     'pz.weightsSub': 'The six weights always add up to 100%: use the −/+ steppers or type a percentage and the other dimensions rescale proportionally, re-ranking every board immediately.',
