@@ -941,14 +941,18 @@
 
   /* ---------- URL 状态同步 ----------
      把三个榜单页的关键筛选写回 hash query，使「分享当前视图」得到真正一致的页面。
-     只在值变化时替换 history（replaceState），不产生新历史记录，也不触发 hashchange。 */
+     只在值变化时替换 history（replaceState），不产生新历史记录，也不触发 hashchange。
+     ★ 2026-12-13：「性别 / 成绩口径要点两次才生效」的根因就在这里 ——
+       replaceState 改了 hash 却**没有更新 hashConsumed**，于是下一次 render 判定
+       「hash 变新了（fresh）」→ applyRouteQuery 用 URL 里的旧值把用户刚点的选择覆盖掉，
+       第一次点击等于白点；再点一次时 hash 已被消费，才生效。
+       （所以表现为「有时候要点两次」，且只在某个键第一次进入 URL 之后出现。）
+       修法两条：① next 完全按当前 state 重建，不再继承 q 里已经过期的键；
+                 ② 自己写进 URL 的 hash 立即标记为已消费。 */
   let urlSyncGuard = false;
   function syncStateUrl(route, q) {
     if (route !== 'rank' && route !== 'timeline' && route !== 'topics') return;
     const next = {};
-    ['g', 'country', 'gender', 'type', 'tab'].forEach(function (k) {
-      if (q[k]) next[k] = q[k];
-    });
     if (state.group && state.group !== 'all') next.g = state.group;
     else if (state.evSel && state.evSel.length === 1) next.g = state.evSel[0];
     if (state.geo) next.country = state.geo;
@@ -959,7 +963,8 @@
       return encodeURIComponent(k) + '=' + encodeURIComponent(next[k]);
     }).join('&');
     const base = '#/' + route + (qs ? '?' + qs : '');
-    if (location.hash === base) return;
+    if (location.hash === base) { hashConsumed = base; return; }
+    hashConsumed = base;   /* 我们自己写的 URL 就是「已消费」的，别让下一次 render 再解析它 */
     urlSyncGuard = true;
     try { history.replaceState(null, '', location.pathname + location.search + base); } catch (e) { }
     setTimeout(function () { urlSyncGuard = false; }, 0);
@@ -970,6 +975,8 @@
     const r = parseHash();
     const route = r.seg[0] || 'home';
     const prev = lastRoute;
+    /* 离开选手页 → 六维雷达的「按项目 / 区域筛选」恢复全部（用户要求） */
+    if (route !== 'player' && P.radarReset) P.radarReset();
     if (route === 'model' && r.anchor) state.mdSection = r.anchor;
     applyRouteQuery(route, r.q, location.hash || '');
     if (!urlSyncGuard) syncStateUrl(route, r.q);

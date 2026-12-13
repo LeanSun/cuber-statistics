@@ -536,6 +536,11 @@ ok(hASingle.indexOf(t('top.typeNote')) >= 0, '成绩口径切换后有该页口�
   ok(/metaKey \|\| e\.ctrlKey/.test(appSrc) && /cmdPalette/.test(appSrc), 'Cmd+K 命令面板已接入');
   ok(/data-share/.test(appSrc) && /clipboard\.writeText/.test(appSrc), '分享链接复制已接入');
   ok(/syncStateUrl/.test(appSrc) && /replaceState/.test(appSrc), 'URL 状态同步用 replaceState（无历史污染）');
+  /* 2026-12-13：自己写进 URL 的 hash 必须立即算「已消费」，
+     否则下一次 render 会把 URL 里的旧值重新套回 state
+     → 筛选条「性别 / 成绩口径」第一次点击被覆盖、要点两次才生效。 */
+  ok(/hashConsumed = base;   \/\* 我们自己写的 URL 就是「已消费」/.test(appSrc),
+    'replaceState 后同步标记 hashConsumed（修「筛选要点两次」）');
   ok(/\[data-cohort\]/.test(appSrc), '同代筛选 data-cohort 已进事件委托');
   const coreSrc = fs.readFileSync(path.join(ROOT, 'js/pages-core.js'), 'utf8');
   ok(/feat\.women|href: '#\/rank\?gender=F'/.test(coreSrc), '女子榜快捷入口已加');
@@ -744,11 +749,14 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
       '雷达区域 chip 与项目多选图标已渲染');
     ok(/P\.radarPick = function/.test(psrc) && /__ecSpec = \{ type: 'radar'/.test(psrc),
       '筛选变更原地重画雷达并写回 __ecSpec（主题切换不丢筛选）');
-    /* 切换筛选的过渡：rAF 逐帧把「真实值 + 逐轴满分」一起插值
-       —— ECharts 的 radar 只补间 symbol，直接 setOption 会出现「面先跳、点后追」 */
+    /* 切换筛选的过渡：rAF 逐帧把「显示比例 + 逐轴满分」一起插值
+       —— ECharts 的 radar 只补间 symbol，直接 setOption 会出现「面先跳、点后追」；
+       插值做在显示比例 d 上（dispRatio/ratioVal），否则超满分区间被软压缩，
+       会出现「先卡住、随后突然缩到底」的非匀速观感（2026-12-13 用户反馈）。 */
     ok(/function drawRadar\(el, sp, vals, mx\)/.test(psrc) && /o\.animation = false/.test(psrc) &&
-      /toV\.map\(function \(v, i\) \{ return fromV\[i\] \+ \(v - fromV\[i\]\) \* e; \}\)/.test(psrc),
-      '筛选切换逐帧插值（多边形与顶点同步过渡）');
+      /function dispRatio\(v, mx\)/.test(psrc) && /function ratioVal\(d, mx\)/.test(psrc) &&
+      /const dFrom = fromV\.map\(function \(v, i\) \{ return dispRatio\(v, fromM\[i\]\); \}\)/.test(psrc),
+      '筛选切换按显示比例逐帧匀速插值（多边形与顶点同步过渡）');
     ok(/data-radarpre="/.test(psrc) && /radarPresetHTML/.test(psrc) &&
       /PRESET_GROUPS/.test(psrc),
       '雷达快捷分组（正阶组 / 盲拧组 / 异型组 / 已停办）已渲染');
@@ -756,13 +764,13 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
     ok(/\.radar-presets\{display:flex;flex-direction:row/.test(cssR) &&
       /\.radar-presets \.radar-pre\.on/.test(cssR),
       '快捷分组横排单行贴在雷达上方并有选中态');
-    /* 项目图标栏：雷达左侧 3 列 × 8 行、34px；窄屏改回单行横滑 */
-    ok(/\.radar-ev-grid\{display:grid;grid-template-columns:repeat\(3,34px\);grid-template-rows:repeat\(8,34px\)/
+    /* 项目图标栏：雷达左侧 4 列 × 6 行、46px；窄屏改回单行横滑 */
+    ok(/\.radar-ev-grid\{display:grid;grid-template-columns:repeat\(4,46px\);grid-template-rows:repeat\(6,46px\)/
       .test(cssR) && /grid-auto-flow:column/.test(cssR),
-      '项目图标栏在雷达左侧按 3 列 × 8 行排布');
-    ok(/\.radar-bar \.ev-tab\.ev-sm\{width:34px;height:34px/.test(cssR) &&
-      /\.radar-bar \.ev-tab\.ev-sm \.ev-ic\{width:23px/.test(cssR),
-      '项目图标加大到 34px（字形 23px）');
+      '项目图标栏在雷达左侧按 4 列 × 6 行排布');
+    ok(/\.radar-bar \.ev-tab\.ev-sm\{width:46px;height:46px/.test(cssR) &&
+      /\.radar-bar \.ev-tab\.ev-sm \.ev-ic\{width:31px/.test(cssR),
+      '项目图标加大到 46×46px（字形 31px）');
     ok(/data-radarpre='/.test(psrc) === false && /h \+= radarPresetHTML\(\);/.test(psrc),
       '预设条渲染在 .cmp-radar-wrap 之前（雷达上方）');
     /* 姓名 → 粗饼；WCA 徽标 → WCA 官网（2026-12-13 按用户要求拆分） */
@@ -775,9 +783,15 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
     ok(fs.existsSync(path.join(ROOT, 'vendor/wca-logo.svg')), 'WCA logo 已随仓库提供（不依赖站外资源）');
     ok(/\.player-hero-info \.pcard-h1\{[^}]*margin-bottom:18px/.test(cssR),
       '姓名与国籍 / ID / 性别行之间留 18px 间隙');
-    /* 筛选切换：900ms 匀速（去掉 cubicOut，用户要求「放慢 + 匀速」） */
-    ok(/const dur = 900/.test(psrc) && /const e = pgs;/.test(psrc),
-      '雷达切换过渡 900ms 匀速（线性插值，无缓动）');
+    /* 筛选切换：1200ms 匀速（去掉缓动，用户要求「放慢 + 匀速」） */
+    ok(/const dur = 1200/.test(psrc) && /const e = pgs;/.test(psrc),
+      '雷达切换过渡 1200ms 匀速（线性插值，无缓动）');
+    /* 未参加的项目 → 零分（不再悄悄退回生涯分） */
+    ok(/if \(!se\) return null;/.test(psrc) && /返回全 0/.test(psrc),
+      '筛到未参加的项目时雷达归零（而不是退回生涯六维分）');
+    /* 离开选手页恢复「全部项目 + 世界」 */
+    ok(/P\.radarReset = function/.test(psrc) && /route !== 'player' && P\.radarReset/.test(asrc),
+      '离开选手页后雷达筛选恢复全部');
     const cssSrc = fs.readFileSync(path.join(ROOT, 'css/style.css'), 'utf8');
     ok(/\.player-hero\{[^}]*height:500px/.test(cssSrc), '选手页双栏卡高固定 500px');
     ok(/\.player-hero-info \.hero-core\{flex:1;min-height:0/.test(cssSrc),

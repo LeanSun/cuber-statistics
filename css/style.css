@@ -2426,20 +2426,22 @@ html[lang="en"] .boot-card .en-only{display:inline}
   transition:background .16s ease,border-color .16s ease,color .16s ease}
 .radar-presets .radar-pre:hover{border-color:var(--accent);color:var(--accent)}
 .radar-presets .radar-pre.on{background:var(--accent);border-color:var(--accent);color:#fff}
-/* 左侧项目栏：竖排 112px（= 3×34 + 2×5），「全部项目」按钮压在网格上方兼作栏标题。
-   高度 8×34 + 7×5 = 307，加按钮 26 + 间距 6 = 339 < 雷达容器 405，不会撑高卡片。 */
-.radar-bar{display:flex;flex-direction:column;gap:6px;flex:none;align-self:center;width:112px;min-width:0}
+/* 左侧项目栏（2026-12-13 末二版重排）：图标 34 → 46px，一列 8 个会超过 405 高的容器，
+   所以由 3 列 × 8 行改为 **4 列 × 6 行**（列优先填充 → 22 项排成 6/6/6/4）。
+   栏宽 = 4×46 + 3×6 = 202，高 = 6×46 + 5×6 = 306，加「全部项目」按钮 26 + 间距 6 = 338 < 405。
+   ⚠ 列数改了一并改 .radar-ev-grid / .radar-bar 的宽度，窄屏那条横滑的 repeat() 也要改。 */
+.radar-bar{display:flex;flex-direction:column;gap:6px;flex:none;align-self:center;width:202px;min-width:0}
 .radar-bar .ev-all{flex:none;width:100%;height:26px;border:1px solid var(--border-2);background:transparent;
   color:var(--text-2);border-radius:8px;padding:0 4px;font-size:11px;font-weight:600;cursor:pointer;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   transition:background .16s,color .16s,border-color .16s}
 .radar-bar .ev-all:hover{border-color:var(--accent);color:var(--accent)}
 .radar-bar .ev-all.on{background:var(--accent);border-color:var(--accent);color:#fff}
-.radar-ev-grid{display:grid;grid-template-columns:repeat(3,34px);grid-template-rows:repeat(8,34px);
-  grid-auto-flow:column;gap:5px}
-/* 项目图标：28 → 34px（用户要求「图标加大」），内部字形 18 → 23px */
-.radar-bar .ev-tab.ev-sm{width:34px;height:34px;border-width:1px;border-radius:8px;flex:none}
-.radar-bar .ev-tab.ev-sm .ev-ic{width:23px;height:23px;font-size:23px}
+.radar-ev-grid{display:grid;grid-template-columns:repeat(4,46px);grid-template-rows:repeat(6,46px);
+  grid-auto-flow:column;gap:6px}
+/* 项目图标：34 → 46px（用户要求「图标加大到 46×46」），内部字形 23 → 31px */
+.radar-bar .ev-tab.ev-sm{width:46px;height:46px;border-width:1px;border-radius:10px;flex:none}
+.radar-bar .ev-tab.ev-sm .ev-ic{width:31px;height:31px;font-size:31px}
 /* 雷达容器高度已由 grid 的 minmax(0,1fr) + .card{height:100%} 精确决定，
    这里只去掉 .cmp-radar-wrap 的上下 10px 内边距（否则容器会超出可用高）。 */
 .player-hero-radar .cmp-radar-wrap{padding:0}
@@ -2477,22 +2479,32 @@ html[lang="en"] .boot-card .en-only{display:inline}
 .player-hero-info .pid-rank .pr-val{font-size:12px;gap:1px}
 .player-hero-info .pid-rank .pr-val i{font-size:10px}
 .player-hero-info .pid-rank .pr-sub{display:none}  /* 国旗已表达国家，窄胶囊不再塞文字 */
+/* 中宽度（961–1180）：双栏保留，但左侧项目栏退回 3 列 × 8 行 / 34px。
+   46px × 4 列要占 202px，这个区间里雷达画布只剩 300–420px 宽，
+   左右轴名会被裁掉（实测 1024 下「领奖台」「大赛表现」都被切）。
+   双栏首屏是用户明确要的，所以这里收窄图标栏而不是改成单列。 */
+@media (min-width:961px) and (max-width:1180px){
+  .radar-bar{width:112px}
+  .radar-ev-grid{grid-template-columns:repeat(3,34px);grid-template-rows:repeat(8,34px);gap:5px}
+  .radar-bar .ev-tab.ev-sm{width:34px;height:34px;border-radius:8px}
+  .radar-bar .ev-tab.ev-sm .ev-ic{width:23px;height:23px;font-size:23px}
+}
 @media (max-width:960px){
   /* 单列时两卡各占一行，固定 800 高会把两卡都压扁 → 放开高度，各按内容自然展开 */
   .player-hero{grid-template-columns:1fr;height:auto}
   .player-hero>.card{height:auto;overflow:visible}
-  .player-hero-radar{order:-1;min-height:calc(430px + 92px)}  /* 窄屏雷达优先且降高 */
+  .player-hero-radar{order:-1;min-height:calc(430px + 104px)}  /* 窄屏雷达优先且降高（项目图标 46px 比 34px 多占 12） */
   /* ⚠ 列方向时 flex:1 作用在**高度**上，宽度由 align-items 决定：
      靠 center 会让 .pk-radar-wrap 收缩到内容宽（.ec 是 width:100% → 解析成 0）。
      这里显式 stretch + width:100%，否则窄屏雷达画布宽度为 0、整图空白。 */
   .player-hero-radar .cmp-radar-wrap{flex-direction:column;gap:6px;align-items:stretch}
   .player-hero-radar .pk-radar-wrap{width:100%;flex:none}
-  /* 窄屏没有左侧竖栏的空间：项目栏改回雷达上方单行横滑（34px 图标一行放不下就滑，
+  /* 窄屏没有左侧竖栏的空间：项目栏改回雷达上方单行横滑（46px 图标一行放不下就滑，
      不换行、不额外占多行高度） */
   .player-hero-radar .radar-bar{width:100%;align-self:stretch}
   .player-hero-radar .radar-bar .ev-all{width:auto;padding:0 10px;align-self:flex-start}
-  .player-hero-radar .radar-ev-grid{grid-template-columns:repeat(21,34px);grid-template-rows:34px;
-    grid-auto-flow:column;justify-content:start;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+  .player-hero-radar .radar-ev-grid{grid-template-columns:repeat(22,46px);grid-template-rows:46px;
+    gap:6px;grid-auto-flow:column;justify-content:start;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
   .player-hero-radar .radar-ev-grid::-webkit-scrollbar{height:0}
   .player-hero-radar .radar-presets{justify-content:flex-start;flex-wrap:nowrap}
   /* 窄屏 card-head 会换行：让区域 chips 独占第二行靠左，

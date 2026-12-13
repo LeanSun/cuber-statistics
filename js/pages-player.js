@@ -64,16 +64,18 @@
   function radarDims(p, evs) {
     if (!evs || !evs.length) return MOD.map(function (k) { return (p.six && p.six[k]) || 0; });
     const se = p.sixEv;
+    /* p.sixEv 整个缺失（分片没到 / 老数据）→ null：调用方退回生涯分，分子分母同口径。
+       有 sixEv 但所选项目里一个都没参加 → **返回全 0**（不是 null、也不是生涯分）：
+       以前这里返回 null，于是「筛到没参加过的项目」时分子悄悄退回生涯分，
+       图形仍显示满格六边形，与「外环＝该项目第 10 名」的分母完全对不上。 */
     if (!se) return null;
     const out = [0, 0, 0, 0, 0, 0];
-    let hit = 0;
     for (let i = 0; i < evs.length; i++) {
       const a = se[evs[i]];
       if (!a) continue;
-      hit++;
       for (let d = 0; d < 6; d++) out[d] += (a[d] || 0);
     }
-    return hit ? out : null;
+    return out;
   }
   function radarScopeKey(p, scope) {
     if (scope === 'country') return 'c:' + p.country;
@@ -136,10 +138,12 @@
       btn('country', countryName(p.country)) +
       '</div>';
   }
-  /* 项目多选栏（2026-12-13 末版：从雷达上方挪到雷达**左侧**）：
-     竖向 3 列 × 8 行（grid-auto-flow:column，列优先填充，21 个项目自然排成 8/8/5），
-     图标 34px。「全部项目」按钮横跨整条栏宽压在网格上方，兼作栏标题
-     （选中若干项时显示「已选 n 项」）。停办项目一并列出、可悬停看名。 */
+  /* 项目多选栏（2026-12-13 末二版：从雷达上方挪到雷达**左侧**）：
+     竖向 4 列 × 6 行（grid-auto-flow:column，列优先填充，22 个项目自然排成 6/6/6/4），
+     图标 46px（3 列 × 8 行配 46px 会超出 405 高的容器，故由 3×8 改 4×6）。
+     「全部项目」按钮横跨整条栏宽压在网格上方，兼作栏标题
+     （选中若干项时显示「已选 n 项」）。停办项目一并列出、可悬停看名。
+     中宽度（961–1180）退回 3 列 × 8 行 / 34px，避免挤掉雷达画布裁轴名。 */
   function radarEvHTML() {
     const evs = RADAR_F.evs;
     let h = '<div class="radar-bar">';
@@ -181,18 +185,40 @@
   /* 筛选切换的过渡：多边形与顶点必须一起走。
      ⚠ ECharts 的 radar 在 setOption 时**只补间 symbol，line/area 直接跳到终值**，
        所以「直接 setOption 到最终形状」看起来就是「面先变、点随后追」。
-       这里改成和入场生长同一套办法：rAF 逐帧把「真实值 + 逐轴满分」一起线性插值，
+       这里改成和入场生长同一套办法：rAF 逐帧把「真实值 + 逐轴满分」一起插值，
        每帧重建整条 option 并关掉 ECharts 自身动画 —— 面、线、点、外环同步变化。
-     2026-12-13 末版：用户要求「放慢 + 匀速」→ 900ms **线性**（原来是 520ms cubicOut，
-       起步猛、收尾拖，视觉上像「先冲一下再磨」）。 */
-  /* 雷达半径：桌面 64%（410 高、~700 宽的画布很饱满）；
+     ★ 2026-12-13 末二版（用户报「1000→0 先很慢、随后突然飞快缩到 0」）：
+       插值必须做在**画出来的比例**上，不能直接插值真实分数。
+       charts.js 对超满分的轴做了软压缩：
+         r = v / 满分；r ≤ 1 → 画到 r；r > 1 → 画到 1 + (cap−1)·min(1, (r−1)/(OVER−1))
+       所以超满分区间被压成 ~6 倍斜率。直接线性插值 v（例如 2058 → 0）时，
+       前半段 r 还在 1 以上 → 图形几乎不动，直到 v 掉回满分以下才开始真动，
+       视觉上就是「先卡住、然后突然一下缩到底」。现在改为：
+       起止点各自先把 (v, 满分) 换算成显示比例 d，对 d 做线性插值（视觉匀速），
+       每帧再用反函数把 d 还原成 (v, 满分) 交给 charts.js —— 图形严格匀速，
+       轴名上的数字也始终等于那条边代表的分数（图形与数字同步）。
+       时长 900ms → 1200ms（用户要求再慢一点），全程线性、无缓动。 */
+  /* 与 charts.js 的 radar 保持同一组常量（改那边务必同步改这里） */
+  const R_CAP = 1.45, R_OVER = 7;
+  function dispRatio(v, mx) {
+    mx = Number(mx) || 1;
+    const r = (Number(v) || 0) / mx;
+    if (r <= 1) return r;
+    return 1 + (R_CAP - 1) * Math.min(1, (r - 1) / (R_OVER - 1));
+  }
+  function ratioVal(d, mx) {
+    mx = Number(mx) || 1;
+    if (d <= 1) return d * mx;
+    return (1 + (d - 1) * (R_OVER - 1) / (R_CAP - 1)) * mx;
+  }
+  /* 雷达半径：桌面 64%（405 高、~590 宽的画布很饱满）；
      窄屏画布只有 ~330 宽，64% 会把「领奖台 2058.3」这类左右轴名裁掉，
      所以压到 44% 让标签完整落在画布内。 */
   function radarRadius() { return (window.innerWidth <= 960) ? '46%' : '64%'; }
   let RADAR_RAF = 0;
   function stopRadarRaf() { if (RADAR_RAF) { cancelAnimationFrame(RADAR_RAF); RADAR_RAF = 0; } }
   function drawRadar(el, sp, vals, mx) {
-    const opts = { max: mx, radius: radarRadius(), capAt: 1.45, valueLabels: true, legend: false };
+    const opts = { max: mx, radius: radarRadius(), capAt: R_CAP, valueLabels: true, legend: false };
     const o = window.Charts.radar({
       rows: [{ name: sp.rows[0].name, color: sp.rows[0].color, values: vals }],
       indicators: sp.indicators
@@ -201,8 +227,11 @@
     o.animation = false; o.animationDuration = 0; o.animationDurationUpdate = 0;
     window.Charts.resolveDeep(o);
     window.Charts.render(el, o, {});
+    /* 记下这一帧真正画出去的值：过渡被打断（连点筛选项）时起点要取这里，
+       否则会从「上一次还没走到的终值」跳一下。 */
+    el.__ecCur = { v: vals.slice(), m: mx.slice() };
   }
-  /* 筛选变化后重画雷达：从当前值平滑过渡到目标形状，不再走「从 0 生长」2 秒。 */
+  /* 筛选变化后重画雷达：从当前形状平滑过渡到目标形状，不再走「从 0 生长」2 秒。 */
   function paintRadar(p) {
     const card = document.querySelector('.player-hero-radar');
     if (!card || !p) return;
@@ -215,36 +244,46 @@
     const el = card.querySelector('.ec');
     if (!el || !window.Charts) return;
     const sp = radarSpec(p);
-    /* 过渡起点 = 上一帧的画布内容（__ecSpec 里保存的是**上一次的最终值**） */
-    const prev = el.__ecSpec && el.__ecSpec.data && el.__ecSpec.data.rows && el.__ecSpec.data.rows[0];
-    const prevMax = (el.__ecSpec && el.__ecSpec.opts && el.__ecSpec.opts.max) || null;
+    /* 过渡起点 = 上一帧真正画出去的值（__ecCur）；没有则退回 __ecSpec 里的目标值 */
+    const prev = el.__ecCur || null;
+    const specPrev = el.__ecSpec && el.__ecSpec.data && el.__ecSpec.data.rows && el.__ecSpec.data.rows[0];
+    const specMax = (el.__ecSpec && el.__ecSpec.opts && el.__ecSpec.opts.max) || null;
     /* 记下新 spec：主题切换的 repaint() 靠它重跑 builder，筛选状态不能丢 */
     el.__ecSpec = { type: 'radar', data: { rows: sp.rows, indicators: sp.indicators },
-      opts: { max: sp.max, radius: radarRadius(), capAt: 1.45, valueLabels: true, legend: false } };
+      opts: { max: sp.max, radius: radarRadius(), capAt: R_CAP, valueLabels: true, legend: false } };
     stopRadarRaf();
     const toV = sp.rows[0].values.map(Number);
     const toM = sp.max.map(Number);
-    const fromV = prev && prev.values ? prev.values.map(Number) : toV;
-    const fromM = Array.isArray(prevMax) ? prevMax.map(Number) : toM;
+    const fromV = (prev && prev.v) ? prev.v.map(Number)
+      : (specPrev && specPrev.values ? specPrev.values.map(Number) : toV);
+    const fromM = ((prev && prev.m) ? prev.m : (Array.isArray(specMax) ? specMax : toM)).map(Number);
     const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const same = toV.every(function (v, i) { return v === fromV[i]; }) &&
       toM.every(function (v, i) { return v === fromM[i]; });
     if (reduce || same) { drawRadar(el, sp, toV, toM); return; }
+    /* 插值主轴 = 显示比例（0..cap），图形位移严格匀速 */
+    const dFrom = fromV.map(function (v, i) { return dispRatio(v, fromM[i]); });
+    const dTo = toV.map(function (v, i) { return dispRatio(v, toM[i]); });
     const t0 = (window.performance && performance.now) ? performance.now() : Date.now();
-    const dur = 900;
+    const dur = 1200;
     const step = function () {
       if (!el.isConnected) { RADAR_RAF = 0; return; }
       const now = (window.performance && performance.now) ? performance.now() : Date.now();
       const pgs = Math.min(1, (now - t0) / dur);
       const e = pgs;   /* 匀速：进度即插值系数，起收都不加缓动 */
-      drawRadar(el, sp,
-        toV.map(function (v, i) { return fromV[i] + (v - fromV[i]) * e; }),
-        toM.map(function (v, i) { return fromM[i] + (v - fromM[i]) * e; }));
+      const mxNow = toM.map(function (m, i) { return fromM[i] + (m - fromM[i]) * e; });
+      const vals = dTo.map(function (d, i) {
+        const dn = dFrom[i] + (d - dFrom[i]) * e;
+        return ratioVal(dn, mxNow[i]);
+      });
+      drawRadar(el, sp, vals, mxNow);
       RADAR_RAF = pgs < 1 ? requestAnimationFrame(step) : 0;
     };
     RADAR_RAF = requestAnimationFrame(step);
   }
   P.radarPaint = paintRadar;
+  /* 离开选手页时把雷达筛选恢复成「全部项目 + 世界」（由 app.js 在切换路由时调用） */
+  P.radarReset = function () { RADAR_F.evs = []; RADAR_F.scope = 'world'; };
   P.radarPick = function (el) {
     const card = el.closest('.player-hero-radar');
     const pid = card && card.getAttribute('data-pid');
@@ -348,6 +387,11 @@
   P.player = function (id) {
     const p = M.ranked.filter(function (x) { return x.id === id; })[0];
     if (!p) return '<div class="empty">' + esc(t('ui.noresult')) + '</div>';
+    /* 换到另一位选手时，雷达的项目 / 区域筛选回到「全部项目 + 世界」：
+       用户要求「退出个人页面后筛选恢复全部」，pid 变化是最直接的判据
+       （离开页面由 app.js 调 P.radarReset）。 */
+    if (RADAR_F.pid !== p.id) { RADAR_F.evs = []; RADAR_F.scope = 'world'; }
+    RADAR_F.pid = p.id;
     M.ensureDetail(p);
     const sc = scoreOf(p);
     const cs = contribs(p, 'career');
@@ -468,7 +512,7 @@
     h += '</div>';
 
     /* 首屏右侧：六维雷达。个人信息压缩在左、雷达在右，进入选手页即可看到，无需下滑。
-       标题行右侧带「世界 / 本洲 / 本国」三个参照范围 chip，下方一行项目多选图标：
+       标题行右侧带「世界 / 本洲 / 本国」三个参照范围 chip，左侧是项目多选图标：
        选定后雷达的数据与逐轴满分一起切到该口径（见 radarSpec / radarAxisMax）。 */
     h += '<div class="card reveal player-hero-radar" data-pid="' + esc(p.id) + '">';
     h += '<div class="card-head"><h2>' + esc(t('player.cmp')) + '</h2>' + radarScopeHTML(p) + infoTip(t('player.cmp.d')) + '</div>';
@@ -479,7 +523,7 @@
       const sp = radarSpec(p);
       const RADAR_H = (window.innerWidth <= 960) ? 360 : 405;
       /* 快捷分组（正阶组 / 盲拧组 / 异型组 / 已停办）横排在雷达上方；
-         项目图标栏竖排在雷达左侧（3 列 × 8 行）。 */
+         项目图标栏竖排在雷达左侧（4 列 × 6 行、46px）。 */
       h += radarPresetHTML();
       h += '<div class="cmp-radar-wrap">' + radarEvHTML() +
         '<div class="pk-radar-wrap">' + ecBox('radar', { rows: sp.rows, indicators: sp.indicators },
