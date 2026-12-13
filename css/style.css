@@ -2385,10 +2385,12 @@ html[lang="en"] .boot-card .en-only{display:inline}
      卡片高度固定 500px 时第二行网格会被 overflow:hidden 裁掉半截。 */
 .player-hero-info .hero-core{flex:1;min-height:0;display:flex;flex-direction:column;
   margin-top:12px;padding-top:10px;border-top:1px dashed var(--border)}
-/* 标题用黑体（用户指定）：Windows 黑体=SimHei，macOS 回退 Heiti SC */
-.player-hero-info .hero-core-h{font-size:14.5px;font-weight:800;letter-spacing:.2px;
+/* 标题用黑体（用户指定）：Windows 黑体=SimHei，macOS 回退 Heiti SC。
+   2026-12-13 末四版：字号 14.5 → 18px、字重 800 → 900，颜色提到主文字色，
+   并把「核心数据」四个字拉开一点字距，作为左卡下方区块的明确小标题。 */
+.player-hero-info .hero-core-h{font-size:18px;font-weight:900;letter-spacing:1px;
   font-family:"黑体",SimHei,"Heiti SC","Microsoft YaHei",sans-serif;
-  color:var(--text-2);margin-bottom:8px}
+  color:var(--text);margin-bottom:9px;line-height:1.25}
 .player-hero-info .hero-core-grid{flex:1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));
   grid-auto-rows:minmax(0,1fr);gap:6px;min-height:0}
 /* 单元格内留白过大（用户反馈）：padding 7/9 → 6/7、内容由「沉底」改「居中」，
@@ -2416,18 +2418,23 @@ html[lang="en"] .boot-card .en-only{display:inline}
 .player-hero-radar .radar-scope{display:inline-flex;gap:4px;flex:none;margin-left:auto}
 .player-hero-radar .radar-scope .chip{padding:3px 9px;font-size:11.5px;border-radius:999px}
 .player-hero-radar .radar-scope .chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
-/* 项目图标条：22×46 + 21×6 ≈ 1138px，卡片内宽 ~630 → 必然横滑。
-   横向滚动条隐藏，卡片高度按 46px 预留（不会因滑条额外长高）。 */
-.radar-bar{display:flex;align-items:center;gap:6px;flex:none;width:100%;min-width:0;
+/* 项目图标条：22 个项目按 **2 行 × 11 个** 排（46px 图标），
+   正好铺满 11×46 + 10×6 = 566 宽、2×46 + 6 = 98 高；
+   行首是竖排的两枚按钮（全部项目 / 多选），高度与图标行对齐。
+   卡片内宽 < 646 时（约 1150 以下）整条可横滑，不换行、不改图标尺寸。 */
+.radar-bar{display:flex;align-items:center;gap:8px;flex:none;width:100%;min-width:0;
   margin:0 0 6px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
 .radar-bar::-webkit-scrollbar{height:0}
-.radar-bar .ev-all{flex:none;height:28px;border:1px solid var(--border-2);background:transparent;
-  color:var(--text-2);border-radius:999px;padding:0 10px;font-size:11px;font-weight:600;cursor:pointer;
-  white-space:nowrap;transition:background .16s,color .16s,border-color .16s}
-.radar-bar .ev-all:hover{border-color:var(--accent);color:var(--accent)}
-.radar-bar .ev-all.on{background:var(--accent);border-color:var(--accent);color:#fff}
-.radar-ev-grid{display:flex;align-items:center;gap:6px;flex:none}
-/* 项目图标：46×46（用户指定尺寸），内部字形 31px */
+.radar-bar .ev-ctl{display:flex;flex-direction:column;gap:6px;flex:none;width:62px}
+.radar-bar .ev-all,.radar-bar .ev-multi{width:100%;height:46px;border:1px solid var(--border-2);
+  background:transparent;color:var(--text-2);border-radius:10px;padding:0 4px;
+  font-size:11px;font-weight:600;line-height:1.15;cursor:pointer;white-space:normal;
+  transition:background .16s,color .16s,border-color .16s}
+.radar-bar .ev-all:hover,.radar-bar .ev-multi:hover{border-color:var(--accent);color:var(--accent)}
+.radar-bar .ev-all.on,.radar-bar .ev-multi.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.radar-ev-grid{display:grid;grid-template-columns:repeat(11,46px);grid-template-rows:repeat(2,46px);
+  grid-auto-flow:row;gap:6px;flex:none}
+/* 项目图标：46×46，内部字形 31px */
 .radar-bar .ev-tab.ev-sm{width:46px;height:46px;border-width:1px;border-radius:10px;flex:none}
 .radar-bar .ev-tab.ev-sm .ev-ic{width:31px;height:31px;font-size:31px}
 /* 快捷分组竖排在雷达左侧：4 个按钮 × 32 高 ≈ 146，远低于雷达容器高度。
@@ -2482,7 +2489,7 @@ html[lang="en"] .boot-card .en-only{display:inline}
   /* 单列时两卡各占一行，固定 800 高会把两卡都压扁 → 放开高度，各按内容自然展开 */
   .player-hero{grid-template-columns:1fr;height:auto}
   .player-hero>.card{height:auto;overflow:visible}
-  .player-hero-radar{order:-1;min-height:calc(360px + 190px)}  /* 窄屏雷达优先：图标条 52 + 预设条 38 + head 两行 */
+  .player-hero-radar{order:-1;min-height:calc(340px + 236px)}  /* 窄屏雷达优先：图标条 104 + 预设条 38 + head 两行 */
   /* ⚠ 列方向时 flex:1 作用在**高度**上，宽度由 align-items 决定：
      靠 center 会让 .pk-radar-wrap 收缩到内容宽（.ec 是 width:100% → 解析成 0）。
      这里显式 stretch + width:100%，否则窄屏雷达画布宽度为 0、整图空白。 */
@@ -2493,7 +2500,7 @@ html[lang="en"] .boot-card .en-only{display:inline}
     justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
   .player-hero-radar .radar-presets::-webkit-scrollbar{height:0}
   .player-hero-radar .radar-presets .radar-pre{width:auto;padding:0 12px}
-  /* 项目图标条本来就是上方单行横滑，窄屏只是更早开始滑 */
+  /* 项目图标条：窄屏同样是 2 行 × 11 个，只是整条可横滑（比 22 个单行少滑一半） */
   .player-hero-radar .radar-bar{align-self:stretch}
   /* 窄屏 card-head 会换行：让区域 chips 独占第二行靠左，
      标题留在第一行、ⓘ 被 margin-left:auto 推到第一行右端

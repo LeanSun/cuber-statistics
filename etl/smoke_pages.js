@@ -735,14 +735,22 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
     ok(/legend: false/.test(psrc), '选手页雷达关闭单人图例');
     ok(/opts\.legend !== false/.test(csrc), '雷达图例默认开启（PK 页多人对比需要）');
     /* 2026-12-13 末三版：卡高 500px，雷达容器 390（= 500 − padding 32 − head 26 − 项目图标条 52） */
-    ok(/const RADAR_H = \(window\.innerWidth <= 960\) \? 360 : 390/.test(psrc), '雷达容器按 500 卡高配 390px');
-    ok(/function radarRadius\(\)/.test(psrc) && /\? '46%' : '64%'/.test(psrc),
-      '雷达半径按视口分档（桌面 64% / 窄屏 46%，窄屏不再裁轴标签）');
+    ok(/const RADAR_H = 340;/.test(psrc), '雷达容器按 500 卡高配 340px（图标条 2 行 × 46）');
+    ok(/function radarRadius\(\)/.test(psrc) && /\? '46%' : '70%'/.test(psrc),
+      '雷达半径按视口分档（桌面 70% / 窄屏 46%，窄屏不再裁轴标签）');
     /* 雷达筛选：区域 chip（data-radarscope）+ 项目图标多选（data-radarev），
        满分随筛选走 radarAxisMax（同样取第 10 名），点选后原地重画不重播动画 */
     const asrc = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
-    ok(/\[data-radarev\],\[data-radarscope\],\[data-radarpre\]/.test(asrc),
-      '雷达筛选按钮（区域 / 项目 / 预设分组）均已进事件委托');
+    ok(/\[data-radarev\],\[data-radarscope\],\[data-radarpre\],\[data-radarmulti\]/.test(asrc),
+      '雷达筛选按钮（区域 / 项目 / 预设分组 / 多选开关）均已进事件委托');
+    /* 默认单选：点一个只留一个，再点同一个取消；只有打开多选才累加 */
+    ok(/RADAR_F\.multi = false/.test(psrc) && /data-radarmulti/.test(psrc) &&
+      /RADAR_F\.evs\.length === 1 && RADAR_F\.evs\[0\] === id/.test(psrc),
+      '默认单选（点同一个取消），多选需显式打开');
+    ok(/if \(!RADAR_F\.multi && RADAR_F\.evs\.length > 1\)/.test(psrc),
+      '关闭多选时把叠加的多项收成一项（开关与图形一致）');
+    ok(/hasAttribute\('data-radarmulti'\)\s*\)\s*\{\s*\n\s*if \(P\.radarPick\)/.test(asrc),
+      '多选开关也走 radarPick 分发（漏了它按钮点了没反应）');
     ok(/function radarAxisMax\(p, evs, scope\)/.test(psrc) && /RADAR_MAX_CACHE\[key\] = out/.test(psrc),
       '筛选后的逐轴满分按「项目 + 区域」重算并缓存');
     ok(/data-radarscope="' \+ v/.test(psrc) && /data-radarev="' \+ e\.id/.test(psrc),
@@ -753,7 +761,7 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
        —— ECharts 的 radar 只补间 symbol，直接 setOption 会出现「面先跳、点后追」；
        插值做在显示比例 d 上（dispRatio/ratioVal），否则超满分区间被软压缩，
        会出现「先卡住、随后突然缩到底」的非匀速观感（2026-12-13 用户反馈）。 */
-    ok(/function drawRadar\(el, sp, vals, mx\)/.test(psrc) && /o\.animation = false/.test(psrc) &&
+    ok(/function drawRadar\(el, sp, vals, mx, merge\)/.test(psrc) && /o\.animation = false/.test(psrc) &&
       /function dispRatio\(v, mx\)/.test(psrc) && /function ratioVal\(d, mx\)/.test(psrc) &&
       /const dFrom = fromV\.map\(function \(v, i\) \{ return dispRatio\(v, fromM\[i\]\); \}\)/.test(psrc),
       '筛选切换按显示比例逐帧匀速插值（多边形与顶点同步过渡）');
@@ -764,10 +772,13 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
     ok(/\.radar-presets\{display:flex;flex-direction:column/.test(cssR) &&
       /\.radar-presets \.radar-pre\.on/.test(cssR),
       '快捷分组竖排在雷达左侧且有选中态');
-    /* 项目图标条：雷达上方单行横滑（46px），卡片高度按 46px 预留 */
-    ok(/\.radar-ev-grid\{display:flex;align-items:center;gap:6px;flex:none\}/.test(cssR) &&
-      /\.radar-bar\{display:flex;align-items:center;gap:6px;flex:none;width:100%;min-width:0;/.test(cssR),
-      '项目图标条横排在雷达上方单行（放不下横滑）');
+    /* 项目图标条：雷达上方 2 行 × 11 个（46px），行首竖排「全部项目 / 多选」两枚按钮 */
+    ok(/\.radar-ev-grid\{display:grid;grid-template-columns:repeat\(11,46px\);grid-template-rows:repeat\(2,46px\)/
+      .test(cssR) && /grid-auto-flow:row/.test(cssR),
+      '项目图标条按 2 行 × 11 个排布（46px）');
+    ok(/\.radar-bar\{display:flex;align-items:center;gap:8px;flex:none;width:100%;min-width:0;/.test(cssR) &&
+      /\.radar-bar \.ev-ctl\{display:flex;flex-direction:column/.test(cssR),
+      '图标条在雷达上方单条横排（行首竖排两枚按钮）');
     ok(/\.radar-bar \.ev-tab\.ev-sm\{width:46px;height:46px/.test(cssR) &&
       /\.radar-bar \.ev-tab\.ev-sm \.ev-ic\{width:31px/.test(cssR),
       '项目图标为 46×46px（字形 31px）');
@@ -787,6 +798,10 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
     /* 筛选切换：600ms 匀速（末三版按用户要求「过渡加快一倍」，仍是线性插值） */
     ok(/const dur = 600/.test(psrc) && /const e = pgs;/.test(psrc),
       '雷达切换过渡 600ms 匀速（线性插值，无缓动）');
+    /* 抖动修复：过渡逐帧用增量合并（不重建组件）+ 逐轴满分固定为目标值 */
+    ok(/drawRadar\(el, sp, vals, mx, merge\)/.test(psrc) &&
+      /notMerge: false/.test(psrc) && /drawRadar\(el, sp, vals, toM, true\)/.test(psrc),
+      '过渡逐帧增量合并、满分固定（不再逐帧重建雷达组件）');
     /* 未参加的项目 → 零分（不再悄悄退回生涯分） */
     ok(/if \(!se\) return null;/.test(psrc) && /返回全 0/.test(psrc),
       '筛到未参加的项目时雷达归零（而不是退回生涯六维分）');
@@ -813,7 +828,9 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
     ok(/\.hc-stat \.k\{font-size:12\.5px/.test(cssSrc), '核心数据标签放大到 12.5px');
     ok(/\.hc-stat\{display:flex;flex-direction:column;justify-content:center/.test(cssSrc),
       '核心数据单元格内容居中（收紧上方留白）');
-    ok(/\.hero-core-h\{[^}]*font-family:"黑体",SimHei/.test(cssSrc), '核心数据标题改黑体');
+    ok(/\.hero-core-h\{[^}]*font-size:18px;font-weight:900/.test(cssSrc) &&
+      /\.hero-core-h\{[^}]*font-family:"黑体",SimHei/.test(cssSrc),
+      '核心数据标题 18px 黑体加粗');
     ok(/\.hc-stat \.v\{[^}]*background-clip:text/.test(cssSrc), '核心数据数值恢复渐变字');
     /* 折叠卡片整卡可点：padding 从 .card 挪到 summary / card-body */
     ok(/details\.card\{padding:0\}/.test(cssSrc) && /details\.card>summary\.card-head\{[^}]*padding:16px 18px/.test(cssSrc),

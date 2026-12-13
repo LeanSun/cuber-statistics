@@ -58,7 +58,7 @@
          否则「分子是生涯分、分母是单项目满分」根本没法比；
        · 第 10 名仍用「维护长度 10 的降序小顶数组」求，人数不足 10 时退回该维最大值。
      缓存键带 __WCA_SIXEV_READY 与人数：分片后到会整体作废重算，不会读到旧结果。 */
-  const RADAR_F = { evs: [], scope: 'world' };
+  const RADAR_F = { evs: [], scope: 'world', multi: false };
   const RADAR_MAX_CACHE = Object.create(null);
 
   function radarDims(p, evs) {
@@ -138,16 +138,21 @@
       btn('country', countryName(p.country)) +
       '</div>';
   }
-  /* 项目多选栏（2026-12-13 末三版：回到第一版位置——雷达**上方**单行横排）：
-     22 个 46px 图标 + 间距 6 ≈ 1138px，卡片内宽只有 ~630，必然横滑；
-     卡片高度按 46px 预留，不会因为滑条多占一行。
-     「全部项目」按钮在行首（选中若干项时显示「已选 n 项」）；
+  /* 项目图标栏（2026-12-13 末四版）：雷达**上方 2 行 × 11 个**（46px 图标），
+     22 个项目正好铺满两行（11 × 46 + 10 × 6 = 566，卡片内宽 ≥ 700 时一屏可见）。
+     行首两枚按钮：「全部项目」（选中若干项时显示「已选 n 项」）与「多选」开关
+     —— 默认单选（点一个只选一个，再点同一个取消），打开多选才累加。
      停办项目一并列出、可悬停看名。 */
   function radarEvHTML() {
     const evs = RADAR_F.evs;
     let h = '<div class="radar-bar">';
-    h += '<button class="ev-all' + (evs.length ? '' : ' on') + '" data-radarev="all">' +
+    h += '<div class="ev-ctl">';
+    h += '<button type="button" class="ev-all' + (evs.length ? '' : ' on') + '" data-radarev="all">' +
       esc(evs.length ? t('radar.picked', { n: evs.length }) : t('radar.allEv')) + '</button>';
+    h += '<button type="button" class="ev-multi' + (RADAR_F.multi ? ' on' : '') + '" data-radarmulti="1"' +
+      ' aria-pressed="' + (RADAR_F.multi ? 'true' : 'false') + '" data-tip="' +
+      esc(t('radar.multi.d')) + '" data-tip-pos="bottom">' + esc(t('radar.multi')) + '</button>';
+    h += '</div>';
     h += '<div class="radar-ev-grid">';
     (M.events || []).forEach(function (e) {
       const on = evs.indexOf(e.id) >= 0;
@@ -211,13 +216,14 @@
     if (d <= 1) return d * mx;
     return (1 + (d - 1) * (R_OVER - 1) / (R_CAP - 1)) * mx;
   }
-  /* 雷达半径：桌面 64%（405 高、~590 宽的画布很饱满）；
-     窄屏画布只有 ~330 宽，64% 会把「领奖台 2058.3」这类左右轴名裁掉，
-     所以压到 44% 让标签完整落在画布内。 */
-  function radarRadius() { return (window.innerWidth <= 960) ? '46%' : '64%'; }
+  /* 雷达半径：桌面 70%（画布 340 高、更宽，取 64% 会显得偏小；340/2×0.7 ≈ 119，
+     与上一版 390 高 × 64% 的 125 基本持平）；
+     窄屏画布只有 ~330 宽，70% 会把「领奖台 2058.3」这类左右轴名裁掉，
+     所以压到 46% 让标签完整落在画布内。 */
+  function radarRadius() { return (window.innerWidth <= 960) ? '46%' : '70%'; }
   let RADAR_RAF = 0;
   function stopRadarRaf() { if (RADAR_RAF) { cancelAnimationFrame(RADAR_RAF); RADAR_RAF = 0; } }
-  function drawRadar(el, sp, vals, mx) {
+  function drawRadar(el, sp, vals, mx, merge) {
     const opts = { max: mx, radius: radarRadius(), capAt: R_CAP, valueLabels: true, legend: false };
     const o = window.Charts.radar({
       rows: [{ name: sp.rows[0].name, color: sp.rows[0].color, values: vals }],
@@ -226,7 +232,11 @@
     o.backgroundColor = 'transparent';
     o.animation = false; o.animationDuration = 0; o.animationDurationUpdate = 0;
     window.Charts.resolveDeep(o);
-    window.Charts.render(el, o, {});
+    /* ★ 过渡的每一帧必须走**增量合并**（notMerge:false）：
+       Charts.render 默认整图替换，每帧都销毁重建雷达组件 → 网格环数、轴名位置
+       会随着逐帧变化的满分反复重算，肉眼看到的就是「抖动」。
+       合并模式下组件只更新数据与文字，不再重建。 */
+    window.Charts.render(el, o, merge ? { notMerge: false } : {});
     /* 记下这一帧真正画出去的值：过渡被打断（连点筛选项）时起点要取这里，
        否则会从「上一次还没走到的终值」跳一下。 */
     el.__ecCur = { v: vals.slice(), m: mx.slice() };
@@ -268,9 +278,13 @@
     const same = toV.every(function (v, i) { return v === fromV[i]; }) &&
       toM.every(function (v, i) { return v === fromM[i]; });
     if (reduce || same) { drawRadar(el, sp, toV, toM); return; }
-    /* 插值主轴 = 显示比例（0..cap），图形位移严格匀速 */
+    /* 插值主轴 = 显示比例（0..cap），图形位移严格匀速。
+       ★ 逐轴满分固定用**目标口径**的满分：过渡中不再逐帧改 max。
+         满分每一帧都在变，ECharts 就得重算分环数量与轴名锚点，逐帧重算 = 抖动。
+         起点值按目标满分反算（ratioVal(dFrom, toM)），视觉位置与切换前完全一致。 */
     const dFrom = fromV.map(function (v, i) { return dispRatio(v, fromM[i]); });
     const dTo = toV.map(function (v, i) { return dispRatio(v, toM[i]); });
+    const vFrom = dFrom.map(function (d, i) { return ratioVal(d, toM[i]); });
     const t0 = (window.performance && performance.now) ? performance.now() : Date.now();
     const dur = 600;
     const step = function () {
@@ -278,19 +292,20 @@
       const now = (window.performance && performance.now) ? performance.now() : Date.now();
       const pgs = Math.min(1, (now - t0) / dur);
       const e = pgs;   /* 匀速：进度即插值系数，起收都不加缓动 */
-      const mxNow = toM.map(function (m, i) { return fromM[i] + (m - fromM[i]) * e; });
       const vals = dTo.map(function (d, i) {
         const dn = dFrom[i] + (d - dFrom[i]) * e;
-        return ratioVal(dn, mxNow[i]);
+        return ratioVal(dn, toM[i]);
       });
-      drawRadar(el, sp, vals, mxNow);
+      drawRadar(el, sp, vals, toM, true);
       RADAR_RAF = pgs < 1 ? requestAnimationFrame(step) : 0;
     };
+    /* 首帧先落在「视觉等价于切换前」的位置，再开始插值 */
+    drawRadar(el, sp, vFrom, toM, true);
     RADAR_RAF = requestAnimationFrame(step);
   }
   P.radarPaint = paintRadar;
   /* 离开选手页时把雷达筛选恢复成「全部项目 + 世界」（由 app.js 在切换路由时调用） */
-  P.radarReset = function () { RADAR_F.evs = []; RADAR_F.scope = 'world'; };
+  P.radarReset = function () { RADAR_F.evs = []; RADAR_F.scope = 'world'; RADAR_F.multi = false; };
   P.radarPick = function (el) {
     const card = el.closest('.player-hero-radar');
     const pid = card && card.getAttribute('data-pid');
@@ -298,19 +313,30 @@
     if (!p) return;
     if (el.hasAttribute('data-radarscope')) {
       RADAR_F.scope = el.getAttribute('data-radarscope');
+    } else if (el.hasAttribute('data-radarmulti')) {
+      /* 单选 / 多选开关。关掉多选时把叠着的多项收成第一项，
+         避免「开关显示单选、图形却还叠着好几个项目」。 */
+      RADAR_F.multi = !RADAR_F.multi;
+      if (!RADAR_F.multi && RADAR_F.evs.length > 1) RADAR_F.evs = [RADAR_F.evs[0]];
     } else if (el.hasAttribute('data-radarpre')) {
-      /* 预设分组：点一下整体选中该组，再点一次取消（回到全部项目） */
+      /* 预设分组：点一下整体选中该组，再点一次取消（回到全部项目）。
+         分组天然是多项，不受单选开关约束。 */
       const gid = el.getAttribute('data-radarpre');
       const g = radarPresets().filter(function (x) { return x.id === gid; })[0];
       if (!g) return;
       RADAR_F.evs = presetActive(g.ids) ? [] : g.ids.slice();
     } else {
       const id = el.getAttribute('data-radarev');
-      if (id === 'all') RADAR_F.evs = [];
-      else {
+      if (id === 'all') {
+        RADAR_F.evs = [];
+      } else if (RADAR_F.multi) {
+        /* 多选：加入 / 移出 */
         const i = RADAR_F.evs.indexOf(id);
         if (i >= 0) RADAR_F.evs.splice(i, 1);
         else RADAR_F.evs.push(id);
+      } else {
+        /* 单选（默认）：只留这一项；点已选中的同一项 = 取消，回到全部项目 */
+        RADAR_F.evs = (RADAR_F.evs.length === 1 && RADAR_F.evs[0] === id) ? [] : [id];
       }
     }
     paintRadar(p);
@@ -525,10 +551,10 @@
     h += '<div class="card-head"><h2>' + esc(t('player.cmp')) + '</h2>' + radarScopeHTML(p) + infoTip(t('player.cmp.d')) + '</div>';
     if (cmp) {
       /* 外环 = 所选范围 / 口径下各维第 10 名分数；前十名按真实比例溢出环外（capAt 1.45 防冲出画布）。
-         双栏卡高固定 500px（见 css .player-hero）：padding 32 + head 26 + 项目图标条 52 ≈ 110，
-         雷达容器取 390。单人页关掉图例（只有一个名字，冗余且占底部空间），中心随之居中。 */
+         双栏卡高固定 500px（见 css .player-hero）：padding 32 + head 23 + 间距 2 +
+         项目图标条 98（2 行 × 46）+ 下间距 6 ≈ 161，雷达容器取 340。 */
       const sp = radarSpec(p);
-      const RADAR_H = (window.innerWidth <= 960) ? 360 : 390;
+      const RADAR_H = 340;
       /* 第一版排法：项目图标条横排在雷达**上方**，
          快捷分组（正阶组 / 盲拧组 / 异型组 / 已停办）竖排在雷达**左侧**。 */
       h += radarEvHTML();
