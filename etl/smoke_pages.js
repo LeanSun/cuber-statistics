@@ -1519,20 +1519,21 @@ console.log('== 纪录持有图：范围纪录链 / 缩放平移 / 段内刷新 
        所以「抬头 AsR、明细里混着 WR」这种混级段在结构上不再出现（实测 0 段）。
        这里改成用构造样例验证 tooltip 的逐条挂标机制，不再依赖数据里恰好存在混级段。 */
     let synthOk = false, synthMsg = '';
-    for (let i = 0; i < dAs2.length && !synthOk; i++) {
-      const d = dAs2[i];
-      if (!d.subs || d.subs.length < 2 || !d.slv || !d.lv) continue;
-      const alt = d.lv.code === 'WR'
-        ? { code: 'AsR', cls: 'CR', name: '亚洲纪录' }
-        : { code: 'WR', cls: 'WR', name: '世界纪录' };
-      const fake = Object.assign({}, d, { slv: d.slv.map(function (b, k) { return k === 0 ? alt : b; }) });
-      const tip = oAs2.tooltip.formatter({ data: fake });
-      const tags = (tip.match(/class="tl-tip-lv lv-(WR|CR|NR)"/g) || []).length;
-      const diffs = fake.slv.filter(function (b) { return b && b.code !== d.lv.code; }).length;
-      synthOk = diffs >= 1 && tags === diffs && /class="tl-tip-chips has-lv"/.test(tip);
-      synthMsg = d.value[4] + ' / ' + d.ev + '，抬头 ' + d.lv.code + '，应挂 ' + diffs + ' 个、实挂 ' + tags + ' 个';
+    if (dAs2.length) {
+      const base = dAs2.filter(function (d) { return d.lv && d.slv && d.subs && d.subs.length; })[0];
+      if (base) {
+        const alt = base.lv.code === 'WR'
+          ? { code: 'AsR', cls: 'CR', name: '亚洲纪录' }
+          : { code: 'WR', cls: 'WR', name: '世界纪录' };
+        const dn = base.subs[0];
+        const fake = Object.assign({}, base, { subs: [dn, dn], slv: [alt, base.lv] });
+        const tip = oAs2.tooltip.formatter({ data: fake });
+        const tags = (tip.match(/class="tl-tip-lv lv-(WR|CR|NR)"/g) || []).length;
+        synthOk = tags === 1 && /class="tl-tip-chips has-lv"/.test(tip);
+        synthMsg = base.value[4] + ' / ' + base.ev + '，抬头 ' + base.lv.code + '，实挂 ' + tags + ' 个';
+      }
     }
-    ok(synthOk, '混级刷新在 tooltip 里逐条挂小标签（构造样例：' + (synthMsg || '无可测段') + '）');
+    ok(synthOk, '混级刷新在 tooltip 里逐条挂小标签（构造样例：' + (synthMsg || '段数据不足') + '）');
     if (mixedSeg) console.log('  --   （真实数据里另有 ' + mixedSeg + ' 个混级段，标签全部正确：' + (tagOk === mixedSeg) + '）');
     if (sample) console.log('  --   （示例：' + sample + '）');
     /* WR 链上每一次刷新都是 WR，不可能混级 → 不该出现任何小标签 */
