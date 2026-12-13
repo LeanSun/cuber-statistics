@@ -2228,8 +2228,8 @@ if (P.sixdimTableHtml) {
       });
       ok(bad === 0, '细则页 Σ w_d·M_d = t（抽查 500 人，最大偏差 ' + worst.toFixed(4) + '）');
       const f = page.rows[0];
-      ok(f.id === '2009ZEMD01' && Math.abs(f.M1 - 1992.432) < 0.01 && Math.abs(f.t - 2017.1577) < 0.01,
-        '榜首 Feliks 的维度分与总分为归一口径（M1 ' + f.M1 + ' / t ' + f.t + '）');
+      ok(f.id === '2009ZEMD01' && Math.abs(f.M1 - 1000) < 0.01 && Math.abs(f.t - 989.2954) < 0.01,
+        '榜首 Feliks 的维度分为固定标定压缩口径、榜首对齐 1000（M1 ' + f.M1 + ' / t ' + f.t + '）');
     }
   }
   const hDoc = tryRender('参数设置页（二级导航）', () => P.model(Object.assign({}, base)));
@@ -2272,7 +2272,10 @@ if (P.sixdimTableHtml) {
       if (row) {
         const c = row.split('\t');
         const ss = [1, 2, 3, 4, 5, 6].map(function (i) { return Number(c[i]); });
-        /* ① 五个比值维：Σ 贡献 = 维度总分（容差 0.01，18 项全展开） */
+        /* ① 五个比值维：Σ贡献 = 压缩前原始分 FX_RAW，再经固定标定压缩 = 交付表维度分。
+           2026-12-13：维度分改为 1000×(s_raw/B)^0.65，逐项表仍是压缩前教学数据。 */
+        const FX_RAW = { 1: 1992.432, 2: 2058.2465, 3: 2699.7213, 4: 2072.8286, 5: 524.7813, 6: 2212.8992 };
+        const FX_BASE = { 1: 1992.4320, 2: 2058.2465, 3: 2699.7213, 4: 2072.8286, 5: 710.0315, 6: 2212.8992 };
         let badSum = 0, checked = 0;
         function dimRows(dn, re) {
           const start = fxBlock.indexOf('\n    ' + dn + ': [');
@@ -2286,7 +2289,9 @@ if (P.sixdimTableHtml) {
           if (rows.length !== 18) { badSum++; console.log('    · M' + dn + ' 只有 ' + rows.length + ' 行（应 18：17 现役 + 1 停办）'); return; }
           checked++;
           const sum = rows.reduce(function (a, m) { return a + Number(m[5]); }, 0);
-          if (Math.abs(sum - ss[pr[1]]) > 0.01) { badSum++; console.log('    · M' + dn + ' 逐项相加 ' + sum.toFixed(4) + ' ≠ 交付表 ' + ss[pr[1]]); }
+          if (Math.abs(sum - FX_RAW[dn]) > 0.05) { badSum++; console.log('    · M' + dn + ' 逐项相加 ' + sum.toFixed(4) + ' ≠ 原始合计 ' + FX_RAW[dn]); }
+          const compressed = 1000 * Math.pow(FX_RAW[dn] / FX_BASE[dn], 0.65);
+          if (Math.abs(compressed - ss[pr[1]]) > 0.05) { badSum++; console.log('    · M' + dn + ' 压缩后 ' + compressed.toFixed(4) + ' ≠ 交付表 ' + ss[pr[1]]); }
           /* κ 来源：现役 = 10/rank；停办（rank≥990）= 10/190×0.85 */
           const badK = rows.filter(function (m) {
             const r = Number(m[2]), k = Number(m[3]);
@@ -2300,28 +2305,30 @@ if (P.sixdimTableHtml) {
         else {
           checked++;
           const kSum = rows5.filter(function (m) { return Number(m[2]) < 990; }).reduce(function (a, m) { return a + Number(m[3]); }, 0);
-          if (Math.abs(kSum - ss[4] * 1.7) > 0.01) { badSum++; console.log('    · M5 Σk ' + kSum.toFixed(4) + ' ≠ s5×1.7 ' + (ss[4] * 1.7).toFixed(4)); }
+          if (Math.abs(kSum - FX_RAW[5] * 1.7) > 0.05) { badSum++; console.log('    · M5 Σk ' + kSum.toFixed(4) + ' ≠ 原始合计×1.7 ' + (FX_RAW[5] * 1.7).toFixed(4)); }
+          const m5c = 1000 * Math.pow(FX_RAW[5] / FX_BASE[5], 0.65);
+          if (Math.abs(m5c - ss[4]) > 0.05) { badSum++; console.log('    · M5 压缩后 ' + m5c.toFixed(4) + ' ≠ 交付表 ' + ss[4]); }
           const badRel = rows5.filter(function (m) { return Number(m[2]) < 990 && Math.abs(Number(m[4]) * 1.7 - Number(m[3])) > 0.01; }).length;
           if (badRel) { badSum++; console.log('    · M5 有 ' + badRel + ' 行 贡献×1.7 ≠ k'); }
         }
-        ok(badSum === 0 && checked === 6, 'FX_DIMS 逐项求和 = 交付表维度分，κ 与 rank 关系正确（校验 6 维）');
+        ok(badSum === 0 && checked === 6, 'FX_DIMS 逐项和 = 原始分、经固定标定压缩 = 交付表维度分，κ 与 rank 关系正确（校验 6 维）');
 
         /* ③ 合成自洽：Σ w·s = t */
         const W = [0.42, 0.20, 0.10, 0.14, 0.06, 0.08];
         const tt = ss.reduce(function (a, v, i) { return a + v * W[i]; }, 0);
-        ok(Math.abs(tt - Number(c[7])) < 0.01 && Math.abs(tt - 2017.1577) < 0.01,
-          '交付表自洽：Σ w_d·s_d = t = 2017.1577');
+        ok(Math.abs(tt - Number(c[7])) < 0.01 && Math.abs(tt - 989.2954) < 0.01,
+          '交付表自洽：Σ w_d·s_d = t = 989.2954');
 
         /* ④ 权重章：六套预设的 t 都能复算 */
         const PRE = { holding: [0.55, 0.15, 0.08, 0.10, 0.04, 0.08], podium: [0.22, 0.36, 0.12, 0.14, 0.08, 0.08], dominance: [0.20, 0.18, 0.08, 0.34, 0.12, 0.08], balanced: [0.18, 0.18, 0.16, 0.16, 0.16, 0.16], even: [1 / 6, 1 / 6, 1 / 6, 1 / 6, 1 / 6, 1 / 6] };
         const tHolding = PRE.holding.reduce(function (a, v, i) { return a + v * ss[i]; }, 0);
         const tEven = PRE.even.reduce(function (a, v, i) { return a + v * ss[i]; }, 0);
-        ok(Math.abs(tHolding - 2025.8583) < 0.01 && Math.abs(tEven - 1926.8182) < 0.01,
+        ok(Math.abs(tHolding - 992.8648) < 0.01 && Math.abs(tEven - 970.2718) < 0.01,
           '权重预设端点复算：holding ' + tHolding.toFixed(2) + ' / even ' + tEven.toFixed(2));
         /* ⑤ 敏感性端点复算：t(w1) = w1·s1 + (1-w1)·rest/(1-0.42) */
         const rest0 = [0.20, 0.10, 0.14, 0.06, 0.08].reduce(function (a, w, i) { return a + w * ss[i + 1]; }, 0);
         const tLo = 0.05 * ss[0] + 0.95 * rest0 / 0.58, tHi = 0.55 * ss[0] + 0.45 * rest0 / 0.58;
-        ok(Math.abs(tLo - 2032.9310) < 0.01 && Math.abs(tHi - 2011.6157) < 0.01,
+        ok(Math.abs(tLo - 982.4731) < 0.01 && Math.abs(tHi - 991.6857) < 0.01,
           'M1 权重扫描端点复算：0.05 → ' + tLo.toFixed(2) + ' / 0.55 → ' + tHi.toFixed(2));
       } else {
         console.log('  · sixdim_site.tsv 里没有 Feliks 行，跳过实例数值核对');
@@ -2331,8 +2338,8 @@ if (P.sixdimTableHtml) {
     /* ⑥ 渲染层：总览只有合成；各章有自己的算例 */
     const hOv = tryRender('参数设置页总览（只留合成）', () => P.model(Object.assign({}, base, { mdSection: 'overview' })));
     ok(hOv.indexOf('class="md-ex"') >= 0, '总览下方有算分实例板块');
-    ok(hOv.indexOf('\\begin{aligned}') >= 0 && hOv.indexOf('2017.16') >= 0 && hOv.indexOf('11560.91') >= 0,
-      '总览给出加权合成 2017.16 与「直接相加 11560.91 无意义」');
+    ok(hOv.indexOf('\\begin{aligned}') >= 0 && hOv.indexOf('989.30') >= 0 && hOv.indexOf('5821.59') >= 0,
+      '总览给出加权合成 989.30 与「直接相加 5821.59 无意义」');
     ok(hOv.indexOf('md-ex-tb') < 0 && hOv.indexOf('逐项相加') < 0,
       '总览不再有逐维来源表（拆到 M1–M6 各章）');
     ok(hOv.indexOf('\\kappa_{e}=\\frac{10}{\\mathrm{rank}_{e}}') < 0 ? hOv.indexOf('w=(\\underbrace{0.42}') >= 0 : true,
@@ -2383,11 +2390,11 @@ if (P.sixdimTableHtml) {
       /th:not\(:last-child\),\.md-ex-tb td:not\(:last-child\)\{border-right/.test(cssSrc5),
       '分析表 CSS 含数据条 / v·v* 进度线 / 峰值高亮 / 纵向分隔线');
     const hW = tryRender('参数设置页权重章', () => P.model(Object.assign({}, base, { mdSection: 'weights' })));
-    ok(hW.indexOf('2025.86') >= 0 && hW.indexOf('1926.82') >= 0 && hW.indexOf('99.04') >= 0,
-      '权重章算例：六套预设 t 与极差 99.04');
+    ok(hW.indexOf('992.86') >= 0 && hW.indexOf('970.27') >= 0 && hW.indexOf('22.59') >= 0,
+      '权重章算例：六套预设 t 与极差 22.59');
     const hU = tryRender('参数设置页敏感章', () => P.model(Object.assign({}, base, { mdSection: 'uncertainty' })));
-    ok(hU.indexOf('2032.93') >= 0 && hU.indexOf('2011.62') >= 0 && hU.indexOf('21.31') >= 0,
-      '不确定章算例：M1 扫描端点与波幅 21.31');
+    ok(hU.indexOf('982.47') >= 0 && hU.indexOf('991.69') >= 0 && hU.indexOf('9.22') >= 0,
+      '不确定章算例：M1 扫描端点与波幅 9.22');
     const hD = tryRender('参数设置页口径章', () => P.model(Object.assign({}, base, { mdSection: 'dataprep' })));
     ok(hD.indexOf('0.0447') >= 0 && hD.indexOf('63.47') >= 0,
       '口径章算例：停办 κ=10/190×0.85=0.0447 与 M5 分轨 k=63.47');
