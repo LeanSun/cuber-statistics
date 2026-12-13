@@ -453,6 +453,21 @@
     mf.rel = 'manifest'; mf.href = BASE + 'manifest.json';
     document.head.appendChild(mf);
     if (!('serviceWorker' in navigator)) return;
+    /* 2026-12-14：新版本 SW 接管后自动刷新一次。
+       只 bump 版本而不刷新时，当前页面内存里还是旧 data.js（例如「单人段没有成绩」），
+       用户得手动再刷一次才正常。这里只在「本来就有 SW 在管 → 换成了新 SW」时刷新，
+       首次安装（controller 由 null 变为有）不刷新，避免首访多加载一次；
+       sessionStorage 兜底防止来回刷新。 */
+    var hadCtl = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!hadCtl) { hadCtl = true; return; }
+      /* 5 秒内只刷一次：够防「新旧 SW 互相接管」的死循环，又不会挡住下一次更新 */
+      var now = Date.now(), last = 0;
+      try { last = +(sessionStorage.getItem('goat-sw-reloaded') || 0) || 0; } catch (e) { return; }
+      if (now - last < 5000) return;
+      try { sessionStorage.setItem('goat-sw-reloaded', String(now)); } catch (e) { return; }
+      location.reload();
+    });
     navigator.serviceWorker.register(BASE + 'sw.js').catch(function () { });
   }
 
