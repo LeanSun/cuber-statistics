@@ -8,13 +8,14 @@
      roster.js / sixdim_data.js）。stale-while-revalidate —— 先秒开本地副本；
      后台只发一个 HEAD 校验 Last-Modified / Content-Length，数据真的变了才
      重新下载，避免每次回访都在后台重下几十 MB、拖慢「秒开」。
-   修改前端代码时请 bump SHELL_VER；数据每周由 CI 更新，无需改版本号。
+   修改前端代码时请 bump SHELL_VER；改数据结构（增删字段）时 bump DATA_VER ——
+   只靠 HEAD 比对 Last-Modified/Content-Length 在 Pages 上不一定能发现变化。
    2026-11-12：boot.js 会在首次取数时主动把 data.js 写进 DATA_VER（SW 首次
    注册往往赶不上这次请求），并在 boot 一开始注册 SW、预热页面模块。
    同日追加 data_cols.js（首屏最小集的列增量），与 detail 一并走数据缓存。
    ============================================================ */
-const SHELL_VER = 'goat-shell-20261214b';
-const DATA_VER = 'goat-data-v1';
+const SHELL_VER = 'goat-shell-20261214c';
+const DATA_VER = 'goat-data-v2';
 const SHELL = [
   './', './index.html', './404.html', './manifest.json', './favicon.svg', './favicon.ico',
   './css/style.css', './css/flags.css',
@@ -40,7 +41,11 @@ self.addEventListener('activate', function (e) {
   e.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(keys.filter(function (k) {
-        return k.indexOf('goat-shell-') === 0 && k !== SHELL_VER;
+        /* 2026-12-14：数据缓存也按版本清理。bump DATA_VER 才会真正生效 ——
+           以前只清 goat-shell-*，数据缓存永远留着第一版，于是「数据早就变了、
+           用户端还在用旧 data.js」（表现为「多人段有成绩、单人段没有」）。 */
+        return (k.indexOf('goat-shell-') === 0 && k !== SHELL_VER) ||
+               (k.indexOf('goat-data-') === 0 && k !== DATA_VER);
       }).map(function (k) { return caches.delete(k); }));
     }).then(function () { return self.clients.claim(); })
   );
