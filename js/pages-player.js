@@ -47,6 +47,149 @@
     SIX_AXIS_MAX = out;
     return out;
   }
+
+  /* ── 六维雷达的筛选（2026-12-13 新增）──────────────────────────────
+     用户要求：雷达图可以按项目单选 / 多选、按「世界 / 本洲 / 本国」限定参照范围，
+     选定后**外环（满分）= 该范围、该口径下的第 10 名分数**。
+       · evs 为空 = 全部项目 → 直接用生涯六维分 p.six（与改动前完全一致）；
+       · evs 非空 = 把所选项目的逐项目六维分 p.sixEv[ev] 逐维相加（同尺，见 build.js
+         的 WCA_SIXEV scale=1000 解码，值与 p.six 完全同单位）；
+       · 选手自己没有 sixEv 分解时忽略项目筛选（退回生涯分），满分也退回全项目口径，
+         否则「分子是生涯分、分母是单项目满分」根本没法比；
+       · 第 10 名仍用「维护长度 10 的降序小顶数组」求，人数不足 10 时退回该维最大值。
+     缓存键带 __WCA_SIXEV_READY 与人数：分片后到会整体作废重算，不会读到旧结果。 */
+  const RADAR_F = { evs: [], scope: 'world' };
+  const RADAR_MAX_CACHE = Object.create(null);
+
+  function radarDims(p, evs) {
+    if (!evs || !evs.length) return MOD.map(function (k) { return (p.six && p.six[k]) || 0; });
+    const se = p.sixEv;
+    if (!se) return null;
+    const out = [0, 0, 0, 0, 0, 0];
+    let hit = 0;
+    for (let i = 0; i < evs.length; i++) {
+      const a = se[evs[i]];
+      if (!a) continue;
+      hit++;
+      for (let d = 0; d < 6; d++) out[d] += (a[d] || 0);
+    }
+    return hit ? out : null;
+  }
+  function radarScopeKey(p, scope) {
+    if (scope === 'country') return 'c:' + p.country;
+    if (scope === 'cont') return 'g:' + ((M.continentOf && M.continentOf[p.country]) || '');
+    return 'w';
+  }
+  function radarAxisMax(p, evs, scope) {
+    const key = evs.slice().sort().join(',') + '|' + radarScopeKey(p, scope) + '|' +
+      (window.__WCA_SIXEV_READY ? 1 : 0) + '|' + M.ranked.length;
+    if (RADAR_MAX_CACHE[key]) return RADAR_MAX_CACHE[key];
+    const cont = M.continentOf && M.continentOf[p.country];
+    const top = MOD.map(function () { return []; });
+    for (let i = 0; i < M.ranked.length; i++) {
+      const q = M.ranked[i];
+      if (scope === 'country' && q.country !== p.country) continue;
+      if (scope === 'cont' && cont && (!M.continentOf || M.continentOf[q.country] !== cont)) continue;
+      const d = radarDims(q, evs);
+      if (!d) continue;
+      for (let k = 0; k < 6; k++) {
+        const v = d[k];
+        if (!(v > 0)) continue;
+        const arr = top[k];
+        if (arr.length < 10 || v > arr[arr.length - 1]) {
+          arr.push(v);
+          arr.sort(function (a, b) { return b - a; });
+          if (arr.length > 10) arr.pop();
+        }
+      }
+    }
+    const out = {};
+    MOD.forEach(function (k, i) {
+      const arr = top[i];
+      out[k] = Math.round((arr.length >= 10 ? arr[9] : (arr[0] || 1)) * 100) / 100;
+    });
+    RADAR_MAX_CACHE[key] = out;
+    return out;
+  }
+  /* 当前筛选下的雷达数据：序列（选手本人）+ 逐轴满分 */
+  function radarSpec(p) {
+    const d = radarDims(p, RADAR_F.evs);
+    const evs = d ? RADAR_F.evs : [];   /* 无分解数据 → 退回全项目口径（分子分母同口径） */
+    const vals = d || MOD.map(function (k) { return (p.six && p.six[k]) || 0; });
+    const mx = radarAxisMax(p, evs, RADAR_F.scope);
+    return {
+      rows: [{ name: p.name, color: 'hsl(' + p.hue + ',58%,50%)', values: vals }],
+      indicators: MOD.map(function (k) { return modName(k); }),
+      max: MOD.map(function (k) { return mx[k]; })
+    };
+  }
+  /* 区域 chips：世界 / 本洲 / 本国（洲名与国名用选手自己的） */
+  function radarScopeHTML(p) {
+    const rk = M.ranksOf(p);
+    const btn = function (v, label) {
+      return '<button class="chip' + (RADAR_F.scope === v ? ' on' : '') + '" data-radarscope="' + v + '">' +
+        esc(label) + '</button>';
+    };
+    return '<div class="radar-scope">' +
+      btn('world', t('radar.world')) +
+      btn('cont', contName(rk.contName)) +
+      btn('country', countryName(p.country)) +
+      '</div>';
+  }
+  /* 项目多选图标条：首颗「全部项目」，其后每个项目一颗（停办项目一并列出、可悬停看名） */
+  function radarEvHTML() {
+    const evs = RADAR_F.evs;
+    let h = '<div class="radar-bar">';
+    h += '<button class="ev-all' + (evs.length ? '' : ' on') + '" data-radarev="all">' +
+      esc(evs.length ? t('radar.picked', { n: evs.length }) : t('radar.allEv')) + '</button>';
+    (M.events || []).forEach(function (e) {
+      const on = evs.indexOf(e.id) >= 0;
+      h += '<button class="ev-tab ev-sm' + (on ? ' on' : '') + (e.retired ? ' retired' : '') +
+        '" data-radarev="' + e.id + '" data-tip="' + esc(t.isEn() ? e.en : e.zh) + '" data-tip-pos="top"' +
+        ' aria-pressed="' + (on ? 'true' : 'false') + '">' + Ic.event(e.id) + '</button>';
+    });
+    h += '</div>';
+    return h;
+  }
+  /* 筛选变化后重画雷达：直接给最终形状，不再走「从 0 生长」——
+     每点一次都要等 2 秒才看到结果的交互不能接受。 */
+  function paintRadar(p) {
+    const card = document.querySelector('.player-hero-radar');
+    if (!card || !p) return;
+    const scope = card.querySelector('.radar-scope');
+    if (scope) scope.outerHTML = radarScopeHTML(p);
+    const bar = card.querySelector('.radar-bar');
+    if (bar) bar.outerHTML = radarEvHTML();
+    const el = card.querySelector('.ec');
+    if (!el || !window.Charts) return;
+    const sp = radarSpec(p);
+    const opts = { max: sp.max, radius: '64%', capAt: 1.45, valueLabels: true, legend: false };
+    const o = window.Charts.radar({ rows: sp.rows, indicators: sp.indicators }, opts);
+    o.backgroundColor = 'transparent';
+    window.Charts.resolveDeep(o);
+    /* 记下新 spec：主题切换的 repaint() 靠它重跑 builder，筛选状态不能丢 */
+    el.__ecSpec = { type: 'radar', data: { rows: sp.rows, indicators: sp.indicators }, opts: opts };
+    window.Charts.render(el, o, {});
+  }
+  P.radarPaint = paintRadar;
+  P.radarPick = function (el) {
+    const card = el.closest('.player-hero-radar');
+    const pid = card && card.getAttribute('data-pid');
+    const p = pid ? M.ranked.filter(function (x) { return x.id === pid; })[0] : null;
+    if (!p) return;
+    if (el.hasAttribute('data-radarscope')) {
+      RADAR_F.scope = el.getAttribute('data-radarscope');
+    } else {
+      const id = el.getAttribute('data-radarev');
+      if (id === 'all') RADAR_F.evs = [];
+      else {
+        const i = RADAR_F.evs.indexOf(id);
+        if (i >= 0) RADAR_F.evs.splice(i, 1);
+        else RADAR_F.evs.push(id);
+      }
+    }
+    paintRadar(p);
+  };
   /* 领奖台按赛级的**真实**计数：ETL 会把明细截断到前 10 条（按 R 排序），
      洲锦 / 国家赛的领奖台几乎进不了前 10，前端再数一遍必然全是 0。
      所以这里优先读 ETL 在截断前算好的 podTier / podGold；旧数据没有这两个字段时，
@@ -134,7 +277,9 @@
     const st = M.stats(p);
     /* 六维雷达上移到首屏右侧：提前取数，避免到页面末尾才构造 */
     const cmp = P.playerCompare ? P.playerCompare(p) : null;
-    const AX = cmp ? sixAxisMax() : null;
+    /* 雷达的「按项目筛选」依赖逐项目六维分片（data_sixev.js）：
+       进入选手页就主动取一次，否则要等 boot 的空闲预取（约 2.2s）才可用。 */
+    if (window.GOAT && window.GOAT.loadSixEv) { try { window.GOAT.loadSixEv(); } catch (e) { } }
 
     let h = '<div class="page-head reveal"><a class="tiny" href="#/rank">‹ ' + esc(t('player.back')) + '</a></div>';
     /* 精简档案（排名 2500 名之后）：不含纪录 / 领奖台明细，引导到 WCA 官网 */
@@ -232,17 +377,23 @@
     h += '</div></div>';
     h += '</div>';
 
-    /* 首屏右侧：六维雷达。个人信息压缩在左、雷达在右，进入选手页即可看到，无需下滑。 */
-    h += '<div class="card reveal player-hero-radar"><div class="card-head"><h2>' + esc(t('player.cmp')) + '</h2>' + infoTip(t('player.cmp.d')) + '</div>';
+    /* 首屏右侧：六维雷达。个人信息压缩在左、雷达在右，进入选手页即可看到，无需下滑。
+       标题行右侧带「世界 / 本洲 / 本国」三个参照范围 chip，下方一行项目多选图标：
+       选定后雷达的数据与逐轴满分一起切到该口径（见 radarSpec / radarAxisMax）。 */
+    h += '<div class="card reveal player-hero-radar" data-pid="' + esc(p.id) + '">';
+    h += '<div class="card-head"><h2>' + esc(t('player.cmp')) + '</h2>' + radarScopeHTML(p) + infoTip(t('player.cmp.d')) + '</div>';
     if (cmp) {
-      /* 外环 = 各维第 10 名分数；前十名按真实比例溢出环外（capAt 1.45 防止冲出画布）。
-         双栏卡高固定 500px（见 css .player-hero），可用高度 = 500 − padding 28 − head 24 ≈ 440。
-         单人页关掉图例（只有一个名字，冗余且占底部空间），中心随之居中。 */
-      const RADAR_H = (window.innerWidth <= 960) ? 470 : 440;
-      h += '<div class="cmp-radar-wrap"><div class="pk-radar-wrap">' + ecBox('radar', { rows: cmp.series, indicators: cmp.indicators },
-        { max: MOD.map(function (k) { return AX[k]; }), radius: '64%', capAt: 1.45, valueLabels: true, legend: false,
-          grow: true, growDuration: 2400, growKey: 'player:' + (p.wcaId || p.id) }, RADAR_H) + '</div></div>';
+      /* 外环 = 所选范围 / 口径下各维第 10 名分数；前十名按真实比例溢出环外（capAt 1.45 防冲出画布）。
+         双栏卡高固定 500px（见 css .player-hero）：padding 28 + head 26 + 项目条 30 ≈ 84，
+         雷达容器取 410。单人页关掉图例（只有一个名字，冗余且占底部空间），中心随之居中。 */
+      const sp = radarSpec(p);
+      h += radarEvHTML();
+      const RADAR_H = (window.innerWidth <= 960) ? 440 : 410;
+      h += '<div class="cmp-radar-wrap"><div class="pk-radar-wrap">' + ecBox('radar', { rows: sp.rows, indicators: sp.indicators },
+        { max: sp.max, radius: '64%', capAt: 1.45, valueLabels: true, legend: false,
+          grow: true, growDuration: 2000, growKey: 'player:' + (p.wcaId || p.id) }, RADAR_H) + '</div></div>';
     }
+    /* 两个闭合：雷达卡 + 外层 .player-hero（漏掉外层会把后面的卡片塞进栅格变成多行） */
     h += '</div></div>';
 
     /* 核心数据已集成进上方左卡（hero-core），不再单独占一个板块。 */

@@ -468,11 +468,19 @@ select:focus,input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 
 .card + .card{margin-top:14px}
 .card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;flex-wrap:wrap}
 .card-head h2,.card-head h3{font-size:15px}
-details.card>summary.card-head{list-style:none;cursor:pointer;user-select:none;margin-bottom:0}
+/* 折叠卡片：**整个矩形**都是点击区（含卡片内边距）。
+   旧实现把 padding 留在 .card 上、只有 summary 那一条文字行可点，
+   卡片上下 16px 的空白点下去毫无反应（用户反馈「只有字能点」）。
+   现在 padding 挪到 summary / card-body 内部，收起态整卡 = summary。 */
+details.card{padding:0}
+details.card>summary.card-head{list-style:none;cursor:pointer;user-select:none;margin:0;
+  padding:16px 18px;border-radius:var(--r-lg);transition:background .16s ease}
+details.card>summary.card-head:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+details.card[open]>summary.card-head{border-radius:var(--r-lg) var(--r-lg) 0 0}
+details.card .card-body{padding:12px 18px 16px}
 details.card>summary.card-head::-webkit-details-marker{display:none}
 details.card .sum-caret{margin-left:auto;transition:transform .2s ease;color:var(--text-3);font-size:20px;line-height:1;transform:rotate(0)}
 details.card[open] .sum-caret{transform:rotate(90deg)}
-details.card .card-body{padding-top:12px}
 .grid{display:grid;gap:14px}
 .grid-2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
 .grid-2 > *{min-width:0}
@@ -503,7 +511,7 @@ details.card .card-body{padding-top:12px}
      才有 animation-duration:.01ms）。这里只关装饰性循环 / 一次性入场动画；
      ⚠ .tl-crown-name.run 跑马灯是「读不到全名」的兜底，站主明确要求保留；
      主题圆形揭示走 WAAPI + @property，也不受这里影响。 */
-  .hero-title,.stat .v,.pid-rank .pr-val b,.tl-crown[data-st="pending"] .tl-crown-ic,
+  .hero-title,.stat .v,.player-hero-info .hc-stat .v,.pid-rank .pr-val b,.tl-crown[data-st="pending"] .tl-crown-ic,
   .home-loading .spinner,.bar-grow,.md-block,.ms-pop-body{animation:none!important}
 }
 
@@ -2349,7 +2357,10 @@ html[lang="en"] .boot-card .en-only{display:inline}
 
 /* ============ 选手页首屏：左压缩信息 / 右六维雷达（2026-12-13） ============ */
 .player-hero{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:14px;
-  align-items:stretch;margin-bottom:14px;height:500px}
+  align-items:stretch;margin-bottom:14px;height:500px;
+  /* ⚠ 行高必须显式给成 1fr：不写的话隐式行按内容高度算，
+     一旦卡片内容比 500 矮就整行塌到内容高（雷达容器会溢出到标题上方）。 */
+  grid-template-rows:minmax(0,1fr)}
 /* 高度固定后子卡必须自己撑满并裁掉任何溢出，否则左卡内容会把整行顶高 */
 .player-hero>.card{height:100%;min-height:0;overflow:hidden}
 /* grid 子项同时命中 .card+.card 会凭空多出 14px 上边距 → 两卡顶部错位 */
@@ -2365,18 +2376,45 @@ html[lang="en"] .boot-card .en-only{display:inline}
      卡片高度固定 500px 时第二行网格会被 overflow:hidden 裁掉半截。 */
 .player-hero-info .hero-core{flex:1;min-height:0;display:flex;flex-direction:column;
   margin-top:12px;padding-top:10px;border-top:1px dashed var(--border)}
-.player-hero-info .hero-core-h{font-size:12px;font-weight:700;color:var(--text-2);margin-bottom:8px}
+.player-hero-info .hero-core-h{font-size:13.5px;font-weight:800;letter-spacing:.2px;
+  color:var(--text-2);margin-bottom:8px}
 .player-hero-info .hero-core-grid{flex:1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));
   grid-auto-rows:minmax(0,1fr);gap:6px;min-height:0}
-.player-hero-info .hc-stat{display:flex;flex-direction:column;justify-content:center;
-  min-width:0;padding:6px 8px;border-radius:9px;background:var(--bg-soft);cursor:help}
-.player-hero-info .hc-stat .k{font-size:10px;color:var(--text-3);white-space:nowrap;
-  overflow:hidden;text-overflow:ellipsis}
+.player-hero-info .hc-stat{display:flex;flex-direction:column;justify-content:flex-end;
+  min-width:0;padding:7px 9px;border-radius:9px;background:var(--bg-soft);cursor:help}
+/* 标签：10px→11.5px（用户反馈看不清）。单元格宽度只够 4 个汉字，
+   「世界前十年数」这类 6 字标签必须允许折行；用固定 2 行高度 + 底对齐，
+   让所有单元格的数值基线仍然齐平（否则折行的那格会把数字顶下去）。 */
+.player-hero-info .hc-stat .k{font-size:11.5px;line-height:1.28;color:var(--text-3);
+  min-height:29px;display:flex;align-items:flex-end;white-space:normal;overflow:hidden}
+/* 数值：恢复与旧「核心数据」卡片一致的渐变字（2026-12-13 集成进左卡时丢了） */
 .player-hero-info .hc-stat .v{font-size:clamp(15px,2vw,20px);font-weight:800;
-  line-height:1.15;font-variant-numeric:tabular-nums;color:var(--text);white-space:nowrap}
+  line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap;
+  background:var(--grad-egg,var(--grad));-webkit-background-clip:text;background-clip:text;
+  color:transparent;background-size:200% 200%;
+  animation:gradShift calc(9s / var(--anim-rate,1)) ease infinite}
 .player-hero-radar .card-head{margin-bottom:2px}
-/* 双栏卡高固定 500px：雷达容器 440 + padding 28 + head 26 正好填满，不多不少 */
-.player-hero-radar{min-height:calc(440px + 52px)}
+/* 雷达筛选：区域单选（世界 / 本洲 / 本国）+ 项目多选图标条。
+   区域 chips 放在 card-head 右侧（省一行高度），项目条单独一行 28px，
+   横向可滚不换行 —— 21 个项目图标放不下时用户直接滑，卡片高度不受影响。 */
+.player-hero-radar .card-head h2{flex:none}
+.player-hero-radar .radar-scope{display:inline-flex;gap:4px;flex:none;margin-left:auto}
+.player-hero-radar .radar-scope .chip{padding:3px 9px;font-size:11.5px;border-radius:999px}
+.player-hero-radar .radar-scope .chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.radar-bar{display:flex;align-items:center;gap:4px;flex:none;min-width:0;margin:0 0 4px;
+  padding-bottom:2px;overflow-x:auto;scrollbar-width:none}
+.radar-bar::-webkit-scrollbar{height:0}
+.radar-bar .ev-all{flex:none;border:1px solid var(--border-2);background:transparent;
+  color:var(--text-2);border-radius:999px;padding:3px 9px;font-size:11px;cursor:pointer;
+  white-space:nowrap;transition:background .16s,color .16s,border-color .16s}
+.radar-bar .ev-all:hover{border-color:var(--accent);color:var(--accent)}
+.radar-bar .ev-all.on{background:var(--accent);border-color:var(--accent);color:#fff}
+/* 紧凑档项目图标：筛选条里用 26px 方块，和 46px 的主筛选条区分开 */
+.radar-bar .ev-tab.ev-sm{width:28px;height:28px;border-width:1px;border-radius:7px;flex:none}
+.radar-bar .ev-tab.ev-sm .ev-ic{width:18px;height:18px;font-size:18px}
+/* 雷达容器高度已由 grid 的 minmax(0,1fr) + .card{height:100%} 精确决定，
+   这里只去掉 .cmp-radar-wrap 的上下 10px 内边距（否则 410 会超出可用 415）。 */
+.player-hero-radar .cmp-radar-wrap{padding:0}
 .player-hero-radar .cmp-radar-wrap{flex:1;min-height:0;width:100%;max-width:none;
   display:flex;align-items:center;justify-content:center}
 .player-hero-radar .pk-radar-wrap{width:100%;max-width:none;margin:0}

@@ -720,7 +720,7 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
     /* 2026-12-13：不能只 merge 一次靠 ECharts 补间（radar 只补间 symbol，六边形不扩散） */
     ok(/requestAnimationFrame\(step\)/.test(csrc) && /option\.__growMs/.test(csrc) && /option\.animation = false/.test(csrc),
       '雷达用 rAF 逐帧插值整条 series（线+面+点整体扩散，非只动点）');
-    ok(/growDuration: 2400/.test(psrc), '选手页雷达扩散放慢到 2400ms');
+    ok(/growDuration: 2000/.test(psrc), '选手页雷达扩散 2000ms');
     ok(/__ecGrowState/.test(csrc) && /growKey: 'player:'/.test(psrc),
       '雷达动画按选手 key 记录 t0（DOM 重建沿用同一进度续播，不重播也不跳终值）');
     /* 首帧必须先落零值再 setOption：否则浏览器先合成一帧完整六边形，表现为「闪现」 */
@@ -729,15 +729,35 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
     /* 单人页删图例、PK 页保留 */
     ok(/legend: false/.test(psrc), '选手页雷达关闭单人图例');
     ok(/opts\.legend !== false/.test(csrc), '雷达图例默认开启（PK 页多人对比需要）');
-    /* 2026-12-13：双栏卡高固定 500px，雷达容器 440（= 500 − padding 28 − head 24） */
-    ok(/const RADAR_H = \(window\.innerWidth <= 960\) \? 470 : 440/.test(psrc), '雷达容器按 500 卡高配 440px');
-    ok(/radius: '64%'/.test(psrc), '雷达半径 64%（440 容器内实际外环约 141px）');
+    /* 2026-12-13：双栏卡高固定 500px，雷达容器 410（= 500 − padding 28 − head 26 − 项目条 30） */
+    ok(/const RADAR_H = \(window\.innerWidth <= 960\) \? 440 : 410/.test(psrc), '雷达容器按 500 卡高配 410px');
+    ok(/radius: '64%'/.test(psrc), '雷达半径 64%（410 容器内实际外环约 131px）');
+    /* 雷达筛选：区域 chip（data-radarscope）+ 项目图标多选（data-radarev），
+       满分随筛选走 radarAxisMax（同样取第 10 名），点选后原地重画不重播动画 */
+    const asrc = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
+    ok(/\[data-radarev\],\[data-radarscope\]/.test(asrc), '雷达筛选按钮已进事件委托');
+    ok(/function radarAxisMax\(p, evs, scope\)/.test(psrc) && /RADAR_MAX_CACHE\[key\] = out/.test(psrc),
+      '筛选后的逐轴满分按「项目 + 区域」重算并缓存');
+    ok(/data-radarscope="' \+ v/.test(psrc) && /data-radarev="' \+ e\.id/.test(psrc),
+      '雷达区域 chip 与项目多选图标已渲染');
+    ok(/P\.radarPick = function/.test(psrc) && /__ecSpec = \{ type: 'radar'/.test(psrc),
+      '筛选变更原地重画雷达并写回 __ecSpec（主题切换不丢筛选）');
     const cssSrc = fs.readFileSync(path.join(ROOT, 'css/style.css'), 'utf8');
     ok(/\.player-hero\{[^}]*height:500px/.test(cssSrc), '选手页双栏卡高固定 500px');
     ok(/\.player-hero-info \.hero-core\{flex:1;min-height:0/.test(cssSrc),
       '核心数据容器 min-height:0（否则 500px 固定高时第二行被裁）');
-    ok(/\.player-hero-radar\{min-height:calc\(440px \+ 52px\)\}/.test(cssSrc),
-      '雷达卡最小高与 500px 卡高配套（440 + 52）');
+    /* 行高必须显式 minmax(0,1fr)：隐式行会让 500px 的栅格塌成内容高，
+       雷达容器随之上移盖住标题与筛选条（2026-12-13 踩过） */
+    ok(/\.player-hero\{[^}]*grid-template-rows:minmax\(0,1fr\)/.test(cssSrc),
+      '双栏栅格行高显式 minmax(0,1fr)，卡片才能真的撑满 500px');
+    ok(/\.player-hero-radar \.cmp-radar-wrap\{padding:0\}/.test(cssSrc),
+      '雷达容器去掉 10px 上下内边距（410 才装得进可用 415）');
+    /* 核心数据：标签 11.5px（10px 太小看不清）+ 数值恢复渐变字 */
+    ok(/\.hc-stat \.k\{font-size:11\.5px/.test(cssSrc), '核心数据标签放大到 11.5px');
+    ok(/\.hc-stat \.v\{[^}]*background-clip:text/.test(cssSrc), '核心数据数值恢复渐变字');
+    /* 折叠卡片整卡可点：padding 从 .card 挪到 summary / card-body */
+    ok(/details\.card\{padding:0\}/.test(cssSrc) && /details\.card>summary\.card-head\{[^}]*padding:16px 18px/.test(cssSrc),
+      '折叠卡片整块矩形都是点击区');
     ok(/\.player-hero-info \.sc-mini>span\{[^}]*height:15px/.test(cssSrc) &&
       /\.player-hero-info \.sc-mini>b\{[^}]*height:20px/.test(cssSrc),
       '统治力 / 纪录比标签 15px、数值 20px 行高固定，基线严格对齐');
