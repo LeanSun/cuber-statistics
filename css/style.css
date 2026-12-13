@@ -168,11 +168,11 @@ html.theme-switching *::after{
 /* canvas 交叉淡化用的快照层：盖在新图表上，从旧画面淡出到透明（JS 里创建） */
 .theme-ghost{position:absolute;pointer-events:none;z-index:6;border-radius:inherit;
   transition-property:opacity;transition-timing-function:linear}
-/* 系统级「减少动效」：不再完全关掉颜色过渡（那等于硬切），改成 280ms 的快速过渡。
-   JS 会把 --theme-dur 写成 .28s；这里只兜住「JS 没跑到」的极端情况。 */
+/* 系统级「减少动效」：不再完全关掉颜色过渡（那等于硬切），改成 80ms 的快速过渡。
+   JS 会把 --theme-dur 写成 .08s；这里只兜住「JS 没跑到」的极端情况。 */
 @media (prefers-reduced-motion: reduce){
-  html.theme-anim,html.theme-anim body{transition-duration:var(--theme-dur,.28s)!important}
-  html.theme-fade,html.theme-fade *{transition-duration:var(--theme-dur,.28s)!important}
+  html.theme-anim,html.theme-anim body{transition-duration:var(--theme-dur,.08s)!important}
+  html.theme-fade,html.theme-fade *{transition-duration:var(--theme-dur,.08s)!important}
   .theme-settle .chart-box,.theme-settle .ec{animation:none!important}
 }
 
@@ -481,10 +481,11 @@ details.card .card-body{padding-top:12px}
 .mjx-container{font-size:1.08em!important}
 /* 公式：MathJax 未就绪时的离线降级（等宽 + 去掉定界符视觉噪音） */
 .mjx-container{font-size:1.1em!important}
-.no-mjx .fml{font-family:var(--mono);font-size:12.5px;white-space:pre-wrap;word-break:break-word;color:var(--text-2);background:var(--bg-soft);padding:8px 12px;border-radius:var(--r-sm)}
+.no-mjx .fml{font-family:var(--mono);font-size:14px;white-space:pre-wrap;word-break:break-word;color:var(--text-2);background:var(--bg-soft);padding:9px 13px;border-radius:var(--r-sm)}
 .no-mjx .chain-latex{font-family:var(--mono);font-size:12px;color:var(--text-2);white-space:pre-wrap;word-break:break-word}
 .no-mjx .fchip-s{font-family:var(--mono)}
-.fml mjx-container[jax="CHTML"][display="true"]{margin:.7em 0!important}
+.fml{padding:4px 2px}
+.fml mjx-container[jax="CHTML"][display="true"]{margin:.85em 0!important;font-size:1.32em!important}
 
 /* ============ 动效：进场 ============ */
 /* 入场动画用 backwards 而不是 forwards：forwards 会把终帧的 transform 以
@@ -1172,14 +1173,13 @@ tr:hover .pname .linkish,tr:hover .pname .pname-txt{
 
 /* 专题 · 项目王者 */
 .king-card{padding:14px 15px}
-.king-head{display:flex;align-items:center;gap:9px;margin-bottom:11px}
-.king-ic{width:28px;height:28px;font-size:26px;color:var(--accent);flex:none}
-.king-ev{font-weight:600;font-size:13.5px}
-.king-body{display:flex;align-items:center;gap:10px;margin-bottom:11px}
-.king-av .avatar{width:40px;height:40px;font-size:14px;border-radius:11px}
-.king-name{font-weight:600;font-size:13.5px}
+/* 2026-12-13：无头像版 —— 魔方图标与名字同一行；项目名移到页脚。 */
+.king-ic{width:28px;height:28px;font-size:26px;color:var(--accent);flex:none;display:flex;align-items:center}
+.king-ev{font-weight:600;color:var(--text-2)}
+.king-body{display:flex;align-items:center;gap:9px;min-height:34px;margin-bottom:12px}
+.king-name{font-weight:600;font-size:13.5px;flex:1 1 auto;min-width:0;line-height:1.35}
 .king-name .linkish{font-weight:600}
-.king-meta{display:flex;align-items:center;gap:5px}
+.king-meta{display:flex;align-items:center;gap:5px;flex:none;white-space:nowrap}
 .king-foot{display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--border);
   padding-top:9px;font-size:11.5px;color:var(--text-3)}
 .king-foot b{color:var(--text-2);font-weight:600}
@@ -1234,12 +1234,20 @@ tr:hover .pname .linkish,tr:hover .pname .pname-txt{
 .md-sec-head h2{font-size:18px}
 .md-sec-ic{color:var(--accent);display:flex}
 .md-sec-ic .ic{width:20px;height:20px}
-.md-togglebar{display:flex;gap:6px;margin-bottom:10px}
-.md-tgl.on{background:var(--accent);border-color:var(--accent);color:#fff}
+/* 2026-12-13：简约原理与详情合并为单页 —— 首行固定在章节抬头下方。 */
+.md-lead{margin-bottom:12px;padding:10px 13px;border-left:3px solid var(--accent);
+  border-radius:0 9px 9px 0;background:var(--accent-soft)}
+.md-lead-tag{display:inline-block;margin-right:8px;padding:1px 8px;border-radius:999px;
+  font-size:11px;font-weight:700;color:#fff;background:var(--accent);vertical-align:1px}
 .md-block p{font-size:13.5px}
 .md-block p b{font-weight:650;color:var(--text)}
 .md-block p code{font-family:var(--mono);font-size:12px;padding:1px 5px;border-radius:5px;
   background:var(--bg-soft);border:1px solid var(--border)}
+.md-block mjx-container[jax="CHTML"][display="false"]{font-size:1.06em!important}
+.fml-note{margin:-2px 0 12px;padding:3px 12px;font-size:12px;line-height:1.65;
+  color:var(--text-3);border-left:2px solid var(--border-2)}
+.fml-note b{color:var(--text-2)}
+.md-ex-fml-note{margin:0 0 8px;padding-left:13px}
 /* 章节末尾的外部参考链接（M5 的 Kinch 参考榜） */
 .md-ext{margin:12px 0 0}
 .md-ext a{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;font-weight:600;
@@ -1277,12 +1285,11 @@ tr:hover .pname .linkish,tr:hover .pname .pname-txt{
   background:var(--accent-soft);border-radius:6px;padding:1px 7px}
 .md-ex-dh span{font-size:13.5px;font-weight:700;color:var(--text)}
 .md-ex-dh i{font-size:11.5px;font-style:normal;color:var(--text-3);line-height:1.6}
-.md-ex-eq{margin:6px 0 2px;padding:3px 10px;border-radius:9px;background:var(--bg-elev);
+.md-ex-eq{margin:6px 0 2px;padding:8px 12px;border-radius:9px;background:var(--bg-elev);
   border:1px solid var(--border);overflow-x:auto;overflow-y:hidden;
-  display:flex;align-items:center;justify-content:center;min-height:38px}
-/* 2026-11-30 第五轮：公式已精简为一条定义式（不再是 18 项 underbrace），
-   1.05em 居中即可——放大到 1.4em 反而撑出一个大空盒子。 */
-.md-ex-eq mjx-container[jax="CHTML"][display="true"]{margin:.25em 0!important;font-size:1.05em}
+  display:flex;align-items:center;justify-content:center;min-height:52px}
+/* 2026-12-13：用户要求公式加大；1.28em 仍在容器高度内，不再退回 1.05em。 */
+.md-ex-eq mjx-container[jax="CHTML"][display="true"]{margin:.3em 0!important;font-size:1.28em}
 .md-ex-eq-lead{border-left:3px solid var(--accent)}
 /* 公式→表格之间的引导句：把「逐项代入」的职责明确交给表格 */
 .md-ex-hint{margin:7px 0 4px;font-size:12px;color:var(--text-2);line-height:1.6;
@@ -1340,8 +1347,9 @@ tr:hover .pname .linkish,tr:hover .pname .pname-txt{
 .md-ex-tb-m5 th:nth-child(4),.md-ex-tb-m5 td:nth-child(4){width:34%}
 @media (max-width:720px){
   .md-ex{padding:12px 12px}
-  .md-ex-eq{padding:2px 6px;min-height:32px}
-  .md-ex-eq mjx-container[jax="CHTML"][display="true"]{font-size:.95em}
+  .md-ex-eq{padding:5px 7px;min-height:42px}
+  .md-ex-eq mjx-container[jax="CHTML"][display="true"]{font-size:1.12em}
+  .fml mjx-container[jax="CHTML"][display="true"]{font-size:1.12em!important}
   .md-ex-tb th,.md-ex-tb td{padding:4px 7px}
 }
 @keyframes flash{0%,100%{box-shadow:var(--shadow)}20%{box-shadow:0 0 0 3px var(--accent-soft),var(--shadow-lg)}}

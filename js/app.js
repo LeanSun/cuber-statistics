@@ -264,8 +264,8 @@
           现在改成：先把旧画面快照成一张位图盖在新图表上，再让它淡出，
           图表颜色是「化开」过去的（见 crossFadeCharts）。
      主路径仍是变量插值（一组动画、不掉帧）；不支持的浏览器退回逐元素过渡（.theme-fade）。 */
-  const THEME_MS = 900;        /* 正常时长（2026-11-05 用户要求稍放慢：620 → 900） */
-  const THEME_MS_QUICK = 280;  /* 系统要求减少动效时的时长：仍然过渡，只是更快 */
+  const THEME_MS = 700;        /* 圆形扩散时长（2026-12-13 用户要求加快 0.2s：900 → 700） */
+  const THEME_MS_QUICK = 80;   /* 系统要求减少动效时的时长：仍然过渡，只是更快（280 → 80） */
   /* 能否让「变量本身」过渡：支持 CSS @property 的浏览器可以，
      此时全站只需一组动画（:root 上的 --bg/--text/...），不掉帧；
      不支持的退回逐元素过渡（.theme-fade），慢一点但同样不是硬切。 */
@@ -1588,21 +1588,6 @@
       });
       /* 国家配色已按用户要求整块删除（2026-11-04 晚），这里不再有 [data-ccmod] 绑定。
          国家取色仍由 pages-extra.js 的 countryColor() 按国码稳定自动生成。 */
-      document.querySelectorAll('.md-tgl').forEach(function (b) {
-        b.addEventListener('click', function () {
-          const sec = b.closest('.md-sec');
-          if (!sec) return;
-          sec.querySelectorAll('.md-tgl').forEach(function (x) { x.classList.remove('on'); });
-          b.classList.add('on');
-          const detail = b.getAttribute('data-mdtgl') === 'detail';
-          const sd = sec.querySelector('.md-simple'), dd = sec.querySelector('.md-detail');
-          if (sd) sd.hidden = detail;
-          if (dd) dd.hidden = !detail;
-          state.mdDetail = state.mdDetail || {};
-          state.mdDetail[sec.id.slice(3)] = detail ? 'detail' : 'simple';
-          typeset();
-        });
-      });
       /* 六维分数细则子页面：容器内自行判断，没有 #sdRoot 时立即返回，
          7MB 数据表只在真正进入该子页面时才动态加载。 */
       if (P.sixdimMount) P.sixdimMount();
@@ -2036,7 +2021,6 @@
     if (el.hasAttribute('data-mdanchor')) { scrollToAnchor(el.getAttribute('data-mdanchor')); return; }
     if (el.hasAttribute('data-mdsec')) {
       state.mdSection = el.getAttribute('data-mdsec');
-      state.mdDetail = state.mdDetail || {};
       render(true); return;
     }
   });

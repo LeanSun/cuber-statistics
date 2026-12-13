@@ -521,6 +521,11 @@ ok(hASingle.indexOf(t('top.typeNote')) >= 0, '成绩口径切换后有该页口�
   const hKing = P.topics(Object.assign({}, base, { topicTab: 'other', otherTab: 'king' }));
   const kingNames = (hKing.match(/class="king-name"/g) || []).length;
   ok(kingNames >= 10, '项目王者渲染出多个项目卡片');
+  ok(hKing.indexOf('king-av') < 0 && hKing.indexOf('class="avatar"') < 0, '项目王者已删除选手头像');
+  const kingRow = (hKing.match(/class="king-body"[\s\S]*?<\/div>/) || [''])[0];
+  ok(kingRow.indexOf('king-ic') >= 0 && kingRow.indexOf('king-name') >= 0 &&
+    kingRow.indexOf('king-ic') < kingRow.indexOf('king-name'),
+    '项目王者的魔方图标与选手名字在同一水平行');
   /* What if 改名 */
   ok(t('top.counter') === 'What if', '反事实分析已改名 What if');
 }
@@ -638,6 +643,20 @@ if (splitIds.length) {
 console.log('== 评分原理 ==');
 const hB = tryRender('评分原理', () => P.model(Object.assign({}, base, { mdSection: 'overview' })));
 ok(hB.indexOf('data-cmod') >= 0, '模块配色自定义控件存在');
+/* 2026-12-13：简约原理并入详情页，公式统一 LaTeX 并逐条带符号注释 */
+{
+  const exSrc = fs.readFileSync(path.join(ROOT, 'js/pages-extra.js'), 'utf8');
+  const appSrc0 = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
+  ok(exSrc.indexOf('data-mdtgl') < 0 && exSrc.indexOf('mdDetail') < 0 &&
+    appSrc0.indexOf('mdDetail') < 0 && hB.indexOf('md-togglebar') < 0,
+    '参数设置已删除「简约原理 / 详情介绍」切换，合并为单页');
+  ok(hB.indexOf('md-lead-tag') >= 0 && hB.indexOf('class="fml-note') >= 0 &&
+    hB.indexOf('\\(') >= 0, '简约原理在章节首行，公式与注释均为 LaTeX');
+  ok(hB.indexOf('简约原理') < 0 || hB.indexOf('md-lead-tag') >= 0, '简约原理标签仍在首行');
+  const cssSrc0 = fs.readFileSync(path.join(ROOT, 'css/style.css'), 'utf8');
+  ok(/font-size:1\.32em!important/.test(cssSrc0) && /font-size:1\.28em/.test(cssSrc0),
+    '正文公式与算例公式字号已加大');
+}
 
 console.log('== 选手页 ==');
 const hC = tryRender('选手页', () => P.player(M.ranked[0].id));
@@ -1464,7 +1483,7 @@ console.log('== 默认值：停办项目计入 / 竞速图速率 ==');
     /* 2026-11-05：reduced-motion 下不再「直接跳色」，改成 200ms 的短过渡；
        图表用 canvas 快照交叉淡化，避免重绘那一帧整体跳色。 */
     ok(/THEME_MS_QUICK/.test(appSrc) && /themeMs\(\)/.test(appSrc),
-      '系统开了「减少动效」时仍保留 280ms 短过渡（不再硬切）');
+      '系统开了「减少动效」时仍保留 80ms 短过渡（不再硬切）');
     ok(/prefersReduce\(\) \? THEME_MS_QUICK : THEME_MS/.test(appSrc),
       '减少动效时压缩时长而不是关闭过渡');
     ok(/crossFadeCharts/.test(appSrc) && /captureCanvases/.test(appSrc),
@@ -1518,8 +1537,8 @@ console.log('== 默认值：停办项目计入 / 竞速图速率 ==');
       '半径动画结束后显式 cancel，避免 finished 动画对象逐次累积');
     ok(/theme-reveal-clip/.test(css2), '无 @property 的浏览器回退 clip-path 圆形扩散');
     /* 2026-11-05 晚二次调整：浅→深收缩、深→浅扩散（与上一版方向相反），速率不变。 */
-    ok(/THEME_MS = 900/.test(appSrc) && /THEME_MS_QUICK = 280/.test(appSrc),
-      '主题切换放慢到 900ms（减少动效 280ms）');
+    ok(/THEME_MS = 700/.test(appSrc) && /THEME_MS_QUICK = 80/.test(appSrc),
+      '主题切换圆形扩散 700ms（减少动效 80ms，较原 900/280 各快 0.2s）');
     ok(/theme-reveal-contract/.test(appSrc) &&
       /const contract = root\.getAttribute\('data-theme'\) !== 'dark' && next === 'dark'/.test(appSrc),
       '方向由「当前主题 → 目标主题」判定：浅→深才收缩（深→浅扩散）');
