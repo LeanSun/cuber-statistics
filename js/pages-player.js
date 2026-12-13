@@ -163,7 +163,6 @@
     h += '<div class="pcard-topline">';
     h += '<div class="pcard-idcol">';
     h += '<h1 class="pcard-h1"><a class="wca-name" href="https://www.worldcubeassociation.org/persons/' + esc(p.wcaId) + '" target="_blank" rel="noopener" title="' + esc(t('player.wca')) + '">' + esc(p.nameZh || p.name) + ' ' + Ic.glyph('external') + '</a></h1>';
-    h += '<button type="button" class="share-btn" data-share title="' + esc(t('share.tip')) + '">' + Ic.glyph('link') + ' ' + esc(t('share.tip')) + '</button>';
     h += '<div class="pid-box">' +
       '<span class="pid-cell pid-flag">' + flag(p.country, 'f-lg') + '<span class="pid-txt">' + esc(countryName(p.country)) + '</span></span>' +
       /* WCA ID 胶囊：点一下即复制，悬停时底色做渐变填充（见 css .pid-copy） */
@@ -237,12 +236,11 @@
     h += '<div class="card reveal player-hero-radar"><div class="card-head"><h2>' + esc(t('player.cmp')) + '</h2>' + infoTip(t('player.cmp.d')) + '</div>';
     if (cmp) {
       /* 外环 = 各维第 10 名分数；前十名按真实比例溢出环外（capAt 1.45 防止冲出画布）。
-         容器 580px + radius 59%：半径从 140px 放大到 171px（+22%）。
-         单人页关掉图例（只有一个名字，冗余且占底部空间），中心随之居中。
-         窄屏降高，避免一屏塞不下。 */
-      const RADAR_H = (window.innerWidth <= 960) ? 470 : 580;
+         双栏卡高固定 800px（见 css .player-hero），可用高度 = 800 − padding 28 − head 24 = 748。
+         单人页关掉图例（只有一个名字，冗余且占底部空间），中心随之居中。 */
+      const RADAR_H = (window.innerWidth <= 960) ? 470 : 748;
       h += '<div class="cmp-radar-wrap"><div class="pk-radar-wrap">' + ecBox('radar', { rows: cmp.series, indicators: cmp.indicators },
-        { max: MOD.map(function (k) { return AX[k]; }), radius: '59%', capAt: 1.45, valueLabels: true, legend: false,
+        { max: MOD.map(function (k) { return AX[k]; }), radius: '57%', capAt: 1.45, valueLabels: true, legend: false,
           grow: true, growDuration: 2400, growKey: 'player:' + (p.wcaId || p.id) }, RADAR_H) + '</div></div>';
     }
     h += '</div></div>';

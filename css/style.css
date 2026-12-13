@@ -2335,10 +2335,6 @@ html[lang="en"] .boot-card .en-only{display:inline}
 .cmd-item:hover,.cmd-item:focus-visible{background:var(--bg-soft)}
 .cmd-name{flex:1;font-weight:600}
 .cmd-hint{padding:9px 16px;border-top:1px solid var(--border);font-size:11px;color:var(--text-3)}
-.share-btn{display:inline-flex;align-items:center;gap:5px;margin:8px 0;padding:5px 10px;
-  border:1px solid var(--border);border-radius:8px;background:var(--bg-soft);color:var(--text-2);font-size:12px;cursor:pointer}
-.share-btn:hover{color:var(--accent);border-color:var(--accent)}
-.share-btn .ic,.share-btn .gl-ic{width:14px;height:14px}
 @media (max-width:720px){
   .data.rank-table thead{display:none}
   .data.rank-table tbody tr{display:grid;grid-template-columns:40px 1fr auto;gap:4px 8px;
@@ -2353,7 +2349,9 @@ html[lang="en"] .boot-card .en-only{display:inline}
 
 /* ============ 选手页首屏：左压缩信息 / 右六维雷达（2026-12-13） ============ */
 .player-hero{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:14px;
-  align-items:stretch;margin-bottom:14px}
+  align-items:stretch;margin-bottom:14px;height:800px}
+/* 高度固定后子卡必须自己撑满并裁掉任何溢出，否则左卡内容会把整行顶高 */
+.player-hero>.card{height:100%;min-height:0;overflow:hidden}
 /* grid 子项同时命中 .card+.card 会凭空多出 14px 上边距 → 两卡顶部错位 */
 .player-hero>.card+.card{margin-top:0}
 .player-hero-info,.player-hero-radar{min-width:0}
@@ -2362,8 +2360,10 @@ html[lang="en"] .boot-card .en-only{display:inline}
 .player-hero-radar{padding:14px 16px;display:flex;flex-direction:column}
 .player-hero-info>.card-head,.player-hero-radar>.card-head{margin:0 0 2px;flex:none}
 .player-hero-info>.card-head h2,.player-hero-radar>.card-head h2{margin:0}
-/* 核心数据集成区：网格自动填充左卡下方空白（5×2 紧凑排布） */
-.player-hero-info .hero-core{flex:1;display:flex;flex-direction:column;
+/* 核心数据集成区：网格自动填充左卡下方空白（5×2 紧凑排布）。
+   ⚠ min-height:0 必须写：flex 子项默认 min-height:auto 会按内容撑高，
+     卡片高度固定 800px 时第二行网格会被 overflow:hidden 裁掉半截。 */
+.player-hero-info .hero-core{flex:1;min-height:0;display:flex;flex-direction:column;
   margin-top:12px;padding-top:10px;border-top:1px dashed var(--border)}
 .player-hero-info .hero-core-h{font-size:12px;font-weight:700;color:var(--text-2);margin-bottom:8px}
 .player-hero-info .hero-core-grid{flex:1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));
@@ -2375,8 +2375,8 @@ html[lang="en"] .boot-card .en-only{display:inline}
 .player-hero-info .hc-stat .v{font-size:clamp(15px,2vw,20px);font-weight:800;
   line-height:1.15;font-variant-numeric:tabular-nums;color:var(--text);white-space:nowrap}
 .player-hero-radar .card-head{margin-bottom:2px}
-/* 雷达容器 580px：给右卡一个下限高度，否则左卡内容更矮时雷达会溢出卡外 */
-.player-hero-radar{min-height:calc(580px + 52px)}
+/* 双栏卡高固定 800px：雷达容器 748 + padding 28 + head 24 正好填满，不多不少 */
+.player-hero-radar{min-height:calc(748px + 52px)}
 .player-hero-radar .cmp-radar-wrap{flex:1;min-height:0;width:100%;max-width:none;
   display:flex;align-items:center;justify-content:center}
 .player-hero-radar .pk-radar-wrap{width:100%;max-width:none;margin:0}
@@ -2387,7 +2387,19 @@ html[lang="en"] .boot-card .en-only{display:inline}
 .player-hero-info .p-tags{margin-top:6px;gap:5px}
 .player-hero-info .tag{font-size:11px;padding:2px 8px}
 .player-hero-info .pcard-sub{margin-top:8px;gap:8px}
-.player-hero-info .sc-mini b{font-size:14px}
+/* 统治力 / 纪录比：两块必须同构。标签行固定 15px、数值行固定 20px，
+   这样带 ⓘ 图标的一侧不会因为 inline-flex 图标把行高顶起来，
+   两个标签的基线、两个数值的基线都在同一水平线上。 */
+.player-hero-info .sc-row{display:flex;gap:18px;align-items:flex-start}
+.player-hero-info .sc-mini{display:flex;flex-direction:column;gap:1px;
+  text-align:left;min-width:0;font-size:11px;color:var(--text-3)}
+.player-hero-info .sc-mini>span{display:flex;align-items:center;gap:3px;
+  height:15px;line-height:15px;font-size:11px;font-weight:500;
+  color:var(--text-3);white-space:nowrap}
+.player-hero-info .sc-mini>span .tip{display:inline-flex;align-items:center;
+  height:15px;font-size:11px;line-height:15px}
+.player-hero-info .sc-mini>b{display:block;font-size:15px;line-height:20px;height:20px;
+  font-weight:800;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
 .player-hero-info .pid-ranks{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;
   margin-top:10px;padding-top:10px;margin-bottom:0}
 .player-hero-info .pid-rank{padding:6px 8px;gap:5px;border-radius:10px}
@@ -2398,7 +2410,9 @@ html[lang="en"] .boot-card .en-only{display:inline}
 .player-hero-info .pid-rank .pr-val i{font-size:10px}
 .player-hero-info .pid-rank .pr-sub{display:none}  /* 国旗已表达国家，窄胶囊不再塞文字 */
 @media (max-width:960px){
-  .player-hero{grid-template-columns:1fr}
+  /* 单列时两卡各占一行，固定 800 高会把两卡都压扁 → 放开高度，各按内容自然展开 */
+  .player-hero{grid-template-columns:1fr;height:auto}
+  .player-hero>.card{height:auto;overflow:visible}
   .player-hero-radar{order:-1;min-height:calc(470px + 52px)}  /* 窄屏雷达优先且降高 */
   .player-hero-info .pcard-topline{flex-direction:row;align-items:center}
 }
