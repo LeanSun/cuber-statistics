@@ -804,11 +804,24 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
     /* 筛选切换：600ms 匀速（末三版按用户要求「过渡加快一倍」，仍是线性插值） */
     ok(/const dur = 600/.test(psrc) && /const e = pgs;/.test(psrc),
       '雷达切换过渡 600ms 匀速（线性插值，无缓动）');
-    /* 全项目排名雷达（2026-12-13 新增，末版按用户要求改 Kinch 计分）：
-       分数 = 100 × 纪录成绩 ÷ 本人成绩，与六维 M5 同一套公式。 */
-    ok(/function rrKinch\(recQ, myQ\)/.test(psrc) &&
-      /const v = 100 \* recQ \/ myQ;/.test(psrc) && /v > 100 \? 100 : v/.test(psrc),
-      '全项目雷达用 Kinch 计分（100 × 纪录 ÷ 本人，满分 100）');
+    /* 全项目排名雷达（2026-12-13 新增；2026-12-14 修多盲方向 + 轴序顺时针）：
+       普通项目 k = 100 × 纪录 ÷ 本人（越小越好）；多盲 k = 100 × 本人 ÷ 纪录
+       （折算值越大越好）。旧版把多盲也套「纪录 ÷ 本人」，比值为 1 以上被截到 100，
+       于是任何有多盲成绩的人都拿满分（用户截图：Feliks 多盲 100）。 */
+    ok(/function rrKinch\(eid, recQ, myQ\)/.test(psrc) &&
+      /RR_MBLD\[eid\] \? 100 \* myQ \/ recQ : 100 \* recQ \/ myQ/.test(psrc) &&
+      /v > 100 \? 100 : v/.test(psrc),
+      '全项目雷达用 Kinch 计分（普通项目 100×纪录÷本人，多盲 100×本人÷纪录，满分 100）');
+    ok(/const RR_MBLD = \{ '333mbf': 1, '333mbo': 1 \}/.test(psrc) &&
+      /return pts \+ \(3600 - t\) \/ 3600;/.test(psrc) && /function rrMbldAdj\(v\)/.test(psrc),
+      '多盲按官方 Kinch 折算：净得分 + 剩余小时比例（与 wca.cuber.pro 同式）');
+    /* 轴序顺时针：ECharts 的 indicator 逆时针铺开，所以数组反序 + startAngle 推回 12 点 */
+    ok(/vals: vals\.slice\(\)\.reverse\(\)/.test(psrc) &&
+      /indicators: names\.slice\(\)\.reverse\(\)/.test(psrc) &&
+      /function rrStartAngle\(n\) \{ return 90 \+ 360 \/ Math\.max\(1, n\); \}/.test(psrc),
+      '雷达轴序顺时针（indicators 反序 + startAngle 让「三阶」落在 12 点）');
+    ok(/startAngle: opts\.startAngle == null \? 90 : opts\.startAngle/.test(csrc),
+      'charts.js 的 radar 支持 startAngle（默认 90 不变）');
     ok(/const RR_F = \{ track: 'all', scope: 'world', retired: false \}/.test(psrc) &&
       /data-rrtrack="/.test(psrc) && /data-rrscope="/.test(psrc) && /data-rrretired="1"/.test(psrc),
       '排名雷达可切 总计 / 单次 / 平均、世界 / 本洲 / 本国；停办项目默认不计入（可切换）');
@@ -827,8 +840,8 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
     ok(/const RR_SINGLE_ONLY = \{ '333mbf': 1, '333mbo': 1, '444bf': 1, '555bf': 1 \}/.test(psrc) &&
       /const RR_BEST_OF = \{ '333bf': 1, '333fm': 1 \}/.test(psrc),
       '合计档按 M5 的 Kinch 官方选轨规则分轨（多盲/盲拧只认单次，三盲/最少步取较优）');
-    ok(/function rrMultiGood\(v\)/.test(psrc) && /function rrQ\(eid, raw\)/.test(psrc),
-      '多盲编码成绩先解码再参与比值（与 etl/build.js 的 multiGood 同式）');
+    ok(/function rrQ\(eid, raw\)/.test(psrc) && /if \(RR_MBLD\[eid\]\) return rrMbldAdj\(v\);/.test(psrc),
+      '普通项目取负时间、多盲取折算值（两类都「越大越好」，取纪录统一用 max）');
     ok(/if \(e\.retired && !RR_F\.retired\) continue;/.test(psrc),
       '关掉「含停办项目」后雷达只画 17 个现役项');
     ok(/function rrRankVal\(ent, track\)/.test(psrc) &&

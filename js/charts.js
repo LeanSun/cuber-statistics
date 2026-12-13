@@ -482,8 +482,12 @@
         /* 圆形底图（21 轴的全项目排名雷达用）：21 轴的多边形会被切成一圈细碎折线，
            圆形的分环更清楚，也更容易看出「某一项凹得很深」。默认仍是多边形。 */
         shape: opts.shape || 'polygon',
-        /* 分环数：六维用默认 5 环；21 轴排名雷达只有 0–1000 一档尺度，4 环更干净 */
+        /* 分环数：六维用默认 5 环；21 轴排名雷达只有 0–100 一档尺度，4 环更干净 */
         splitNumber: opts.splitNumber || 5,
+        /* 起始角（度）。ECharts 默认 90 = 12 点、indicator 逆时针铺开；
+           全项目雷达要靠它把「反序后的数组」旋转成顺时针读法（见 pages-player 的
+           rrStartAngle）。没传就不写，保持默认。 */
+        startAngle: opts.startAngle == null ? 90 : opts.startAngle,
         indicator: indicators.map(function (n, i) {
           return { name: axisNameOf(n, i), max: maxArr ? (maxArr[i] || 1) : maxOne, color: T.text2 };
         }),

@@ -357,8 +357,17 @@
          · 本国 → 该国最好成绩（国家纪录 = 榜内同国最优）
        于是「世界第一 = 100 分」「本国第一 = 100 分」在各自口径下都成立；
        分数是绝对刻度（不按本站榜首归一、不压缩），跨项目、跨选手可直接比。
-       多盲（333mbf / 333mbo）的原始值是 0DDTTTTTMM / 1SSAATTTTT 编码，
-       直接做比值没有意义 —— 先解码成「完成数优先、时间次之」的分值再比。
+
+     ★ 多盲（333mbf / 333mbo）单独一套方向（2026-12-14 修）：
+         原始值是 0DDTTTTTMM / 1SSAATTTTT 编码，官方 Kinch 先把它折算成一个数
+             adj = 净得分 + 剩余小时比例 = (成 − 错) + (3600 − 秒) / 3600
+         再算 k = 100 × adj(个人) ÷ adj(纪录) —— **方向与时间类项目相反**（越大越好）。
+         旧实现把多盲也套「纪录 ÷ 个人」：本人弱于纪录时比值 > 1，被 min(100,·) 截到 100，
+         于是任何有多盲成绩的人都拿满分（Feliks 11 分 → 100 分）。现在正确值为 18.4。
+
+     ★ 轴序顺时针（2026-12-14 用户要求）：ECharts 的 radar 是逆时针铺 indicator 的，
+       所以 indicators / series 数组反序，再用 startAngle = 90 + 360/n 把「三阶」推回
+       12 点 —— 从三阶起「二阶、四阶、五阶…」顺时针读；右侧名次表仍是自然顺序。
 
      ★ 三档口径的选轨规则：完全照抄 etl/score/m5_facts.js 的 Kinch 官方规则，
        保证这张图与六维 M5 处处一致。
@@ -432,31 +441,47 @@
     RR_HAS_AVG[eid] = ok;
     return ok;
   }
-  /* 多盲原始值解码：新制 0DDTTTTTMM（DD = 99 − (成 − 错)）、旧制 1SSAATTTTT。
-     与 etl/build.js 的 multiGood 同式，统一换成「越大越好」的分值。 */
-  function rrMultiGood(v) {
+  const RR_MBLD = { '333mbf': 1, '333mbo': 1 };
+  /* 多盲原始值 → 官方 Kinch 的「折算值」：
+         adj = 净得分 + 剩余小时比例 = (成 − 错) + (3600 − 秒) / 3600
+     净得分优先、时间次之（多盲规则 H1a1），越大越强。这是 wca.cuber.pro / cubingapp
+     一致的算法，不是自创。
+     ★ 2026-12-14 修的坑：旧实现把多盲换算成 pts×1e5 − 秒 这种「越大越好」的正数，
+       再套 100 × 纪录 ÷ 本人 —— 分子分母方向反了。只要本人成绩弱于纪录，比值就 >1，
+       于是被 `min(100, ·)` 一口气截到 100：Feliks 的多盲（11 分）因此显示 100 分。
+       现在多盲单独按「个人 ÷ 纪录」，其他项目仍是「纪录 ÷ 个人」（越小越好 → 取负，
+       比值方向自洽）。两类的共同点是 rrQ 都返回**越大越好**的量，取纪录时统一用 max。*/
+  function rrMbldAdj(v) {
     if (!(v > 0)) return null;
-    if (v < 1e9) {
+    let pts, t;
+    if (v < 1e9) {                    /* 新制 0DDTTTTTMM：DD = 99 − (成 − 错) */
       const s = String(v).padStart(9, '0');
-      return (99 - parseInt(s.slice(0, 2), 10)) * 100000 - parseInt(s.slice(2, 7), 10);
+      pts = 99 - parseInt(s.slice(0, 2), 10);
+      t = parseInt(s.slice(2, 7), 10);
+    } else {                          /* 旧制 1SSAATTTTT */
+      const s = String(v).padStart(10, '0');
+      const solved = parseInt(s.slice(1, 3), 10), att = parseInt(s.slice(3, 5), 10);
+      pts = 2 * solved - att;
+      t = parseInt(s.slice(5, 10), 10);
     }
-    const s = String(v).padStart(10, '0');
-    const solved = parseInt(s.slice(1, 3), 10), att = parseInt(s.slice(3, 5), 10);
-    return (2 * solved - att) * 100000 - parseInt(s.slice(5, 10), 10);
+    return pts + (3600 - t) / 3600;
   }
-  /* 原始成绩 → 「越大越好」的可比值：普通项目取负时间（−4.05 秒），多盲取解码分值。
-     这样同一个 Kinch 式子 (纪录 ÷ 个人) 对两类项目都成立，且都是比值越大越强。 */
+  /* 原始成绩 → 「越大越好」的可比值：普通项目取负时间（−4.05 秒），多盲取折算值。
+     两类都满足「越强 → 值越大」，所以「取该口径下的纪录」永远是一句 max。 */
   function rrQ(eid, raw) {
     const v = Number(raw) || 0;
     if (!(v > 0)) return null;
-    if (eid === '333mbf' || eid === '333mbo') return rrMultiGood(v);
+    if (RR_MBLD[eid]) return rrMbldAdj(v);
     return -v;
   }
-  /* Kinch：k = 100 × 纪录 ÷ 个人（0–100，纪录持有者 = 100） */
-  function rrKinch(recQ, myQ) {
+  /* Kinch：普通项目 k = 100 × 纪录 ÷ 个人（越小越好，故比值 <1）；
+             多盲   k = 100 × 个人 ÷ 纪录（越大越好，故比值 <1）。
+     两者都落在 0–100，纪录持有者 = 100。 */
+  function rrKinch(eid, recQ, myQ) {
     if (recQ == null || myQ == null) return 0;
-    if (!(recQ !== 0) || !(myQ !== 0) || (recQ > 0) !== (myQ > 0)) return 0;
-    const v = 100 * recQ / myQ;
+    /* 普通项目的 q 是负数（−时间），多盲是正数：符号必须一致才谈比值 */
+    if (!recQ || !myQ || (recQ > 0) !== (myQ > 0)) return 0;
+    const v = RR_MBLD[eid] ? 100 * myQ / recQ : 100 * recQ / myQ;
     return v > 0 ? (v > 100 ? 100 : v) : 0;
   }
   /* 该口径下的「纪录」可比值（世界纪录 / 洲纪录 / 国家纪录）：
@@ -489,7 +514,7 @@
     const pick = function (tr) {
       const raw = rrRawOf(p, eid, tr);
       if (!(raw > 0)) return { k: 0, raw: 0, tr: tr };
-      return { k: rrKinch(rrRecQ(eid, tr, RR_F.scope, p), rrQ(eid, raw)), raw: raw, tr: tr };
+      return { k: rrKinch(eid, rrRecQ(eid, tr, RR_F.scope, p), rrQ(eid, raw)), raw: raw, tr: tr };
     };
     if (track === 'single' || track === 'avg') return pick(track);
     if (RR_SINGLE_ONLY[eid]) return pick('single');
@@ -544,8 +569,23 @@
       names.push(nm);
       vals.push(r.k);
     }
-    return { pts: pts, vals: vals, indicators: names, cont: cont };
+    /* ★ 轴序顺时针（2026-12-14 用户要求）：ECharts 的 radar 是**逆时针**铺开
+       indicator 的（实测 index 0 在 12 点、index 1 在左上），所以喂给它的数组要
+       反过来；再用 startAngle 把「三阶」推回 12 点，于是从三阶起「二阶、四阶、五阶…」
+       顺时针一路读下去（见 rrStartAngle）。
+       · vals / indicators → 反序，与雷达一致；
+       · pts 保持自然顺序 —— 右侧名次表和 tooltip 是列表，从上往下读才是原顺序。 */
+    const n = vals.length;
+    return {
+      pts: pts,
+      vals: vals.slice().reverse(),
+      indicators: names.slice().reverse(),
+      n: n, cont: cont
+    };
   }
+  /* 反序后 index n−1 是「三阶」，它要落在 12 点（90°）：
+     startAngle + (n−1) × 360/n = 90  →  startAngle = 90 + 360/n */
+  function rrStartAngle(n) { return 90 + 360 / Math.max(1, n); }
   function rrRadius() { return (window.innerWidth <= 960) ? '62%' : '82%'; }
   function rrHeight() { return (window.innerWidth <= 960) ? 400 : 500; }
   function rrChipsHTML(p) {
@@ -573,6 +613,8 @@
       indicators: d.indicators
     }, {
       max: RR_MAX, radius: rrRadius(), shape: 'circle', splitNumber: 4, legend: false,
+      /* 轴序顺时针：indicators 已反序，startAngle 让「三阶」正好落在 12 点 */
+      startAngle: rrStartAngle(d.n),
       /* 轴名 + 分数会糊成一片：关掉轴上的数值，名次与 Kinch 分走两列 tooltip */
       valueLabels: false, tipLines: d.pts
     });
@@ -608,7 +650,7 @@
     const allZero = d.vals.every(function (v) { return !(v > 0); });
     return '<div class="rr-wrap"><div class="rr-chart">' + ecBox('radar',
       { rows: [{ name: p.name, color: 'hsl(' + p.hue + ',58%,50%)', values: d.vals }], indicators: d.indicators },
-      { max: RR_MAX, radius: rrRadius(), shape: 'circle', splitNumber: 4, legend: false, valueLabels: false, tipLines: d.pts },
+      { max: RR_MAX, radius: rrRadius(), shape: 'circle', splitNumber: 4, legend: false, valueLabels: false, tipLines: d.pts, startAngle: rrStartAngle(d.n) },
       rrHeight()) + '</div>' + rrListHTML(d) + '</div>' +
       (allZero ? '<p class="tiny muted rr-hint">' + esc(t('player.evRadar.empty')) + '</p>' : '');
   }
@@ -639,7 +681,7 @@
     el.__ecSpec = {
       type: 'radar',
       data: { rows: [{ name: p.name, color: 'hsl(' + p.hue + ',58%,50%)', values: toV }], indicators: d.indicators },
-      opts: { max: RR_MAX, radius: rrRadius(), shape: 'circle', splitNumber: 4, legend: false, valueLabels: false, tipLines: d.pts }
+      opts: { max: RR_MAX, radius: rrRadius(), shape: 'circle', splitNumber: 4, legend: false, valueLabels: false, tipLines: d.pts, startAngle: rrStartAngle(d.n) }
     };
     const fromV = (el.__rrCur || toV).slice();
     if (RR_RAF) { cancelAnimationFrame(RR_RAF); RR_RAF = 0; }
