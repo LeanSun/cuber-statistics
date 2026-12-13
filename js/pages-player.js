@@ -124,6 +124,9 @@
     const tot = cs.reduce(function (a, c) { return a + c.v; }, 0) || 1;
     const rk = M.ranksOf(p);
     const st = M.stats(p);
+    /* 六维雷达上移到首屏右侧：提前取数，避免到页面末尾才构造 */
+    const cmp = P.playerCompare ? P.playerCompare(p) : null;
+    const AX = cmp ? sixAxisMax() : null;
 
     let h = '<div class="page-head reveal"><a class="tiny" href="#/rank">‹ ' + esc(t('player.back')) + '</a></div>';
     /* 精简档案（排名 2500 名之后）：不含纪录 / 领奖台明细，引导到 WCA 官网 */
@@ -137,7 +140,8 @@
     /* 信息栏（无头像；国旗 / WCA ID / 性别放大并加外框）
        姓名与右侧综合能力分放在同一行并按基线对齐（align-items:baseline），
        避免大号分数因为行高不同而比姓名高出一截。 */
-    h += '<div class="card pcard reveal">';
+    h += '<div class="player-hero">';
+    h += '<div class="card pcard reveal player-hero-info">';
     h += '<div class="pcard-main">';
     /* 信息栏布局（2026-10-27 重排）：
        左列 = 姓名 → 国籍 / WCA ID / 性别 → 标签行（主项目 / 生涯 / 场次 / 项目数）；
@@ -192,6 +196,18 @@
       tt('你所在国家（' + countryName(p.country) + '）内的综合排名', 'Your rank within your country (' + countryName(p.country) + ')'));
     h += '</div>';
     h += '</div>';
+
+    /* 首屏右侧：六维雷达。个人信息压缩在左、雷达在右，进入选手页即可看到，无需下滑。 */
+    h += '<div class="card reveal player-hero-radar"><div class="card-head"><h2>' + esc(t('player.cmp')) + '</h2>' + infoTip(t('player.cmp.d')) + '</div>';
+    if (cmp) {
+      h += '<div class="cmp-radar-wrap"><div class="pk-radar-wrap">' + ecBox('radar', { rows: cmp.series, indicators: cmp.indicators },
+        { max: MOD.map(function (k) { return AX[k]; }), radius: '58%', capAt: 1, valueLabels: true }, 420) + '</div></div>';
+      h += '<p class="tiny muted hero-radar-note">' + esc(t('player.cmp.note')) + '</p>';
+      h += '<p class="tiny muted hero-radar-note">' + esc(tt(
+        '外环 = 该维度历史第一（GOAT）的分值；轴外侧数字是本选手的真实得分，越贴近外环越接近这一维的天花板。',
+        'Outer ring = the all-time leader’s score; figures outside each axis are this player’s true scores — closer to the ring means closer to the ceiling.')) + '</p>';
+    }
+    h += '</div></div>';
 
     /* 核心数据：按需求上移到「选手信息」下方、「六维加权贡献」上方 */
     /* 世界前十年数：**不跨项目累加**。
@@ -267,23 +283,6 @@
 
     /* 各维度计算过程：公式 + 本选手真实输入 + 归一化维度分与加权贡献 */
     h += dimCalcCard(p, cs);
-
-    /* 横向对比（六维雷达）：只展示本选手个人六维分（每轴按该维度榜首归一为 100，即「与满分对比」） */
-    h += '<div class="card reveal"><div class="card-head"><h2>' + esc(t('player.cmp')) + '</h2>' + infoTip(t('player.cmp.d')) + '</div>';
-    const cmp = P.playerCompare ? P.playerCompare(p) : null;
-    if (cmp) {
-      const AX = sixAxisMax();
-      h += '<div class="cmp-radar-wrap"><div class="pk-radar-wrap">' + ecBox('radar', { rows: cmp.series, indicators: cmp.indicators },
-        { max: MOD.map(function (k) { return AX[k]; }), radius: '52%', capAt: 1, valueLabels: true }, 500) + '</div></div>';
-      h += '<p class="tiny muted" style="text-align:center;margin-bottom:8px">' + esc(t('player.cmp.note')) + '</p>';
-      h += '<p class="tiny muted" style="text-align:center;margin-bottom:8px">' + esc(tt(
-        '外环 = 该维度历史第一（GOAT）的分值（' + MOD.map(function (k) { return modName(k) + ' ' + U.fmt(AX[k], 1); }).join(' / ') +
-        '）；轴外侧标注的数字是本选手在该维度的真实得分，顶点越贴近外环说明越接近这一维的天花板。',
-        'Outer ring = the all-time leader’s score on that dimension (' + MOD.map(function (k) { return modName(k) + ' ' + U.fmt(AX[k], 1); }).join(' / ') +
-        '). The figure printed outside each axis is this player’s true dimension score; the closer a vertex sits to the ring, the closer the player is to the ceiling of that dimension.')) + '</p>';
-    }
-    h += '</div>';
-
 
     /* 纪录事件明细（默认收起，点击标题展开） */
     h += '<details class="card reveal" id="recDetails">';

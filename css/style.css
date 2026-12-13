@@ -2350,3 +2350,41 @@ html[lang="en"] .boot-card .en-only{display:inline}
   .data.rank-table tbody td.bars-full{grid-column:1/-1}
   .data.rank-table tbody td:last-child{grid-column:1/-1}
 }
+
+/* ============ 选手页首屏：左压缩信息 / 右六维雷达（2026-12-13） ============ */
+.player-hero{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:14px;
+  align-items:stretch;margin-bottom:14px}
+.player-hero-info,.player-hero-radar{min-width:0}
+.player-hero-info{padding:16px 18px}
+.player-hero-radar{padding:14px 16px;display:flex;flex-direction:column}
+.player-hero-radar .card-head{margin-bottom:2px}
+.player-hero-radar .cmp-radar-wrap{flex:1;min-height:0;width:100%;max-width:none;
+  display:flex;align-items:center;justify-content:center}
+.player-hero-radar .pk-radar-wrap{width:100%;max-width:none;margin:0}
+.player-hero-radar .hero-radar-note{text-align:center;margin:0;font-size:11px;line-height:1.35}
+/* 左栏压缩：姓名 / 分数 / 标签 / 排名胶囊整体收紧，两栏在首屏内等高 */
+.player-hero-info .pcard-topline{gap:10px}
+.player-hero-info .pcard-h1{font-size:26px;margin-bottom:4px}
+.player-hero-info .sc-value{font-size:clamp(28px,3.4vw,40px)}
+.player-hero-info .p-tags{margin-top:6px;gap:5px}
+.player-hero-info .tag{font-size:11px;padding:2px 8px}
+.player-hero-info .pcard-sub{margin-top:8px;gap:8px}
+.player-hero-info .sc-mini b{font-size:14px}
+.player-hero-info .pid-ranks{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;
+  margin-top:10px;padding-top:10px;margin-bottom:0}
+.player-hero-info .pid-rank{padding:6px 8px;gap:5px;border-radius:10px}
+.player-hero-info .pid-rank .pr-ic{width:20px;height:20px;border-radius:7px}
+.player-hero-info .pid-rank .pr-ic .ic,.player-hero-info .pid-rank .pr-ic svg{width:12px;height:12px}
+.player-hero-info .pid-rank .pr-label{font-size:10.5px}
+.player-hero-info .pid-rank .pr-val{font-size:12px;gap:1px}
+.player-hero-info .pid-rank .pr-val i{font-size:10px}
+.player-hero-info .pid-rank .pr-sub{display:none}  /* 国旗已表达国家，窄胶囊不再塞文字 */
+@media (max-width:960px){
+  .player-hero{grid-template-columns:1fr}
+  .player-hero-radar{order:-1}  /* 窄屏雷达优先，进入页面即可看到 */
+  .player-hero-info .pcard-topline{flex-direction:row;align-items:center}
+}
+@media (max-width:560px){
+  .player-hero-info .pid-ranks{grid-template-columns:1fr}
+  .player-hero-info .pcard-h1{font-size:22px}
+}

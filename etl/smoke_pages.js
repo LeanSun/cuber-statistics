@@ -674,6 +674,14 @@ ok(hC.indexOf('cov-grid') >= 0, '有「项目领域」（cov-grid）');
 ok(hC.indexOf('cov-rank') >= 0, '项目领域内有真实世界名次（cov-rank）');
 ok(hC.indexOf('rankCurve') < 0, '已删除「世界排名演变」板块（rankCurve）');
 ok(hC.indexOf('cmp-radar-wrap') >= 0, '六维雷达有放大容器');
+/* 2026-12-13：选手页重构为「首屏左信息 / 右雷达」，雷达必须在项目领域之前且只出现一次 */
+{
+  const rp = hC.indexOf('player-hero-radar');
+  ok(hC.indexOf('class="player-hero"') >= 0 &&
+    hC.indexOf('player-hero-info') > 0 && rp > hC.indexOf('player-hero-info') &&
+    rp < hC.indexOf('cov-grid'), '首屏左信息 / 右雷达双栏，雷达上移到项目领域之前');
+  ok((hC.match(/cmp-radar-wrap/g) || []).length === 1, '雷达只保留首屏一处，页尾不再有重复块');
+}
 ok(hC.indexOf('eloTip') < 0 && hC.length > 0, '核心数据带 infoTip');
 /* 本轮需求：各维度「计算过程」收进可展开卡片 / 雷达只和满分比 / 六维口径下无附加分明细 */
 ok(/<details[^>]*dimcalc-wrap/.test(hC) && hC.indexOf('dc-process') >= 0,
@@ -1144,6 +1152,11 @@ console.log('== 纪录持有图：悬停提示 / 项目图标 / 去掉虚线与�
     ok(/toDataURL\(/.test(src), '字形栅格化成 data URI 供 ECharts rich 渲染');
     ok(!/probeUri\('cubing-icon/.test(src), '不再用 background-image 方式探测项目图标');
     ok(/document\.fonts\.load/.test(src), '首次绘制时预加载图标字体');
+    /* 2026-12-13：用户反馈刚进站时项目图标显示成方框（字体异步加载的 tofu）。
+       字体 7.7KB 直接以 base64 内联进 CSS，随样式同步解析、零网络请求。 */
+    const iconCss2 = fs.readFileSync(path.join(ROOT, 'vendor/cubing-icons.css'), 'utf8');
+    ok(/url\("data:font\/woff2;base64,/.test(iconCss2) && !/url\("\.\/cubing-icons\.woff2/.test(iconCss2),
+      '图标字体内联进 CSS（首屏零字体请求，不再出现 tofu 方框）');
   }
   /* 泳道按 WCA 官方项目顺序排列 */
   const evOrder = {}; M.events.forEach((e, i) => { evOrder[e.id] = i; });
