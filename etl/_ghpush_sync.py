@@ -28,11 +28,11 @@ OWNER, REPO, BRANCH = 'LeanSun', 'cuber-statistics', 'main'
 #   · api/meta.json、api/top100.json —— 实测被回退过（305573 人 → 300057 人）；
 #   · seo/**（静态快照）、sitemap.xml、feed.xml —— 同样是 build_seo.py 用数据生成的。
 #   update-data.yml 里 `git add -A seo sitemap.xml api feed.xml` 就是同一批文件。
-EXCLUDE = {'js/data.js', 'js/roster.js', 'api/meta.json', 'api/top100.json',
+EXCLUDE = {'js/data.js', 'js/roster.js', 'js/data_pb.js', 'api/meta.json', 'api/top100.json',
            'sitemap.xml', 'feed.xml'}
 EXCLUDE_PREFIX = ('seo/', 'api/')
 # 只存在于远端（由 CI 生成、本地不跟踪）的数据分片：推送时原样沿用，绝不能删
-KEEP_REMOTE_ONLY = {'js/data_cols.js', 'js/data_detail.js', 'js/data_sixev.js'}
+KEEP_REMOTE_ONLY = {'js/data_cols.js', 'js/data_detail.js', 'js/data_sixev.js', 'js/data_pb.js'}
 
 
 def sh(args):

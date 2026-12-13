@@ -303,6 +303,77 @@
   }
   window.GOAT.loadSixEv = loadSixEv;
 
+  /* ---------- 逐人单项成绩分片：选手页全项目雷达才用 ----------
+     全项目雷达的分数是 Kinch（100 × 纪录 ÷ 本人成绩），而「每项目榜单」
+     只保留世界前 5000 名 —— 榜外的人不是「没成绩」，只是名次不在榜里。
+     这片数据给出每个人每个项目的单次 / 平均原始成绩（i 为差分、b/a 为 base36），
+     取到后榜外选手也能算出分数。≈3.4MB gzip，只在选手页触发。 */
+  function attachPB(D) {
+    if (!D || !D.ids) return;
+    /* id → 行号 */
+    var ix = Object.create(null);
+    for (var i = 0; i < D.ids.length; i++) ix[D.ids[i]] = i;
+    var ev = Object.create(null);
+    var keys = Object.keys(D.ev || {});
+    for (var e = 0; e < keys.length; e++) {
+      var eid = keys[e], s = D.ev[eid];
+      var I = s[0] ? s[0].split('.') : [], B = s[1] ? s[1].split('.') : [], A = s[2] ? s[2].split('.') : [];
+      var n = I.length;
+      var ii = new Int32Array(n), bb = new Int32Array(n), aa = new Int32Array(n);
+      var acc = -1;
+      for (var k = 0; k < n; k++) {
+        acc += parseInt(I[k], 36) || 0;
+        ii[k] = acc;
+        bb[k] = B[k] ? parseInt(B[k], 36) : 0;
+        aa[k] = A[k] ? parseInt(A[k], 36) : 0;
+      }
+      ev[eid] = { i: ii, b: bb, a: aa };
+    }
+    var cache = Object.create(null);
+    window.__WCA_PB = {
+      ev: ev,
+      /* [单次, 平均] 原始成绩；没参加过该项目返回 null（与「有成绩」区分开） */
+      raw: function (id, eid) {
+        var ck = id + '|' + eid;
+        if (ck in cache) return cache[ck];
+        var k = ix[id], out = null;
+        var a = k === undefined ? null : ev[eid];
+        if (a) {
+          var lo = 0, hi = a.i.length - 1;
+          while (lo <= hi) {
+            var m = (lo + hi) >> 1, v = a.i[m];
+            if (v === k) { out = [a.b[m], a.a[m]]; break; }
+            if (v < k) lo = m + 1; else hi = m - 1;
+          }
+        }
+        cache[ck] = out;
+        return out;
+      }
+    };
+    window.__WCA_PB_READY = true;
+    /* 选手页可能已经画好了（榜外的那几根轴当时是 0）：重画一次 */
+    if (window.P && window.P.rankRadarRepaint) { try { window.P.rankRadarRepaint(); } catch (e2) { } }
+  }
+  window.GOAT.attachPB = attachPB;
+
+  var pbPromise = null, pbDead = false;
+  function loadPB() {
+    if (window.__WCA_PB_READY || pbDead) return Promise.resolve();
+    if (pbPromise) return pbPromise;
+    var get = location.protocol === 'file:'
+      ? loadScript('js/data_pb.js').then(function () { return window.WCA_PB; })
+      : fetchText(BASE + 'js/data_pb.js', null, true).then(function (txt) {
+        execJS(txt, 'pb');
+        return window.WCA_PB;
+      });
+    pbPromise = get.then(function (D) { attachPB(D); }).catch(function () {
+      /* 分片缺失：榜外选手退回「榜内才有分」，不影响其它页面 */
+      pbDead = true;
+    });
+    return pbPromise;
+  }
+  window.GOAT.loadPB = loadPB;
+
   function loadDetail() {
     if (!window.__WCA_DETAIL_PENDING) return Promise.resolve();
     /* file:// 下 fetch 会被 CORS 拦住，改用普通 <script src> 读取本地分片 */

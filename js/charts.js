@@ -503,7 +503,7 @@
           '<div style="display:grid;grid-template-columns:1fr 1fr;gap:1px 16px;margin-top:4px;font-size:11.5px">';
         tl.forEach(function (x) {
           h += '<span style="display:flex;justify-content:space-between;gap:12px">' +
-            '<span>' + esc(x.n) + '</span><span><b>' + (x.r > 0 ? '#' + x.r : '—') + '</b>' +
+            '<span>' + esc(x.n) + '</span><span><b>' + (x.rt || (x.r > 0 ? '#' + x.r : '—')) + '</b>' +
             (x.s > 0 ? ' <span style="opacity:.6">' + (x.s >= 10 ? Math.round(x.s) : Math.round(x.s * 10) / 10) + '</span>' : '') + '</span></span>';
         });
         return h + '</div>';

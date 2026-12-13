@@ -372,7 +372,7 @@
        都从这里取，不必另发一张成绩表。榜外（世界 5000 名以外）或没参赛 →
        该轴 0 分，tooltip 显示「—」。
      ══════════════════════════════════════════════════════════════════ */
-  const RR_F = { track: 'all', scope: 'world', retired: true };
+  const RR_F = { track: 'all', scope: 'world', retired: false };
   const RR_MAX = 100;
   /* Kinch 官方选轨（与 etl/score/m5_facts.js 的 STRICT_SINGLE / STRICT_BEST 同步） */
   const RR_SINGLE_ONLY = { '333mbf': 1, '333mbo': 1, '444bf': 1, '555bf': 1 };
@@ -411,6 +411,26 @@
     if (!ent) return 0;
     const v = tr === 'single' ? ent.b : tr === 'avg' ? ent.a : 0;
     return v > 0 ? v : 0;
+  }
+  /* 选手在某项目上的原始成绩：**先看全量成绩分片**，再退回榜单。
+     榜单只有世界前 5000 名，榜外选手在上面取不到成绩 → 那根轴会被记 0，
+     而「世界第 6000 名」和「从没参加过」本该是两回事。分片到位后榜外也有分。 */
+  function rrRawOf(p, eid, tr) {
+    const PB = window.__WCA_PB;
+    const pb = PB && PB.raw ? PB.raw(p.id, eid) : null;
+    if (pb) return (tr === 'single' ? pb[0] : pb[1]) || 0;
+    return rrRawVal((boardIdx(eid) || {})[p.id], tr);
+  }
+  /* 该项目有没有平均成绩（多盲 333mbf / 旧多盲 333mbo 只有单次榜；
+     四盲 / 五盲在 WCA ranks_average 里是有平均的，别顺手一起删） */
+  const RR_HAS_AVG = Object.create(null);
+  function rrHasAvg(eid) {
+    if (eid in RR_HAS_AVG) return RR_HAS_AVG[eid];
+    const arr = (M.eventBoards && M.eventBoards[eid]) || [];
+    let ok = false;
+    for (let i = 0; i < arr.length; i++) if (arr[i].a > 0) { ok = true; break; }
+    RR_HAS_AVG[eid] = ok;
+    return ok;
   }
   /* 多盲原始值解码：新制 0DDTTTTTMM（DD = 99 − (成 − 错)）、旧制 1SSAATTTTT。
      与 etl/build.js 的 multiGood 同式，统一换成「越大越好」的分值。 */
@@ -465,9 +485,9 @@
     return best;
   }
   /* 某项目在某档口径下的 {Kinch 分, 原始成绩, 实际用的轨道} */
-  function rrEventK(eid, ent, track, p) {
+  function rrEventK(eid, p, track) {
     const pick = function (tr) {
-      const raw = rrRawVal(ent, tr);
+      const raw = rrRawOf(p, eid, tr);
       if (!(raw > 0)) return { k: 0, raw: 0, tr: tr };
       return { k: rrKinch(rrRecQ(eid, tr, RR_F.scope, p), rrQ(eid, raw)), raw: raw, tr: tr };
     };
@@ -507,15 +527,20 @@
          画进来会是一根恒为 0 的轴，只会误导 —— 跳过。
          停办项目（脚拧 / 八板 / 十二板 / 旧多盲）按 RR_F.retired 决定去留。 */
       if (e.id === 'fto') continue;
+      /* 「平均」口径下，多盲（含旧多盲）本来就没有平均成绩，
+         再画就是一根恒为 0 的空轴 —— 自动去掉。 */
+      if (RR_F.track === 'avg' && !rrHasAvg(e.id)) continue;
       if (e.retired && !RR_F.retired) continue;
       const ent = (boardIdx(e.id) || {})[p.id];
-      const r = rrEventK(e.id, ent, RR_F.track, p);
+      const r = rrEventK(e.id, p, RR_F.track);
       /* 名次只用于列表 / tooltip 展示：平均轨缺 ra（旧数据包）时退回「单次优先」的 r，
          免得有成绩却显示「—」。分数本身不依赖名次。 */
       const wrank = r.raw > 0 ? (rrRankVal(ent, r.tr) || rrRankVal(ent, 'all')) : 0;
       const rank = wrank > 0 ? rrScopedRank(p, e.id, wrank, r.tr, RR_F.scope) : 0;
       const nm = rrAxisName(e);
-      pts.push({ n: nm, r: rank, s: r.k });
+      /* rt = 名次文字：榜外（有成绩但世界 5000 名以外）显示「5000+」而不是「—」，
+         免得看着像「没成绩」；只有真的没参加过才是「—」。 */
+      pts.push({ n: nm, r: rank, s: r.k, rt: rank > 0 ? '#' + U.num(rank) : (r.k > 0 ? '5000+' : '—') });
       names.push(nm);
       vals.push(r.k);
     }
@@ -567,12 +592,18 @@
       const has = x.s > 0;   /* 有成绩就有分；名次可能缺（旧数据包无 ra） */
       h += '<div class="rr-row' + (has ? '' : ' zero') + '">' +
         '<span class="rr-nm">' + esc(x.n) + '</span>' +
-        '<b>' + (x.r > 0 ? '#' + U.num(x.r) : '—') + '</b>' +
+        '<b>' + esc(x.rt || (x.r > 0 ? '#' + U.num(x.r) : '—')) + '</b>' +
         '<i>' + (has ? (x.s >= 10 ? Math.round(x.s) : x.s.toFixed(1)) : '') + '</i></div>';
     });
     return h + '</div>';
   }
+  /* 全项目雷达第一次画时就把逐人成绩分片取回来：榜外选手的轴要等它到位才有分 */
+  function rrEnsurePB() {
+    if (window.__WCA_PB || !window.GOAT || !window.GOAT.loadPB) return;
+    try { window.GOAT.loadPB(); } catch (e) { }
+  }
   function rrCanvasHTML(p) {
+    rrEnsurePB();
     const d = rrData(p);
     const allZero = d.vals.every(function (v) { return !(v > 0); });
     return '<div class="rr-wrap"><div class="rr-chart">' + ecBox('radar',
@@ -587,6 +618,7 @@
   function rrPaint(p, anim) {
     const card = document.querySelector('.rank-radar');
     if (!card || !p || !window.Charts) return;
+    rrEnsurePB();
     const ctl = card.querySelector('.rr-ctl');
     if (ctl) ctl.outerHTML = rrChipsHTML(p);
     const el = card.querySelector('.ec');
@@ -633,6 +665,15 @@
     RR_RAF = requestAnimationFrame(step);
   }
   P.rankRadarPaint = rrPaint;
+  /* 逐人成绩分片到位后（boot.js 调）重画当前选手的全项目雷达：
+     之前榜外的那几根轴是 0，现在有成绩了。不播补间，位置直接替换。 */
+  P.rankRadarRepaint = function () {
+    const card = document.querySelector('.rank-radar');
+    if (!card) return;
+    const pid = card.getAttribute('data-pid');
+    const p = pid ? M.ranked.filter(function (x) { return x.id === pid; })[0] : null;
+    if (p) rrPaint(p, false);
+  };
   P.rankRadarPick = function (el) {
     const card = el.closest('.rank-radar');
     const pid = card && card.getAttribute('data-pid');
@@ -644,7 +685,7 @@
     rrPaint(p, true);
   };
   /* 离开选手页时把全项目雷达的筛选也复位（含停办项目回到默认计入） */
-  P.rankRadarReset = function () { RR_F.track = 'all'; RR_F.scope = 'world'; RR_F.retired = true; };
+  P.rankRadarReset = function () { RR_F.track = 'all'; RR_F.scope = 'world'; RR_F.retired = false; };
   /* 领奖台按赛级的**真实**计数：ETL 会把明细截断到前 10 条（按 R 排序），
      洲锦 / 国家赛的领奖台几乎进不了前 10，前端再数一遍必然全是 0。
      所以这里优先读 ETL 在截断前算好的 podTier / podGold；旧数据没有这两个字段时，

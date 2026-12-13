@@ -803,9 +803,18 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
     ok(/function rrKinch\(recQ, myQ\)/.test(psrc) &&
       /const v = 100 \* recQ \/ myQ;/.test(psrc) && /v > 100 \? 100 : v/.test(psrc),
       '全项目雷达用 Kinch 计分（100 × 纪录 ÷ 本人，满分 100）');
-    ok(/const RR_F = \{ track: 'all', scope: 'world', retired: true \}/.test(psrc) &&
+    ok(/const RR_F = \{ track: 'all', scope: 'world', retired: false \}/.test(psrc) &&
       /data-rrtrack="/.test(psrc) && /data-rrscope="/.test(psrc) && /data-rrretired="1"/.test(psrc),
-      '排名雷达可切 总计 / 单次 / 平均、世界 / 本洲 / 本国，并可切含不含停办项目');
+      '排名雷达可切 总计 / 单次 / 平均、世界 / 本洲 / 本国；停办项目默认不计入（可切换）');
+    /* 榜外也有分：榜单只留前 5000，成绩改从逐人成绩分片取 */
+    ok(/function rrRawOf\(p, eid, tr\)/.test(psrc) && /window\.__WCA_PB/.test(psrc) &&
+      /PB\.raw\(p\.id, eid\)/.test(psrc),
+      'Kinch 分子优先取逐人成绩分片（世界 5000 名以外也有分，不再记 0）');
+    ok(/if \(RR_F\.track === 'avg' && !rrHasAvg\(e\.id\)\) continue;/.test(psrc) &&
+      /function rrHasAvg\(eid\)/.test(psrc),
+      '「平均」口径自动去掉没有平均成绩的多盲项目');
+    ok(/rt: rank > 0 \? '#' \+ U\.num\(rank\) : \(r\.k > 0 \? '5000\+' : '—'\)/.test(psrc),
+      '榜外名次显示 5000+，只有真没成绩才显示 —');
     ok(/function rrRecQ\(eid, tr, scope, p\)/.test(psrc) &&
       /function rrScopedRank\(p, ev, rank, track, scope\)/.test(psrc),
       'Kinch 分母随区域口径取世界 / 洲 / 国家纪录，名次仍由榜内同区域选手重算');
@@ -829,6 +838,17 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
     ok(/ra: o\.ra \|\| 0/.test(fs.readFileSync(path.join(ROOT, 'etl/build.js'), 'utf8')) &&
       /evDepth: EV_DEPTH/.test(fs.readFileSync(path.join(ROOT, 'etl/build.js'), 'utf8')),
       'ETL 下发平均世界排名（ra）与每项目深度（evDepth）');
+    /* 逐人成绩分片：ETL 产出 + boot 懒加载 + SW/CI 登记，缺一处线上就永远是 0 分 */
+    const bs1 = fs.readFileSync(path.join(ROOT, 'js/boot.js'), 'utf8');
+    const bs2 = fs.readFileSync(path.join(ROOT, 'etl/build.js'), 'utf8');
+    ok(/window\.WCA_PB = \{ids:/.test(bs2) && /data_pb\.js/.test(bs2) && /PB_EV_OUT/.test(bs2),
+      'ETL 产出逐人成绩分片 data_pb.js（i 差分 + b/a base36）');
+    ok(/function loadPB\(\)/.test(bs1) && /function attachPB\(D\)/.test(bs1) &&
+      /window\.__WCA_PB_READY = true/.test(bs1) && /rankRadarRepaint/.test(bs1),
+      'boot 懒加载逐人成绩分片，到位后重画全项目雷达');
+    ok(/data_pb/.test(fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8')) &&
+      /data_pb\.js/.test(fs.readFileSync(path.join(ROOT, '.github/workflows/update-data.yml'), 'utf8')),
+      'SW 数据缓存与 CI 提交列表都包含 data_pb.js');
     ok(/hasAttribute\('data-rrtrack'\) \|\| el\.hasAttribute\('data-rrscope'\) \|\| el\.hasAttribute\('data-rrretired'\)/.test(asrc) &&
       /\[data-rrtrack\],\[data-rrscope\],\[data-rrretired\]/.test(asrc),
       '排名雷达的 chip 已进事件委托与分发（含停办项目开关）');
