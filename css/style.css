@@ -2349,7 +2349,7 @@ html[lang="en"] .boot-card .en-only{display:inline}
 
 /* ============ 选手页首屏：左压缩信息 / 右六维雷达（2026-12-13） ============ */
 .player-hero{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:14px;
-  align-items:stretch;margin-bottom:14px;height:800px}
+  align-items:stretch;margin-bottom:14px;height:500px}
 /* 高度固定后子卡必须自己撑满并裁掉任何溢出，否则左卡内容会把整行顶高 */
 .player-hero>.card{height:100%;min-height:0;overflow:hidden}
 /* grid 子项同时命中 .card+.card 会凭空多出 14px 上边距 → 两卡顶部错位 */
@@ -2362,7 +2362,7 @@ html[lang="en"] .boot-card .en-only{display:inline}
 .player-hero-info>.card-head h2,.player-hero-radar>.card-head h2{margin:0}
 /* 核心数据集成区：网格自动填充左卡下方空白（5×2 紧凑排布）。
    ⚠ min-height:0 必须写：flex 子项默认 min-height:auto 会按内容撑高，
-     卡片高度固定 800px 时第二行网格会被 overflow:hidden 裁掉半截。 */
+     卡片高度固定 500px 时第二行网格会被 overflow:hidden 裁掉半截。 */
 .player-hero-info .hero-core{flex:1;min-height:0;display:flex;flex-direction:column;
   margin-top:12px;padding-top:10px;border-top:1px dashed var(--border)}
 .player-hero-info .hero-core-h{font-size:12px;font-weight:700;color:var(--text-2);margin-bottom:8px}
@@ -2375,8 +2375,8 @@ html[lang="en"] .boot-card .en-only{display:inline}
 .player-hero-info .hc-stat .v{font-size:clamp(15px,2vw,20px);font-weight:800;
   line-height:1.15;font-variant-numeric:tabular-nums;color:var(--text);white-space:nowrap}
 .player-hero-radar .card-head{margin-bottom:2px}
-/* 双栏卡高固定 800px：雷达容器 748 + padding 28 + head 24 正好填满，不多不少 */
-.player-hero-radar{min-height:calc(748px + 52px)}
+/* 双栏卡高固定 500px：雷达容器 440 + padding 28 + head 26 正好填满，不多不少 */
+.player-hero-radar{min-height:calc(440px + 52px)}
 .player-hero-radar .cmp-radar-wrap{flex:1;min-height:0;width:100%;max-width:none;
   display:flex;align-items:center;justify-content:center}
 .player-hero-radar .pk-radar-wrap{width:100%;max-width:none;margin:0}

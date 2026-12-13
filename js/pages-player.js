@@ -236,11 +236,11 @@
     h += '<div class="card reveal player-hero-radar"><div class="card-head"><h2>' + esc(t('player.cmp')) + '</h2>' + infoTip(t('player.cmp.d')) + '</div>';
     if (cmp) {
       /* 外环 = 各维第 10 名分数；前十名按真实比例溢出环外（capAt 1.45 防止冲出画布）。
-         双栏卡高固定 800px（见 css .player-hero），可用高度 = 800 − padding 28 − head 24 = 748。
+         双栏卡高固定 500px（见 css .player-hero），可用高度 = 500 − padding 28 − head 24 ≈ 440。
          单人页关掉图例（只有一个名字，冗余且占底部空间），中心随之居中。 */
-      const RADAR_H = (window.innerWidth <= 960) ? 470 : 748;
+      const RADAR_H = (window.innerWidth <= 960) ? 470 : 440;
       h += '<div class="cmp-radar-wrap"><div class="pk-radar-wrap">' + ecBox('radar', { rows: cmp.series, indicators: cmp.indicators },
-        { max: MOD.map(function (k) { return AX[k]; }), radius: '57%', capAt: 1.45, valueLabels: true, legend: false,
+        { max: MOD.map(function (k) { return AX[k]; }), radius: '64%', capAt: 1.45, valueLabels: true, legend: false,
           grow: true, growDuration: 2400, growKey: 'player:' + (p.wcaId || p.id) }, RADAR_H) + '</div></div>';
     }
     h += '</div></div>';

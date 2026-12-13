@@ -729,13 +729,15 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
     /* 单人页删图例、PK 页保留 */
     ok(/legend: false/.test(psrc), '选手页雷达关闭单人图例');
     ok(/opts\.legend !== false/.test(csrc), '雷达图例默认开启（PK 页多人对比需要）');
-    /* 2026-12-13：双栏卡高固定 800px，雷达容器 748（= 800 − padding 28 − head 24） */
-    ok(/const RADAR_H = \(window\.innerWidth <= 960\) \? 470 : 748/.test(psrc), '雷达容器按 800 卡高配 748px');
-    ok(/radius: '57%'/.test(psrc), '雷达半径 57%（外环约 213px）');
+    /* 2026-12-13：双栏卡高固定 500px，雷达容器 440（= 500 − padding 28 − head 24） */
+    ok(/const RADAR_H = \(window\.innerWidth <= 960\) \? 470 : 440/.test(psrc), '雷达容器按 500 卡高配 440px');
+    ok(/radius: '64%'/.test(psrc), '雷达半径 64%（440 容器内实际外环约 141px）');
     const cssSrc = fs.readFileSync(path.join(ROOT, 'css/style.css'), 'utf8');
-    ok(/\.player-hero\{[^}]*height:800px/.test(cssSrc), '选手页双栏卡高固定 800px');
+    ok(/\.player-hero\{[^}]*height:500px/.test(cssSrc), '选手页双栏卡高固定 500px');
     ok(/\.player-hero-info \.hero-core\{flex:1;min-height:0/.test(cssSrc),
-      '核心数据容器 min-height:0（否则 800px 固定高时第二行被裁）');
+      '核心数据容器 min-height:0（否则 500px 固定高时第二行被裁）');
+    ok(/\.player-hero-radar\{min-height:calc\(440px \+ 52px\)\}/.test(cssSrc),
+      '雷达卡最小高与 500px 卡高配套（440 + 52）');
     ok(/\.player-hero-info \.sc-mini>span\{[^}]*height:15px/.test(cssSrc) &&
       /\.player-hero-info \.sc-mini>b\{[^}]*height:20px/.test(cssSrc),
       '统治力 / 纪录比标签 15px、数值 20px 行高固定，基线严格对齐');
