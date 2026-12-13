@@ -841,14 +841,22 @@ tr:hover .pname .linkish,tr:hover .pname .pname-txt{
 .pcard-topline{display:flex;align-items:flex-start;justify-content:space-between;
   gap:18px;flex-wrap:wrap}
 .pcard-idcol{flex:1;min-width:0}
-.pcard-h1{font-size:34px;margin:0 0 6px;letter-spacing:-.01em;line-height:1.15}
+.pcard-h1{font-size:34px;margin:0 0 12px;letter-spacing:-.01em;line-height:1.15}
 .pcard-id{display:flex;gap:16px;align-items:flex-start;flex:1;min-width:280px}
 .pcard-name{flex:1;min-width:0}
 .pcard-name h1{font-size:34px;margin-bottom:4px;letter-spacing:-.01em;line-height:1.15}
-.wca-name{display:inline-flex;align-items:center;gap:6px;color:var(--text)}
-.wca-name:hover{color:var(--accent);text-decoration:none}
-.wca-name .ic{width:15px;height:15px;color:var(--text-3);transition:color .16s ease,transform .2s cubic-bezier(.34,1.6,.5,1)}
-.wca-name:hover .ic{color:var(--accent);transform:translate(2px,-2px)}
+/* 姓名 → 粗饼（cubing.com）成绩页；姓名右侧 WCA 徽标 → WCA 官网选手页。
+   旧实现姓名直接指向 WCA、并在后面挂一个「外链箭头」，箭头既不像图标也不好点。 */
+.pcard-name-link{color:var(--text);text-decoration:none;transition:color .16s ease}
+.pcard-name-link:hover{color:var(--accent);text-decoration:none}
+.wca-badge{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;
+  margin-left:9px;padding:0 7px;height:22px;border-radius:7px;border:1px solid var(--border-2);
+  background:var(--bg-soft);color:var(--text-2);text-decoration:none;
+  font:800 11px/1 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;letter-spacing:.06em;
+  transform:translateY(-3px);
+  transition:background .16s ease,border-color .16s ease,color .16s ease,transform .22s cubic-bezier(.34,1.6,.5,1)}
+.wca-badge:hover{background:var(--accent);border-color:var(--accent);color:#fff;
+  text-decoration:none;transform:translateY(-5px)}
 .p-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .tag{background:var(--bg-soft);border-radius:999px;padding:3px 11px;font-size:12px;color:var(--text-2)}
 .tag.acc{background:var(--accent-soft);color:var(--accent)}
@@ -2376,20 +2384,25 @@ html[lang="en"] .boot-card .en-only{display:inline}
      卡片高度固定 500px 时第二行网格会被 overflow:hidden 裁掉半截。 */
 .player-hero-info .hero-core{flex:1;min-height:0;display:flex;flex-direction:column;
   margin-top:12px;padding-top:10px;border-top:1px dashed var(--border)}
-.player-hero-info .hero-core-h{font-size:13.5px;font-weight:800;letter-spacing:.2px;
+/* 标题用黑体（用户指定）：Windows 黑体=SimHei，macOS 回退 Heiti SC */
+.player-hero-info .hero-core-h{font-size:14.5px;font-weight:800;letter-spacing:.2px;
+  font-family:"黑体",SimHei,"Heiti SC","Microsoft YaHei",sans-serif;
   color:var(--text-2);margin-bottom:8px}
 .player-hero-info .hero-core-grid{flex:1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));
   grid-auto-rows:minmax(0,1fr);gap:6px;min-height:0}
-.player-hero-info .hc-stat{display:flex;flex-direction:column;justify-content:flex-end;
-  min-width:0;padding:7px 9px;border-radius:9px;background:var(--bg-soft);cursor:help}
+/* 单元格内留白过大（用户反馈）：padding 7/9 → 6/7、内容由「沉底」改「居中」，
+   字号整体加大；标签块高度固定 34px（两行满格），单行标签也占满同样的高度，
+   于是折行与否都不影响数值基线对齐。 */
+.player-hero-info .hc-stat{display:flex;flex-direction:column;justify-content:center;
+  min-width:0;padding:6px 7px;border-radius:9px;background:var(--bg-soft);cursor:help}
 /* 标签：10px→11.5px（用户反馈看不清）。单元格宽度只够 4 个汉字，
    「世界前十年数」这类 6 字标签必须允许折行；用固定 2 行高度 + 底对齐，
    让所有单元格的数值基线仍然齐平（否则折行的那格会把数字顶下去）。 */
-.player-hero-info .hc-stat .k{font-size:11.5px;line-height:1.28;color:var(--text-3);
-  min-height:29px;display:flex;align-items:flex-end;white-space:normal;overflow:hidden}
+.player-hero-info .hc-stat .k{font-size:12.5px;line-height:1.3;color:var(--text-3);
+  min-height:34px;display:flex;align-items:flex-end;white-space:normal;overflow:hidden}
 /* 数值：恢复与旧「核心数据」卡片一致的渐变字（2026-12-13 集成进左卡时丢了） */
-.player-hero-info .hc-stat .v{font-size:clamp(15px,2vw,20px);font-weight:800;
-  line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap;
+.player-hero-info .hc-stat .v{font-size:clamp(17px,2.1vw,22px);font-weight:800;
+  line-height:1.12;font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:-.01em;
   background:var(--grad-egg,var(--grad));-webkit-background-clip:text;background-clip:text;
   color:transparent;background-size:200% 200%;
   animation:gradShift calc(9s / var(--anim-rate,1)) ease infinite}
@@ -2417,10 +2430,21 @@ html[lang="en"] .boot-card .en-only{display:inline}
 .player-hero-radar .cmp-radar-wrap{padding:0}
 .player-hero-radar .cmp-radar-wrap{flex:1;min-height:0;width:100%;max-width:none;
   display:flex;align-items:center;justify-content:center}
-.player-hero-radar .pk-radar-wrap{width:100%;max-width:none;margin:0}
+.player-hero-radar .cmp-radar-wrap{gap:8px}
+/* 雷达卡片左侧原本空着一整条竖带：放「正阶组 / 盲拧组 / 异型组 / 已停办」快捷分组。
+   竖排 84px 宽、按钮等高，雷达画布仍按容器高度出图（ECharts 半径按 min(宽,高) 算，
+   410 高度不变 → 六边形大小不受影响，只是整体略右移）。 */
+.radar-presets{display:flex;flex-direction:column;gap:6px;flex:none;align-self:center;width:84px}
+.radar-presets .radar-pre{width:100%;height:30px;padding:0 6px;font-size:11.5px;font-weight:600;
+  border:1px solid var(--border-2);border-radius:8px;background:var(--bg-elev);
+  color:var(--text-2);cursor:pointer;white-space:nowrap;
+  transition:background .16s ease,border-color .16s ease,color .16s ease}
+.radar-presets .radar-pre:hover{border-color:var(--accent);color:var(--accent)}
+.radar-presets .radar-pre.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.player-hero-radar .pk-radar-wrap{flex:1;width:auto;min-width:0;max-width:none;margin:0}
 /* 左栏压缩：姓名 / 分数 / 标签 / 排名胶囊整体收紧，两栏在首屏内等高 */
 .player-hero-info .pcard-topline{gap:10px}
-.player-hero-info .pcard-h1{font-size:26px;margin-bottom:4px}
+.player-hero-info .pcard-h1{font-size:26px;margin-bottom:12px}  /* 姓名与国籍/ID/性别行之间留出呼吸感 */
 .player-hero-info .sc-value{font-size:clamp(28px,3.4vw,40px)}
 .player-hero-info .p-tags{margin-top:6px;gap:5px}
 .player-hero-info .tag{font-size:11px;padding:2px 8px}
@@ -2452,6 +2476,15 @@ html[lang="en"] .boot-card .en-only{display:inline}
   .player-hero{grid-template-columns:1fr;height:auto}
   .player-hero>.card{height:auto;overflow:visible}
   .player-hero-radar{order:-1;min-height:calc(470px + 52px)}  /* 窄屏雷达优先且降高 */
+  /* 单列时雷达左侧没有空带，预设分组改横排贴在雷达上方 */
+  /* ⚠ 列方向时 flex:1 作用在**高度**上，宽度由 align-items 决定：
+     靠 center 会让 .pk-radar-wrap 收缩到内容宽（.ec 是 width:100% → 解析成 0）。
+     这里显式 stretch + width:100%，否则窄屏雷达画布宽度为 0、整图空白。 */
+  .player-hero-radar .cmp-radar-wrap{flex-direction:column;gap:6px;align-items:stretch}
+  .player-hero-radar .pk-radar-wrap{width:100%;flex:none}
+  .player-hero-radar .radar-presets{flex-direction:row;width:auto;align-self:stretch;
+    justify-content:center;flex-wrap:wrap}
+  .player-hero-radar .radar-presets .radar-pre{width:auto;padding:0 10px}
   .player-hero-info .pcard-topline{flex-direction:row;align-items:center}
 }
 @media (max-width:560px){

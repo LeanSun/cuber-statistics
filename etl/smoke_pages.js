@@ -731,17 +731,37 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
     ok(/opts\.legend !== false/.test(csrc), '雷达图例默认开启（PK 页多人对比需要）');
     /* 2026-12-13：双栏卡高固定 500px，雷达容器 410（= 500 − padding 28 − head 26 − 项目条 30） */
     ok(/const RADAR_H = \(window\.innerWidth <= 960\) \? 440 : 410/.test(psrc), '雷达容器按 500 卡高配 410px');
-    ok(/radius: '64%'/.test(psrc), '雷达半径 64%（410 容器内实际外环约 131px）');
+    ok(/function radarRadius\(\)/.test(psrc) && /\? '44%' : '64%'/.test(psrc),
+      '雷达半径按视口分档（桌面 64% / 窄屏 44%，窄屏不再裁轴标签）');
     /* 雷达筛选：区域 chip（data-radarscope）+ 项目图标多选（data-radarev），
        满分随筛选走 radarAxisMax（同样取第 10 名），点选后原地重画不重播动画 */
     const asrc = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
-    ok(/\[data-radarev\],\[data-radarscope\]/.test(asrc), '雷达筛选按钮已进事件委托');
+    ok(/\[data-radarev\],\[data-radarscope\],\[data-radarpre\]/.test(asrc),
+      '雷达筛选按钮（区域 / 项目 / 预设分组）均已进事件委托');
     ok(/function radarAxisMax\(p, evs, scope\)/.test(psrc) && /RADAR_MAX_CACHE\[key\] = out/.test(psrc),
       '筛选后的逐轴满分按「项目 + 区域」重算并缓存');
     ok(/data-radarscope="' \+ v/.test(psrc) && /data-radarev="' \+ e\.id/.test(psrc),
       '雷达区域 chip 与项目多选图标已渲染');
     ok(/P\.radarPick = function/.test(psrc) && /__ecSpec = \{ type: 'radar'/.test(psrc),
       '筛选变更原地重画雷达并写回 __ecSpec（主题切换不丢筛选）');
+    /* 切换筛选的过渡：rAF 逐帧把「真实值 + 逐轴满分」一起插值
+       —— ECharts 的 radar 只补间 symbol，直接 setOption 会出现「面先跳、点后追」 */
+    ok(/function drawRadar\(el, sp, vals, mx\)/.test(psrc) && /o\.animation = false/.test(psrc) &&
+      /toV\.map\(function \(v, i\) \{ return fromV\[i\] \+ \(v - fromV\[i\]\) \* e; \}\)/.test(psrc),
+      '筛选切换逐帧插值（多边形与顶点同步过渡）');
+    ok(/data-radarpre="/.test(psrc) && /radarPresetHTML/.test(psrc) &&
+      /PRESET_GROUPS/.test(psrc),
+      '雷达左侧预设分组（正阶组 / 盲拧组 / 异型组 / 已停办）已渲染');
+    const cssR = fs.readFileSync(path.join(ROOT, 'css/style.css'), 'utf8');  /* cssSrc 在本段之后才声明 */
+    ok(/\.radar-presets\{display:flex;flex-direction:column/.test(cssR) &&
+      /\.radar-presets \.radar-pre\.on/.test(cssR),
+      '预设分组竖排在雷达左侧并有选中态');
+    /* 姓名 → 粗饼；WCA 徽标 → WCA 官网（2026-12-13 按用户要求拆分） */
+    ok(/cubing\.com\/results\/person\//.test(psrc) && /worldcubeassociation\.org\/persons\//.test(psrc) &&
+      /class="wca-badge"/.test(psrc),
+      '姓名指向粗饼、WCA 徽标指向 WCA 官网');
+    ok(/\.player-hero-info \.pcard-h1\{[^}]*margin-bottom:12px/.test(cssR),
+      '姓名与国籍 / ID / 性别行之间留 12px 间隙');
     const cssSrc = fs.readFileSync(path.join(ROOT, 'css/style.css'), 'utf8');
     ok(/\.player-hero\{[^}]*height:500px/.test(cssSrc), '选手页双栏卡高固定 500px');
     ok(/\.player-hero-info \.hero-core\{flex:1;min-height:0/.test(cssSrc),
@@ -753,7 +773,10 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
     ok(/\.player-hero-radar \.cmp-radar-wrap\{padding:0\}/.test(cssSrc),
       '雷达容器去掉 10px 上下内边距（410 才装得进可用 415）');
     /* 核心数据：标签 11.5px（10px 太小看不清）+ 数值恢复渐变字 */
-    ok(/\.hc-stat \.k\{font-size:11\.5px/.test(cssSrc), '核心数据标签放大到 11.5px');
+    ok(/\.hc-stat \.k\{font-size:12\.5px/.test(cssSrc), '核心数据标签放大到 12.5px');
+    ok(/\.hc-stat\{display:flex;flex-direction:column;justify-content:center/.test(cssSrc),
+      '核心数据单元格内容居中（收紧上方留白）');
+    ok(/\.hero-core-h\{[^}]*font-family:"黑体",SimHei/.test(cssSrc), '核心数据标题改黑体');
     ok(/\.hc-stat \.v\{[^}]*background-clip:text/.test(cssSrc), '核心数据数值恢复渐变字');
     /* 折叠卡片整卡可点：padding 从 .card 挪到 summary / card-body */
     ok(/details\.card\{padding:0\}/.test(cssSrc) && /details\.card>summary\.card-head\{[^}]*padding:16px 18px/.test(cssSrc),

@@ -151,8 +151,52 @@
     h += '</div>';
     return h;
   }
-  /* 筛选变化后重画雷达：直接给最终形状，不再走「从 0 生长」——
-     每点一次都要等 2 秒才看到结果的交互不能接受。 */
+  /* 项目预设分组（正阶组 / 盲拧组 / 异型组 / 已停办）：
+     复用 calc.js 的 PRESET_GROUPS（与顶部筛选条同一套定义，避免两处口径漂移），
+     去掉其中的「全部项目」——它由项目条首颗「全部项目」按钮负责。 */
+  function radarPresets() {
+    const G = (window.Calc && window.Calc.PRESET_GROUPS) || [];
+    return G.filter(function (g) { return g.id !== 'all'; });
+  }
+  function presetActive(ids) {
+    const evs = RADAR_F.evs;
+    if (!ids || !ids.length || evs.length !== ids.length) return false;
+    for (let i = 0; i < ids.length; i++) if (evs.indexOf(ids[i]) < 0) return false;
+    return true;
+  }
+  function radarPresetHTML() {
+    let h = '<div class="radar-presets">';
+    radarPresets().forEach(function (g) {
+      const on = presetActive(g.ids);
+      h += '<button type="button" class="radar-pre' + (on ? ' on' : '') + '" data-radarpre="' + esc(g.id) + '"' +
+        ' aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(t.isEn() ? g.en : g.zh) + '</button>';
+    });
+    h += '</div>';
+    return h;
+  }
+  /* 筛选切换的过渡：多边形与顶点必须一起走。
+     ⚠ ECharts 的 radar 在 setOption 时**只补间 symbol，line/area 直接跳到终值**，
+       所以「直接 setOption 到最终形状」看起来就是「面先变、点随后追」。
+       这里改成和入场生长同一套办法：rAF 逐帧把「真实值 + 逐轴满分」一起线性插值，
+       每帧重建整条 option 并关掉 ECharts 自身动画 —— 面、线、点、外环同步变化。 */
+  /* 雷达半径：桌面 64%（410 高、~700 宽的画布很饱满）；
+     窄屏画布只有 ~330 宽，64% 会把「领奖台 2058.3」这类左右轴名裁掉，
+     所以压到 44% 让标签完整落在画布内。 */
+  function radarRadius() { return (window.innerWidth <= 960) ? '44%' : '64%'; }
+  let RADAR_RAF = 0;
+  function stopRadarRaf() { if (RADAR_RAF) { cancelAnimationFrame(RADAR_RAF); RADAR_RAF = 0; } }
+  function drawRadar(el, sp, vals, mx) {
+    const opts = { max: mx, radius: radarRadius(), capAt: 1.45, valueLabels: true, legend: false };
+    const o = window.Charts.radar({
+      rows: [{ name: sp.rows[0].name, color: sp.rows[0].color, values: vals }],
+      indicators: sp.indicators
+    }, opts);
+    o.backgroundColor = 'transparent';
+    o.animation = false; o.animationDuration = 0; o.animationDurationUpdate = 0;
+    window.Charts.resolveDeep(o);
+    window.Charts.render(el, o, {});
+  }
+  /* 筛选变化后重画雷达：从当前值平滑过渡到目标形状，不再走「从 0 生长」2 秒。 */
   function paintRadar(p) {
     const card = document.querySelector('.player-hero-radar');
     if (!card || !p) return;
@@ -160,16 +204,39 @@
     if (scope) scope.outerHTML = radarScopeHTML(p);
     const bar = card.querySelector('.radar-bar');
     if (bar) bar.outerHTML = radarEvHTML();
+    const pre = card.querySelector('.radar-presets');
+    if (pre) pre.outerHTML = radarPresetHTML();
     const el = card.querySelector('.ec');
     if (!el || !window.Charts) return;
     const sp = radarSpec(p);
-    const opts = { max: sp.max, radius: '64%', capAt: 1.45, valueLabels: true, legend: false };
-    const o = window.Charts.radar({ rows: sp.rows, indicators: sp.indicators }, opts);
-    o.backgroundColor = 'transparent';
-    window.Charts.resolveDeep(o);
+    /* 过渡起点 = 上一帧的画布内容（__ecSpec 里保存的是**上一次的最终值**） */
+    const prev = el.__ecSpec && el.__ecSpec.data && el.__ecSpec.data.rows && el.__ecSpec.data.rows[0];
+    const prevMax = (el.__ecSpec && el.__ecSpec.opts && el.__ecSpec.opts.max) || null;
     /* 记下新 spec：主题切换的 repaint() 靠它重跑 builder，筛选状态不能丢 */
-    el.__ecSpec = { type: 'radar', data: { rows: sp.rows, indicators: sp.indicators }, opts: opts };
-    window.Charts.render(el, o, {});
+    el.__ecSpec = { type: 'radar', data: { rows: sp.rows, indicators: sp.indicators },
+      opts: { max: sp.max, radius: radarRadius(), capAt: 1.45, valueLabels: true, legend: false } };
+    stopRadarRaf();
+    const toV = sp.rows[0].values.map(Number);
+    const toM = sp.max.map(Number);
+    const fromV = prev && prev.values ? prev.values.map(Number) : toV;
+    const fromM = Array.isArray(prevMax) ? prevMax.map(Number) : toM;
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const same = toV.every(function (v, i) { return v === fromV[i]; }) &&
+      toM.every(function (v, i) { return v === fromM[i]; });
+    if (reduce || same) { drawRadar(el, sp, toV, toM); return; }
+    const t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+    const dur = 520;
+    const step = function () {
+      if (!el.isConnected) { RADAR_RAF = 0; return; }
+      const now = (window.performance && performance.now) ? performance.now() : Date.now();
+      const pgs = Math.min(1, (now - t0) / dur);
+      const e = 1 - Math.pow(1 - pgs, 3);   /* cubicOut：起步快、收尾稳 */
+      drawRadar(el, sp,
+        toV.map(function (v, i) { return fromV[i] + (v - fromV[i]) * e; }),
+        toM.map(function (v, i) { return fromM[i] + (v - fromM[i]) * e; }));
+      RADAR_RAF = pgs < 1 ? requestAnimationFrame(step) : 0;
+    };
+    RADAR_RAF = requestAnimationFrame(step);
   }
   P.radarPaint = paintRadar;
   P.radarPick = function (el) {
@@ -179,6 +246,12 @@
     if (!p) return;
     if (el.hasAttribute('data-radarscope')) {
       RADAR_F.scope = el.getAttribute('data-radarscope');
+    } else if (el.hasAttribute('data-radarpre')) {
+      /* 预设分组：点一下整体选中该组，再点一次取消（回到全部项目） */
+      const gid = el.getAttribute('data-radarpre');
+      const g = radarPresets().filter(function (x) { return x.id === gid; })[0];
+      if (!g) return;
+      RADAR_F.evs = presetActive(g.ids) ? [] : g.ids.slice();
     } else {
       const id = el.getAttribute('data-radarev');
       if (id === 'all') RADAR_F.evs = [];
@@ -307,7 +380,17 @@
        身份胶囊紧跟其后（margin 6px），整块与右侧分数平行排布。 */
     h += '<div class="pcard-topline">';
     h += '<div class="pcard-idcol">';
-    h += '<h1 class="pcard-h1"><a class="wca-name" href="https://www.worldcubeassociation.org/persons/' + esc(p.wcaId) + '" target="_blank" rel="noopener" title="' + esc(t('player.wca')) + '">' + esc(p.nameZh || p.name) + ' ' + Ic.glyph('external') + '</a></h1>';
+    /* 姓名双链接（2026-12-13 按用户要求拆分）：
+       · 姓名 → 粗饼（cubing.com）成绩页，路径 /results/person/<wcaId>，与 WCA 同一套 ID；
+       · 姓名右侧的 WCA 徽标 → WCA 官网选手页。
+       旧实现把姓名指向 WCA、并在名字后面挂一个「外链箭头」，箭头不好辨识也不像图标。 */
+    h += '<h1 class="pcard-h1">' +
+      '<a class="pcard-name-link" href="https://cubing.com/results/person/' + esc(p.wcaId) + '"' +
+      ' target="_blank" rel="noopener" title="' + esc(t('player.cubing')) + '">' + esc(p.nameZh || p.name) + '</a>' +
+      '<a class="wca-badge" href="https://www.worldcubeassociation.org/persons/' + esc(p.wcaId) + '"' +
+      ' target="_blank" rel="noopener" title="' + esc(t('player.wca')) + '"' +
+      ' aria-label="' + esc(t('player.wca')) + '">WCA</a>' +
+      '</h1>';
     h += '<div class="pid-box">' +
       '<span class="pid-cell pid-flag">' + flag(p.country, 'f-lg') + '<span class="pid-txt">' + esc(countryName(p.country)) + '</span></span>' +
       /* WCA ID 胶囊：点一下即复制，悬停时底色做渐变填充（见 css .pid-copy） */
@@ -389,8 +472,11 @@
       const sp = radarSpec(p);
       h += radarEvHTML();
       const RADAR_H = (window.innerWidth <= 960) ? 440 : 410;
-      h += '<div class="cmp-radar-wrap"><div class="pk-radar-wrap">' + ecBox('radar', { rows: sp.rows, indicators: sp.indicators },
-        { max: sp.max, radius: '64%', capAt: 1.45, valueLabels: true, legend: false,
+      /* 左上角那圈空白拿来放「正阶组 / 盲拧组 / 异型组 / 已停办」快捷分组，
+         竖排在雷达左侧（窄屏横排到雷达上方，见 css 媒体查询）。 */
+      h += '<div class="cmp-radar-wrap">' + radarPresetHTML() +
+        '<div class="pk-radar-wrap">' + ecBox('radar', { rows: sp.rows, indicators: sp.indicators },
+        { max: sp.max, radius: radarRadius(), capAt: 1.45, valueLabels: true, legend: false,
           grow: true, growDuration: 2000, growKey: 'player:' + (p.wcaId || p.id) }, RADAR_H) + '</div></div>';
     }
     /* 两个闭合：雷达卡 + 外层 .player-hero（漏掉外层会把后面的卡片塞进栅格变成多行） */
