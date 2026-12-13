@@ -708,15 +708,19 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
     ok(o2 && o2.radar.indicator[0].name === cmp.indicators[0], '多序列雷达不标单值（PK 页保持原样）');
     const psrc = fs.readFileSync(path.join(ROOT, 'js/pages-player.js'), 'utf8');
     ok(/valueLabels: true/.test(psrc), '选手页横向对比雷达启用 valueLabels');
-    /* 2026-11-30：外环改成「该维度历史第一」本身，多边形不再溢出到轴名上
-       （旧口径 GOAT×0.7 会把世界第一画到环外，正好盖住分数）。 */
-    ok(/Math\.round\(mx \* 100\) \/ 100/.test(psrc) && !/mx \* 0\.7/.test(psrc),
-      '雷达逐轴满分 = 该维历史第一（不再 ×0.7）');
-    ok(/capAt: 1, valueLabels: true/.test(psrc), '选手页雷达 capAt=1（顶点不越环）');
+    /* 2026-12-13：外环改成「该维度世界第 10 名」分数，前十名按真实比例适当溢出外环 */
+    ok(/top\.length >= 10 \? top\[9\]/.test(psrc) && /top\.sort\(function \(a, b\) \{ return b - a; \}\)/.test(psrc),
+      '雷达逐轴满分 = 该维第 10 名分数');
+    ok(/capAt: 1\.45, valueLabels: true/.test(psrc), '选手页雷达允许前十名按比例超外环（capAt 1.45）');
+    ok(!/hero-radar-note/.test(psrc), '选手页雷达下方说明文字已删除');
     /* 左右两根轴的轴名往外垫两个空格，顶点贴环时文字不压线 */
     const csrc = fs.readFileSync(path.join(ROOT, 'js/charts.js'), 'utf8');
     ok(/const padL = c > 0\.35/.test(csrc) && /const padR = c < -0\.35/.test(csrc),
       '雷达轴名按左右侧向外留白（避免文字压到多边形边线）');
+    /* 2026-12-13：不能只 merge 一次靠 ECharts 补间（radar 只补间 symbol，六边形不扩散） */
+    ok(/requestAnimationFrame\(step\)/.test(csrc) && /option\.__growMs/.test(csrc) && /option\.animation = false/.test(csrc),
+      '雷达用 rAF 逐帧插值整条 series（线+面+点整体扩散，非只动点）');
+    ok(/growDuration: 2100/.test(psrc), '选手页雷达扩散放慢到 2100ms');
   }
 }
 
@@ -758,6 +762,14 @@ console.log('== 选手 PK ==');
   ok(hp2.indexOf('pk-ach-table') >= 0, '成就对照表存在');
   ok(hp2.indexOf('pk-life') >= 0, '生涯时间线存在');
   ok(hp2.indexOf('pk-arena') < 0, '已弃用旧的 pk-arena 布局');
+  /* 2026-12-13：多人配色改成按位次分配的固定高区分度色板，不能用 p.hue 哈希（易撞色） */
+  if (!SMALL) {
+    const ids4 = M.ranked.slice(0, 4).map(function (p) { return p.id; });
+    const hp4 = tryRender('选手 PK（4 人）', function () { return P.pk(Object.assign({}, base, { pk: ids4 })); });
+    const hues = (hp4.match(/hsl\((\d+),70%/g) || []).map(function (s) { return s.slice(4, s.indexOf(',')); });
+    const uniq = Array.from(new Set(hues));
+    ok(uniq.length >= 4, 'PK 4 人采用 4 种不同色相（实得 ' + uniq.length + '）');
+  }
 
   /* 解码页面里所有 data-ec：统计图表类型并逐项校验数值有限。
      JSON.stringify(NaN) 会变成 null，所以必须解码后判 typeof/isFinite，

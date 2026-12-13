@@ -15,26 +15,34 @@
   function genderOf(g) { if (!g) return ''; g = String(g).charAt(0).toUpperCase(); return g === 'F' ? 'F' : 'M'; }
   /* 六维维度分统一入口（旧代码里 sixK 从未定义，PK 页一进来就抛 ReferenceError） */
   function sixK(p, k) { const v = p && p.six; return v ? (v[k] || 0) : 0; }
-  /* ── 六维雷达的逐轴满分 ────────────────────────────────────────────
+  /* ── 六维雷达的逐轴满分（2026-12-13 定稿） ─────────────────────────
      维度分 s_d 是「Σ_项目 (v/max × 项目权重 × 1000)」，是**跨项目累加**值，
-     可以远大于 1000（Feliks 的 M3 是 2699.7），所以拿 1000 当满分时整张图会冲出去。
-     满分 = 该维度**历史第一（GOAT）的分值**，即外环就是「这一维的人类天花板」：
-       · 多边形顶点永远落在环内 → 轴名与分数标在环外也不会被图形压住
-         （旧版满分取 GOAT×0.7，世界第一要画到环外 1.43 倍，正好盖住轴名，
-          用户截图反馈「分数数字被图遮挡」）；
-       · 尺度仍与具体选手无关，六轴、各选手之间可比；
-       · 数值本身由轴外侧的标注给出，不必靠「溢出多少」去猜。 */
+     可以远大于 1000（Feliks 的 M3 是 2699.7），所以不能用统一的 1000 当满分。
+     ★ 用户要求：外环（六边形满分）= 该维度**第 10 名**的分数，
+       前十名选手允许「适当超满分」——按真实比例画到外环之外（参考截图里蓝色
+       多边形溢出灰色六边形的效果），由 charts.js 的 capAt 限制在画布可容纳范围。
+       · 各维第 10 名差异很大（M1 357 / M2 972 / M3 526 / M4 318 / M5 597 / M6 351），
+         逐轴给满分可让六轴尺度统一到「前十门槛」这一可比的基准上；
+       · 用维护长度 10 的降序小顶数组求第 10 名，O(n×10)，避免 6 万人数 6 次全排序；
+       · 样本构建（M.ranked < 1000，如 CI 冒烟的 8 人）不足 10 人时退回该维最大值，
+         保证小样本下图仍能画、不出现 0 满分。 */
   let SIX_AXIS_MAX = null;
   function sixAxisMax() {
     if (SIX_AXIS_MAX) return SIX_AXIS_MAX;
     const out = {};
     MOD.forEach(function (k) {
-      let mx = 1;
+      const top = [];
       for (let i = 0; i < M.ranked.length; i++) {
         const v = M.ranked[i].six && M.ranked[i].six[k];
-        if (v > mx) mx = v;
+        if (!(v > 0)) continue;
+        if (top.length < 10 || v > top[top.length - 1]) {
+          top.push(v);
+          top.sort(function (a, b) { return b - a; });
+          if (top.length > 10) top.pop();
+        }
       }
-      out[k] = Math.round(mx * 100) / 100;
+      const tenth = top.length >= 10 ? top[9] : (top[0] || 1);
+      out[k] = Math.round(tenth * 100) / 100;
     });
     SIX_AXIS_MAX = out;
     return out;
@@ -228,12 +236,10 @@
     /* 首屏右侧：六维雷达。个人信息压缩在左、雷达在右，进入选手页即可看到，无需下滑。 */
     h += '<div class="card reveal player-hero-radar"><div class="card-head"><h2>' + esc(t('player.cmp')) + '</h2>' + infoTip(t('player.cmp.d')) + '</div>';
     if (cmp) {
+      /* 外环 = 各维第 10 名分数；前十名按真实比例溢出环外（capAt 1.45 防止冲出画布）。
+         容器 500px 让雷达整体放大；下方说明文字按需求已删除。 */
       h += '<div class="cmp-radar-wrap"><div class="pk-radar-wrap">' + ecBox('radar', { rows: cmp.series, indicators: cmp.indicators },
-        { max: MOD.map(function (k) { return AX[k]; }), radius: '58%', capAt: 1, valueLabels: true, grow: true, growDuration: 1100 }, 420) + '</div></div>';
-      h += '<p class="tiny muted hero-radar-note">' + esc(t('player.cmp.note')) + '</p>';
-      h += '<p class="tiny muted hero-radar-note">' + esc(tt(
-        '外环 = 该维度历史第一（GOAT）的分值；轴外侧数字是本选手的真实得分，越贴近外环越接近这一维的天花板。',
-        'Outer ring = the all-time leader’s score; figures outside each axis are this player’s true scores — closer to the ring means closer to the ceiling.')) + '</p>';
+        { max: MOD.map(function (k) { return AX[k]; }), radius: '56%', capAt: 1.45, valueLabels: true, grow: true, growDuration: 2100 }, 500) + '</div></div>';
     }
     h += '</div></div>';
 
@@ -620,7 +626,16 @@
       return h;
     }
 
-    const colors = ps.map(function (p) { return 'hsl(' + p.hue + ',58%,50%)'; });
+    /* ★ 多人配色：原先按 p.hue（由名字哈希得到）取色，两位选手色相接近时几乎同色、
+       四个人更容易撞色，图例与多边形「搞混」。改为按位次分配**固定高区分度色板**：
+       蓝 / 红 / 青绿 / 橙 / 紫，色相两两相距足够远，且同一选手在 PK 页所有图表
+       （雷达、维度优势、项目地图、成就、时间线、概览卡）颜色恒定一致。
+       亮度随主题调整，保证深浅两种背景下都能看清。 */
+    const PK_HUES = [212, 356, 150, 38, 280];
+    const pkLight = P.util.themeDark() ? 62 : 46;
+    const colors = ps.map(function (p, i) {
+      return 'hsl(' + PK_HUES[i % PK_HUES.length] + ',70%,' + pkLight + '%)';
+    });
     const labels = MOD.map(modName);
 
     /* 选手概览：整齐的一行卡片，自动适配 2–4 人 */
@@ -631,12 +646,12 @@
     /* 图表区：统一两列网格，整齐简洁 */
     h += '<div class="pk-charts">';
 
-    /* —— 六维雷达（逐轴满分 = 该维度历史第一 × 0.7，避免冲出画布） —— */
+    /* —— 六维雷达：逐轴满分 = 该维第 10 名分数，前十名按比例适当溢出外环 —— */
     h += '<div class="card reveal"><div class="card-head"><h2>' + esc(t('pk.radar')) + '</h2>' + infoTip(t('pk.radar.d')) + '</div>';
     h += '<div class="pk-radar-wrap">' + ecBox('radar', {
       rows: ps.map(function (p, i) { return { name: p.name, color: colors[i], values: MOD.map(function (k) { return sixK(p, k); }) }; }),
       indicators: labels
-    }, { radius: '46%', max: MOD.map(function (k) { return sixAxisMax()[k]; }), capAt: 1.5 }, 360) + '</div></div>';
+    }, { radius: '46%', max: MOD.map(function (k) { return sixAxisMax()[k]; }), capAt: 1.45 }, 360) + '</div></div>';
 
     /* —— 维度优势对比：六维加权贡献，谁在哪一维领先 —— */
     h += pkDimCompare(ps, colors);

@@ -208,20 +208,41 @@
     }
     if (!inst) return null;
     const notMerge = opts.notMerge !== false; /* 默认整图替换；仅当显式 notMerge:false 时做增量合并 */
-    /* 六维雷达入场生长：builder 把 series data 预置为全 0、真实值挂在 __growData 上，
-       这里下一帧用 merge 把真实值写回，ECharts 动画让六边形从中心展开到当前分数。
-       主题重绘会复用同一 el，__ecGrown 保证动画只播一次、重绘直接落最终值。 */
+    /* 六维雷达入场生长：builder 把 series data 预置为全 0、真实值挂在 __growData 上。
+       ⚠ 不能只靠 ECharts 的 setOption 补间：radar 在 data 更新时只给 symbol 做补间，
+         line / area 会直接跳到终值，看起来就是「只有点在扩散、六边形没扩散」。
+       这里改为 rAF 逐帧插值整个 series data 并关掉 ECharts 自身动画，
+       每帧都重新画出完整的线 + 面 + 点，六边形从中心整体展开。
+       主题重绘复用同一 el，__ecGrown 保证动画只播一次、重绘直接落最终值。 */
     const grow = option.__growData;
-    if (grow) delete option.__growData;
+    const growMs = option.__growMs || 1900;
+    if (grow) { delete option.__growData; delete option.__growMs; }
     if (grow && el.__ecGrown) {
       try { option.series[0].data = grow; } catch (e) { /* ignore */ }
     }
     inst.setOption(option, notMerge);
     if (grow && !el.__ecGrown) {
       el.__ecGrown = true;
-      setTimeout(function () {
-        try { inst.setOption({ series: [{ data: grow }] }, false); } catch (e) { /* ignore */ }
-      }, 90);
+      const frames = grow.map(function (r) {
+        return Object.assign({}, r, { value: r.value.map(function () { return 0; }) });
+      });
+      const clock = (typeof performance !== 'undefined' && performance.now) ? performance : Date;
+      const t0 = clock.now();
+      const step = function () {
+        if (!el.isConnected) return;
+        try {
+          if (inst.isDisposed && inst.isDisposed()) return;
+          const p = Math.min(1, (clock.now() - t0) / growMs);
+          /* cubicInOut：起步与收尾都慢，扩散过程更均匀、更容易看清六边形长大 */
+          const e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+          frames.forEach(function (fr, i) {
+            fr.value = grow[i].value.map(function (v) { return Math.round(v * e * 100) / 100; });
+          });
+          inst.setOption({ series: [{ data: frames }] }, false);
+          if (p < 1) requestAnimationFrame(step);
+        } catch (err) { /* 容器已被 dispose */ }
+      };
+      requestAnimationFrame(step);
     }
     /* 容器在初始化时若尚不可见（宽高为 0，例如刚切到该视图 / 父级布局未稳定），
        首帧会画出一张 0 尺寸的空白图。下一帧补一次 resize，让图表按真实尺寸重绘，
@@ -354,9 +375,13 @@
        所以再用同一个 1000 当满分会让图形整个冲出图表 —— 满分必须逐轴给。 */
     const maxArr = Array.isArray(opts.max) ? opts.max : null;
     const maxOne = maxArr ? 0 : (opts.max || 100);
-    /* 封顶：允许个别选手在单轴超出满分（这正是「世界前十均值」作满分的本意），
-       但不能超出太多，否则多边形会冲出画布。默认封顶 2 倍，配合 46% 半径刚好装下。 */
+    /* 超出外环的显示上限（倍数），配合半径保证多边形不冲出画布，默认 2 倍。
+       ★ 超过满分的部分**按真实比例线性缩放**，不是一刀切硬截断：
+         一刀切会让前十名中靠前的选手全部贴在同一个整齐上限上，完全丢失区分度。
+         r = 真实值/满分；r<=1 原值；r>=overScale 映射到 capAt；中间线性。
+         默认 overScale=7 覆盖当前各维最大倍数（M4 榜首约 6.5 倍）。 */
     const capAt = opts.capAt || 2;
+    const overScale = opts.overScale || 7;
     /* ★ 2026-11-29：单序列雷达（选手页「横向对比」）把每个维度的真实分数
        标到轴名第二行，用户不用悬停也能读到数值。多序列时会给不出「一条」
        分数（PK 页四人对比），所以只在 rows.length === 1 时生效。 */
@@ -385,8 +410,10 @@
       const real = r.values.map(function (v) { return Number(v) || 0; });
       const capped = real.map(function (v, i) {
         const mx = maxArr ? (maxArr[i] || 1) : maxOne;
-        const cap = mx * capAt;
-        return round(v > cap ? cap : v);
+        const r = v / mx;
+        if (r <= 1) return round(v);
+        const shown = mx * (1 + (capAt - 1) * Math.min(1, (r - 1) / Math.max(0.001, overScale - 1)));
+        return round(shown);
       });
       return {
         name: r.name, value: capped, real: real,
@@ -405,7 +432,7 @@
           indicators.forEach(function (n, i) {
             const mx = maxArr ? (maxArr[i] || 1) : maxOne;
             s += '<br/>' + esc(String(n)) + '：' + f2(vs[i]) +
-              (vs[i] > mx ? ' <span style="opacity:.7">（满分 ' + f2(mx) + '，已封顶显示）</span>' : '');
+              (vs[i] > mx ? ' <span style="opacity:.7">（外环 = 该维第 10 名 ' + f2(mx) + '，已超外环按比例缩放显示）</span>' : '');
           });
           return s;
         }
@@ -429,17 +456,21 @@
         data: mk
       }]
     });
-    /* 选手页首屏雷达：首次进入时六边形从中心（全 0）展开到当前分数。
-       只在显式 opts.grow 且单序列时启用；把真实 data 挂到 __growData，
-       render() 下一帧 merge 回去触发 ECharts 的过渡动画。多序列（PK 页）不启用。 */
+    /* 选手页首屏雷达：首次进入时六边形从中心（全 0）整体展开到当前分数。
+       只在显式 opts.grow 且单序列时启用；真实 data 挂 __growData，
+       render() 用 rAF 逐帧插值（见上方说明）。多序列（PK 页）不启用。
+       ⚠ 必须关掉 ECharts 自身动画：它只会补间 symbol，line/area 依旧瞬间跳变，
+         与逐帧插值叠加还会出现拖影。 */
     if (opts.grow && rows.length === 1 && mk.length) {
-      /* 初始值 = 六轴全 0（六边形收在中心），真实值挂 __growData 待下一帧 merge */
+      /* 初始值 = 六轴全 0（六边形收在中心） */
       option.__growData = mk;
+      option.__growMs = opts.growDuration || 1900;
       option.series[0].data = mk.map(function (r) {
         return Object.assign({}, r, { value: r.value.map(function () { return 0; }) });
       });
-      option.animationDuration = opts.growDuration || 900;
-      option.animationEasing = 'cubicOut';
+      option.animation = false;
+      option.animationDuration = 0;
+      option.animationDurationUpdate = 0;
     }
     return option;
   }

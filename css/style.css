@@ -2378,7 +2378,6 @@ html[lang="en"] .boot-card .en-only{display:inline}
 .player-hero-radar .cmp-radar-wrap{flex:1;min-height:0;width:100%;max-width:none;
   display:flex;align-items:center;justify-content:center}
 .player-hero-radar .pk-radar-wrap{width:100%;max-width:none;margin:0}
-.player-hero-radar .hero-radar-note{text-align:center;margin:0;font-size:11px;line-height:1.35}
 /* 左栏压缩：姓名 / 分数 / 标签 / 排名胶囊整体收紧，两栏在首屏内等高 */
 .player-hero-info .pcard-topline{gap:10px}
 .player-hero-info .pcard-h1{font-size:26px;margin-bottom:4px}
