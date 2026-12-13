@@ -216,13 +216,20 @@
        主题重绘复用同一 el，__ecGrown 保证动画只播一次、重绘直接落最终值。 */
     const grow = option.__growData;
     const growMs = option.__growMs || 1900;
-    if (grow) { delete option.__growData; delete option.__growMs; }
-    if (grow && el.__ecGrown) {
+    const growKey = option.__growKey || '';
+    if (grow) { delete option.__growData; delete option.__growMs; delete option.__growKey; }
+    /* 全局守卫：首屏数据分片合并会调用 GOAT.render(true) 重建 DOM，
+       新元素没有 el.__ecGrown，动画会再播一次（线上实测重绘瞬间还会闪白）。
+       按 growKey（选手 id）记录，同一选手页只播一次；切到别的选手时 key 变化可再播。 */
+    const grownKeys = (window.__ecGrownKeys = window.__ecGrownKeys || {});
+    const already = el.__ecGrown || (growKey && grownKeys[growKey]);
+    if (grow && already) {
       try { option.series[0].data = grow; } catch (e) { /* ignore */ }
     }
     inst.setOption(option, notMerge);
-    if (grow && !el.__ecGrown) {
+    if (grow && !already) {
       el.__ecGrown = true;
+      if (growKey) grownKeys[growKey] = 1;
       const frames = grow.map(function (r) {
         return Object.assign({}, r, { value: r.value.map(function () { return 0; }) });
       });
@@ -465,6 +472,7 @@
       /* 初始值 = 六轴全 0（六边形收在中心） */
       option.__growData = mk;
       option.__growMs = opts.growDuration || 1900;
+      option.__growKey = opts.growKey || '';
       option.series[0].data = mk.map(function (r) {
         return Object.assign({}, r, { value: r.value.map(function () { return 0; }) });
       });

@@ -721,6 +721,8 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
     ok(/requestAnimationFrame\(step\)/.test(csrc) && /option\.__growMs/.test(csrc) && /option\.animation = false/.test(csrc),
       '雷达用 rAF 逐帧插值整条 series（线+面+点整体扩散，非只动点）');
     ok(/growDuration: 2100/.test(psrc), '选手页雷达扩散放慢到 2100ms');
+    ok(/__ecGrownKeys/.test(csrc) && /growKey: 'player:'/.test(psrc),
+      '雷达动画按选手 key 全局只播一次（分片合并重绘不重播）');
   }
 }
 

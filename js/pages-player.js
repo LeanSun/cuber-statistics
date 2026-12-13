@@ -239,7 +239,8 @@
       /* 外环 = 各维第 10 名分数；前十名按真实比例溢出环外（capAt 1.45 防止冲出画布）。
          容器 500px 让雷达整体放大；下方说明文字按需求已删除。 */
       h += '<div class="cmp-radar-wrap"><div class="pk-radar-wrap">' + ecBox('radar', { rows: cmp.series, indicators: cmp.indicators },
-        { max: MOD.map(function (k) { return AX[k]; }), radius: '56%', capAt: 1.45, valueLabels: true, grow: true, growDuration: 2100 }, 500) + '</div></div>';
+        { max: MOD.map(function (k) { return AX[k]; }), radius: '56%', capAt: 1.45, valueLabels: true,
+          grow: true, growDuration: 2100, growKey: 'player:' + (p.wcaId || p.id) }, 500) + '</div></div>';
     }
     h += '</div></div>';
 
