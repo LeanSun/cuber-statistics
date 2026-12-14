@@ -83,7 +83,11 @@ jobs:
             if(!det.length) bad("no detail-tier players");
             if(!M.meta.sixWeights) bad("meta.sixWeights missing (six-dimension weights)");
             if(!M.meta.sixNames||Object.keys(M.meta.sixNames).length!==6) bad("meta.sixNames should have 6 dimensions");
-            ["m1","m2","m3","m4","m5","m6"].forEach(k=>{ if(!(M.meta.sixWeights[k]>0)) bad("sixWeights."+k+" not positive"); });
+            /* 现役维度（m1–m5）权重必须为正；m6 是「预留空槽」，权重 0 合法
+               （前端按权重投影：0 权重不进雷达/细则表/竞速 chips，故不能要求全为正） */
+            ["m1","m2","m3","m4","m5"].forEach(k=>{ if(!(M.meta.sixWeights[k]>0)) bad("sixWeights."+k+" must be positive (active dim)"); });
+            const sixSum=["m1","m2","m3","m4","m5","m6"].reduce((a,k)=>a+(M.meta.sixWeights[k]||0),0);
+            if(Math.abs(sixSum-1)>1e-6) bad("sixWeights must sum to 1, got "+sixSum);
             /* 有六维分的选手：t 必须等于 Σ w_d · s_d */
             const sixP=M.ranked.filter(p=>p.six);
             sixP.forEach(p=>{
