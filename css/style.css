@@ -1022,6 +1022,38 @@ tr:hover .pname .linkish,tr:hover .pname .pname-txt{
 .pk-charts > .card{margin-top:0}
 /* 网格下方的「胜负稳健性」双卡与图表区拉开间距 */
 .pk-charts + .grid{margin-top:16px}
+/* PK 双雷达（选手页同款筛选搬进 PK）：区域 chips 进卡头右侧 */
+.pk-radar6 .radar-scope{display:inline-flex;gap:4px;flex-wrap:wrap;margin-left:auto}
+.pk-radar6 .radar-scope .chip,.pk-rank-radar .rr-ctl .chip{padding:3px 9px;font-size:11.5px;border-radius:999px}
+.pk-radar6 .radar-scope .chip.on,.pk-rank-radar .rr-ctl .chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.pk-radar6 .card-head{flex-wrap:wrap;row-gap:8px}
+.pk-radar6 .card-head h2{flex:none}
+.pk-radar6 .card-head .tip{margin-left:0}
+.pk-radar6 .cmp-radar-wrap{padding:0;display:flex;align-items:center;justify-content:center;gap:8px}
+.pk-radar6 .pk-radar-wrap{flex:1;min-width:0;max-width:none;margin:0}
+.pk-radar6 .radar-presets{flex-direction:column;width:92px}
+.pk-radar-note{margin:6px 0 0}
+/* 全项目雷达：筛选组进卡头，逐人名次表与雷达并排 */
+.pk-rank-radar .card-head{flex-wrap:wrap;row-gap:8px}
+.pk-rank-radar .card-head h2{flex:none}
+.pk-rank-radar .rr-ctl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-left:auto}
+.pk-rank-radar .rr-seg{display:inline-flex;align-items:center;gap:4px}
+/* 双人 / 四人逐人名次表：每人一列 */
+.pk-rr-list{grid-auto-rows:1fr}
+.pk-rr-list .rr-row{grid-template-columns:minmax(54px,1fr) repeat(var(--pkcols,2),minmax(0,1fr));gap:6px}
+.pk-rr-list .rr-lh b{font-size:10.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-rr-cell{display:flex;justify-content:flex-end;gap:4px;align-items:baseline;min-width:0}
+.pk-rr-cell b{font-size:11.5px}
+.pk-rr-cell i{font-size:10.5px;color:var(--text-3)}
+.pk-rr-list .zero .pk-rr-cell b,.pk-rr-list .zero .pk-rr-cell i{color:var(--text-3)}
+@media (max-width:960px){
+  .pk-radar6 .radar-presets{flex-direction:row;width:auto;align-self:stretch;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .pk-radar6 .radar-presets::-webkit-scrollbar{height:0}
+  .pk-radar6 .radar-presets .radar-pre{width:auto;padding:0 12px}
+  .pk-radar6 .radar-scope{order:3;flex-basis:100%;margin-left:0}
+  .pk-rank-radar .rr-ctl{order:4;flex-basis:100%;margin-left:0;gap:6px}
+  .pk-rank-radar .rr-seg{flex-basis:100%}
+}
 /* 生涯时间线（横向，跨全宽） */
 .pk-life{position:relative;padding:6px 2px 2px}
 .pk-life-axis{position:relative;height:15px;margin:0 0 8px;border-bottom:1px solid var(--border)}

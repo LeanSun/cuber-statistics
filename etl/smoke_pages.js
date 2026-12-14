@@ -828,9 +828,9 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
       '排名雷达可切 总计 / 单次 / 平均、世界 / 本洲 / 本国、全部 / 正阶组 / 盲拧组 / 异型组；停办默认不计入');
 
     /* 项目分组筛选：复用 calc.js 的 PRESET_GROUPS，三处接线齐全才点得动 */
-    ok(/function rrGroups\(\)/.test(psrc) && /function rrGroupIds\(\)/.test(psrc) &&
+    ok(/function rrGroups\(\)/.test(psrc) && /function rrGroupIds\(F\)/.test(psrc) &&
       /gids && gids\.indexOf\(e\.id\) < 0\) continue;/.test(psrc) &&
-      /RR_F\.group = 'all'/.test(psrc),
+      /F\.group = 'all'/.test(psrc) && /RR_F\.group = 'all'/.test(psrc),
       '全项目雷达按项目分组筛选轴（全部 / 正阶 / 盲拧 / 异型），离开页面复位');
 
     /* ★ M5 分组聚合（2026-12-14 修）：M5 是平均型，sixEv 每项是 1/17 份，
@@ -843,7 +843,7 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
     ok(/function rrRawOf\(p, eid, tr\)/.test(psrc) && /window\.__WCA_PB/.test(psrc) &&
       /PB\.raw\(p\.id, eid\)/.test(psrc),
       'Kinch 分子优先取逐人成绩分片（世界 5000 名以外也有分，不再记 0）');
-    ok(/if \(RR_F\.track === 'avg' && !rrHasAvg\(e\.id\)\) continue;/.test(psrc) &&
+    ok(/if \(F\.track === 'avg' && !rrHasAvg\(e\.id\)\) continue;/.test(psrc) &&
       /function rrHasAvg\(eid\)/.test(psrc),
       '「平均」口径自动去掉没有平均成绩的多盲项目');
     ok(/rt: rank > 0 \? '#' \+ U\.num\(rank\) : \(r\.k > 0 \? '5000\+' : '—'\)/.test(psrc),
@@ -856,7 +856,7 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
       '合计档按 M5 的 Kinch 官方选轨规则分轨（多盲/盲拧只认单次，三盲/最少步取较优）');
     ok(/function rrQ\(eid, raw\)/.test(psrc) && /if \(RR_MBLD\[eid\]\) return rrMbldAdj\(v\);/.test(psrc),
       '普通项目取负时间、多盲取折算值（两类都「越大越好」，取纪录统一用 max）');
-    ok(/if \(e\.retired && !RR_F\.retired\) continue;/.test(psrc),
+    ok(/if \(e\.retired && !F\.retired\) continue;/.test(psrc),
       '关掉「含停办项目」后雷达只画 17 个现役项');
     ok(/function rrRankVal\(ent, track\)/.test(psrc) &&
       /return \(s && a\) \? Math\.min\(s, a\) : \(s \|\| a\)/.test(psrc),
@@ -1006,7 +1006,19 @@ console.log('== 选手 PK ==');
   const e2 = decodeEc(hp2);
   ok(e2.parseBad === 0, 'PK 所有图表 data-ec 均可解析');
   ok(e2.bad === 0, 'PK 所有图表数值均为有限数（异常 ' + e2.bad + ' 个）');
-  ok(e2.byType.radar === 1, '六维雷达图存在');
+  ok(e2.byType.radar === 2, 'PK 两张雷达图存在（六维 + 全项目）');
+  /* PK 双雷达筛选接线（2026-12-14）：六维带项目图标/区域/分组，全项目带口径/区域/分组/停办 */
+  ok(/class="card reveal pk-radar6"/.test(hp2) && /data-radarscope=/.test(hp2) &&
+    /data-radarev=/.test(hp2) && /data-radarpre=/.test(hp2) && /data-radarmulti=/.test(hp2),
+    'PK 六维雷达带 项目 / 区域 / 分组 / 多选 筛选');
+  ok(/class="card reveal pk-rank-radar"/.test(hp2) && /data-rrtrack=/.test(hp2) &&
+    /data-rrscope=/.test(hp2) && /data-rrgroup=/.test(hp2) && /data-rrretired=/.test(hp2),
+    'PK 全项目雷达带 总计单次平均 / 世界洲国 / 分组 / 停办 筛选');
+  const pkSrc = fs.readFileSync(path.join(ROOT, 'js/pages-player.js'), 'utf8');
+  ok(/function pkPlayers\(card\)/.test(pkSrc) && /P\.pkRadarReset/.test(pkSrc) &&
+    /if \(pkCard\) \{ pkRadarPick\(el, pkCard\); return; \}/.test(pkSrc) &&
+    /if \(pkCard\) \{ pkRRPick\(el, pkCard\); return; \}/.test(pkSrc),
+    'PK 双雷达筛选走独立状态、专用拾取与离开复位');
   ok(e2.byType.diverging >= 1, '维度优势镜像对比图存在');
   ok(e2.byType.grouped >= 1, '成就对比使用并列分组柱（grouped）');
   ok(!e2.byType.scatter, '已移除不合适的风格定位散点图');

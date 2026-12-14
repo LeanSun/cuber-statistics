@@ -143,12 +143,14 @@
     RADAR_MAX_CACHE[key] = out;
     return out;
   }
-  /* 当前筛选下的雷达数据：序列（选手本人）+ 逐轴满分 */
-  function radarSpec(p) {
-    const d = radarDims(p, RADAR_F.evs);
-    const evs = d ? RADAR_F.evs : [];   /* 无分解数据 → 退回全项目口径（分子分母同口径） */
+  /* 当前筛选下的雷达数据：序列（选手本人）+ 逐轴满分。
+     ★ F 可传：选手页用 RADAR_F；PK 页传 PK_RADAR_F（两套筛选互不干扰）。 */
+  function radarSpec(p, F) {
+    F = F || RADAR_F;
+    const d = radarDims(p, F.evs);
+    const evs = d ? F.evs : [];   /* 无分解数据 → 退回全项目口径（分子分母同口径） */
     const vals = d || MOD.map(function (k) { return (p.six && p.six[k]) || 0; });
-    const mx = radarAxisMax(p, evs, RADAR_F.scope);
+    const mx = radarAxisMax(p, evs, F.scope);
     return {
       rows: [{ name: p.name, color: 'hsl(' + p.hue + ',58%,50%)', values: vals }],
       indicators: MOD.map(function (k) { return modName(k); }),
@@ -156,10 +158,11 @@
     };
   }
   /* 区域 chips：世界 / 本洲 / 本国（洲名与国名用选手自己的） */
-  function radarScopeHTML(p) {
+  function radarScopeHTML(p, F) {
+    F = F || RADAR_F;
     const rk = M.ranksOf(p);
     const btn = function (v, label) {
-      return '<button class="chip' + (RADAR_F.scope === v ? ' on' : '') + '" data-radarscope="' + v + '">' +
+      return '<button class="chip' + (F.scope === v ? ' on' : '') + '" data-radarscope="' + v + '">' +
         esc(label) + '</button>';
     };
     return '<div class="radar-scope">' +
@@ -173,14 +176,15 @@
      行首两枚按钮：「全部项目」（选中若干项时显示「已选 n 项」）与「多选」开关
      —— 默认单选（点一个只选一个，再点同一个取消），打开多选才累加。
      停办项目一并列出、可悬停看名。 */
-  function radarEvHTML() {
-    const evs = RADAR_F.evs;
+  function radarEvHTML(F) {
+    F = F || RADAR_F;
+    const evs = F.evs;
     let h = '<div class="radar-bar">';
     h += '<div class="ev-ctl">';
     h += '<button type="button" class="ev-all' + (evs.length ? '' : ' on') + '" data-radarev="all">' +
       esc(evs.length ? t('radar.picked', { n: evs.length }) : t('radar.allEv')) + '</button>';
-    h += '<button type="button" class="ev-multi' + (RADAR_F.multi ? ' on' : '') + '" data-radarmulti="1"' +
-      ' aria-pressed="' + (RADAR_F.multi ? 'true' : 'false') + '" data-tip="' +
+    h += '<button type="button" class="ev-multi' + (F.multi ? ' on' : '') + '" data-radarmulti="1"' +
+      ' aria-pressed="' + (F.multi ? 'true' : 'false') + '" data-tip="' +
       esc(t('radar.multi.d')) + '" data-tip-pos="bottom">' + esc(t('radar.multi')) + '</button>';
     h += '</div>';
     h += '<div class="radar-ev-grid">';
@@ -201,16 +205,18 @@
     const G = (window.Calc && window.Calc.PRESET_GROUPS) || [];
     return G.filter(function (g) { return g.id !== 'all'; });
   }
-  function presetActive(ids) {
-    const evs = RADAR_F.evs;
+  function presetActive(ids, F) {
+    F = F || RADAR_F;
+    const evs = F.evs;
     if (!ids || !ids.length || evs.length !== ids.length) return false;
     for (let i = 0; i < ids.length; i++) if (evs.indexOf(ids[i]) < 0) return false;
     return true;
   }
-  function radarPresetHTML() {
+  function radarPresetHTML(F) {
+    F = F || RADAR_F;
     let h = '<div class="radar-presets">';
     radarPresets().forEach(function (g) {
-      const on = presetActive(g.ids);
+      const on = presetActive(g.ids, F);
       h += '<button type="button" class="radar-pre' + (on ? ' on' : '') + '" data-radarpre="' + esc(g.id) + '"' +
         ' aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(t.isEn() ? g.en : g.zh) + '</button>';
     });
@@ -337,6 +343,8 @@
   /* 离开选手页时把雷达筛选恢复成「全部项目 + 世界」（由 app.js 在切换路由时调用） */
   P.radarReset = function () { RADAR_F.evs = []; RADAR_F.scope = 'world'; RADAR_F.multi = false; };
   P.radarPick = function (el) {
+    const pkCard = el.closest('.pk-radar6');
+    if (pkCard) { pkRadarPick(el, pkCard); return; }
     const card = el.closest('.player-hero-radar');
     const pid = card && card.getAttribute('data-pid');
     const p = pid ? M.ranked.filter(function (x) { return x.id === pid; })[0] : null;
@@ -436,10 +444,11 @@
     const G = (window.Calc && window.Calc.PRESET_GROUPS) || [];
     return G.filter(function (g) { return g.id !== 'all' && g.id !== 'retired'; });
   }
-  function rrGroupIds() {
-    if (RR_F.group === 'all') return null;
+  function rrGroupIds(F) {
+    F = F || RR_F;
+    if (F.group === 'all') return null;
     const G = (window.Calc && window.Calc.PRESET_GROUPS) || [];
-    const g = G.filter(function (x) { return x.id === RR_F.group; })[0];
+    const g = G.filter(function (x) { return x.id === F.group; })[0];
     return g ? g.ids : null;
   }
   /* 选手国家：eventBoards 里只有 id，需要一张 id → ISO2 的表（ranked 变了就重建） */
@@ -555,11 +564,12 @@
     return best;
   }
   /* 某项目在某档口径下的 {Kinch 分, 原始成绩, 实际用的轨道} */
-  function rrEventK(eid, p, track) {
+  function rrEventK(eid, p, track, F) {
+    F = F || RR_F;
     const pick = function (tr) {
       const raw = rrRawOf(p, eid, tr);
       if (!(raw > 0)) return { k: 0, raw: 0, tr: tr };
-      return { k: rrKinch(eid, rrRecQ(eid, tr, RR_F.scope, p), rrQ(eid, raw)), raw: raw, tr: tr };
+      return { k: rrKinch(eid, rrRecQ(eid, tr, F.scope, p), rrQ(eid, raw)), raw: raw, tr: tr };
     };
     if (track === 'single' || track === 'avg') return pick(track);
     if (RR_SINGLE_ONLY[eid]) return pick('single');
@@ -587,10 +597,11 @@
     return better + 1;
   }
   /* 当前筛选下每个项目的 {名次, Kinch 分} + 轴名 */
-  function rrData(p) {
+  function rrData(p, F) {
+    F = F || RR_F;
     const cont = M.continentOf[p.country] || '';
     const evs = M.events || [];
-    const gids = rrGroupIds();
+    const gids = rrGroupIds(F);
     const pts = [], vals = [], names = [];
     for (let i = 0; i < evs.length; i++) {
       const e = evs[i];
@@ -602,14 +613,14 @@
       if (e.id === 'fto') continue;
       /* 「平均」口径下，多盲（含旧多盲）本来就没有平均成绩，
          再画就是一根恒为 0 的空轴 —— 自动去掉。 */
-      if (RR_F.track === 'avg' && !rrHasAvg(e.id)) continue;
-      if (e.retired && !RR_F.retired) continue;
+      if (F.track === 'avg' && !rrHasAvg(e.id)) continue;
+      if (e.retired && !F.retired) continue;
       const ent = (boardIdx(e.id) || {})[p.id];
-      const r = rrEventK(e.id, p, RR_F.track);
+      const r = rrEventK(e.id, p, F.track, F);
       /* 名次只用于列表 / tooltip 展示：平均轨缺 ra（旧数据包）时退回「单次优先」的 r，
          免得有成绩却显示「—」。分数本身不依赖名次。 */
       const wrank = r.raw > 0 ? (rrRankVal(ent, r.tr) || rrRankVal(ent, 'all')) : 0;
-      const rank = wrank > 0 ? rrScopedRank(p, e.id, wrank, r.tr, RR_F.scope) : 0;
+      const rank = wrank > 0 ? rrScopedRank(p, e.id, wrank, r.tr, F.scope) : 0;
       const nm = rrAxisName(e);
       /* rt = 名次文字：榜外（有成绩但世界 5000 名以外）显示「5000+」而不是「—」，
          免得看着像「没成绩」；只有真的没参加过才是「—」。 */
@@ -636,24 +647,25 @@
   function rrStartAngle(n) { return 90 + 360 / Math.max(1, n); }
   function rrRadius() { return (window.innerWidth <= 960) ? '62%' : '82%'; }
   function rrHeight() { return (window.innerWidth <= 960) ? 400 : 500; }
-  function rrChipsHTML(p) {
+  function rrChipsHTML(p, F) {
+    F = F || RR_F;
     const cont = contName(M.continentOf[p.country] || '');
     const bT = function (v, label) {
-      return '<button class="chip' + (RR_F.track === v ? ' on' : '') + '" data-rrtrack="' + v + '">' + esc(label) + '</button>';
+      return '<button class="chip' + (F.track === v ? ' on' : '') + '" data-rrtrack="' + v + '">' + esc(label) + '</button>';
     };
     const bS = function (v, label) {
-      return '<button class="chip' + (RR_F.scope === v ? ' on' : '') + '" data-rrscope="' + v + '">' + esc(label) + '</button>';
+      return '<button class="chip' + (F.scope === v ? ' on' : '') + '" data-rrscope="' + v + '">' + esc(label) + '</button>';
     };
     /* 停办项目（脚拧 / 八板 / 十二板 / 旧多盲）默认计入 = 21 轴；关掉只剩 17 个现役项 */
-    const bR = '<button class="chip' + (RR_F.retired ? ' on' : '') + '" data-rrretired="1"' +
-      ' aria-pressed="' + (RR_F.retired ? 'true' : 'false') + '" data-tip="' +
+    const bR = '<button class="chip' + (F.retired ? ' on' : '') + '" data-rrretired="1"' +
+      ' aria-pressed="' + (F.retired ? 'true' : 'false') + '" data-tip="' +
       esc(t('rr.retired.d')) + '" data-tip-pos="bottom">' +
-      esc(RR_F.retired ? t('rr.retiredOn') : t('rr.retiredOff')) + '</button>';
+      esc(F.retired ? t('rr.retiredOn') : t('rr.retiredOff')) + '</button>';
     /* 项目分组：全部 / 正阶组 / 盲拧组 / 异型组（复用 calc.js 的 PRESET_GROUPS 名） */
     const G = (window.Calc && window.Calc.PRESET_GROUPS) || [];
     const allG = G.filter(function (g) { return g.id === 'all'; })[0] || { zh: '全部项目', en: 'All events' };
     const bG = function (id, label) {
-      return '<button class="chip' + (RR_F.group === id ? ' on' : '') + '" data-rrgroup="' + id + '">' +
+      return '<button class="chip' + (F.group === id ? ' on' : '') + '" data-rrgroup="' + id + '">' +
         esc(label) + '</button>';
     };
     let gh = '<div class="rr-seg">' + bG('all', t.isEn() ? allG.en : allG.zh);
@@ -770,12 +782,18 @@
      之前榜外的那几根轴是 0，现在有成绩了。不播补间，位置直接替换。 */
   P.rankRadarRepaint = function () {
     const card = document.querySelector('.rank-radar');
-    if (!card) return;
-    const pid = card.getAttribute('data-pid');
-    const p = pid ? M.ranked.filter(function (x) { return x.id === pid; })[0] : null;
-    if (p) rrPaint(p, false);
+    if (card) {
+      const pid = card.getAttribute('data-pid');
+      const p = pid ? M.ranked.filter(function (x) { return x.id === pid; })[0] : null;
+      if (p) rrPaint(p, false);
+    }
+    /* PK 页的多人全项目雷达：PB 分片到位后同样要重画（榜外选手的轴从 0 变有分） */
+    const pk = document.querySelector('.pk-rank-radar');
+    if (pk) pkRRPaint(pk, pkPlayers(pk), false);
   };
   P.rankRadarPick = function (el) {
+    const pkCard = el.closest('.pk-rank-radar');
+    if (pkCard) { pkRRPick(el, pkCard); return; }
     const card = el.closest('.rank-radar');
     const pid = card && card.getAttribute('data-pid');
     const p = pid ? M.ranked.filter(function (x) { return x.id === pid; })[0] : null;
@@ -1385,6 +1403,213 @@
   function f2(x) { return U.fmt(x, 2); }
 
 
+  /* ══════════════════════════════════════════════════════════════════
+     PK 页的两张雷达（2026-12-14 新增）
+     ──────────────────────────────────────────────────────────────────
+     与选手页共用**同一套计算函数**（radarDims / radarAxisMax / rrData /
+     rrChipsHTML 都已支持传入筛选状态 F），但使用独立的筛选状态：
+       · 六维雷达：PK_RADAR_F（项目 / 区域 / 多选）
+       · 全项目雷达：PK_RR_F（总计·单次·平均 / 世界·洲·国 / 分组 / 停办）
+     这样在 PK 页切筛选不会污染选手页的筛选，反之亦然。
+     区域口径按「对比组里第一位选手」的国家 / 洲取参照（PK 卡片上会注明），
+     因为一张雷达只有一套「外环 = 第 10 名」的满分，多人必须共用同一把尺子。
+     ══════════════════════════════════════════════════════════════════ */
+  const PK_RADAR_F = { evs: [], scope: 'world', multi: false };
+  const PK_RR_F = { track: 'all', scope: 'world', retired: false, group: 'all' };
+  let PK_R_RAF = 0, PK_RR_RAF = 0;
+  const PK_HUES = [212, 356, 150, 38, 280];
+  function pkColors(ps) {
+    const light = P.util.themeDark() ? 62 : 46;
+    return ps.map(function (p, i) {
+      return 'hsl(' + PK_HUES[i % PK_HUES.length] + ',70%,' + light + '%)';
+    });
+  }
+  function pkPlayers(card) {
+    const ids = ((card && card.getAttribute('data-pids')) || '').split(',').filter(Boolean);
+    return ids.map(function (id) { return M.ranked.filter(function (x) { return x.id === id; })[0]; }).filter(Boolean);
+  }
+  /* —— 六维：多人共用一个逐轴满分（参照选手 = 对比组第一位）—— */
+  function pkRadarSpec(ps, colors) {
+    const ref = ps[0];
+    const rows = ps.map(function (p, i) {
+      const d = radarDims(p, PK_RADAR_F.evs);
+      const evs = d ? PK_RADAR_F.evs : [];
+      const vals = d || MOD.map(function (k) { return (p.six && p.six[k]) || 0; });
+      return { name: p.name, color: colors[i], values: vals, evs: evs };
+    });
+    const mx = radarAxisMax(ref, rows[0].evs, PK_RADAR_F.scope);
+    return { rows: rows, indicators: MOD.map(modName), max: MOD.map(function (k) { return mx[k]; }) };
+  }
+  function pkRadarOption(sp, valss) {
+    const rows = sp.rows.map(function (r, i) {
+      return { name: r.name, color: r.color, values: valss[i] };
+    });
+    const o = window.Charts.radar({ rows: rows, indicators: sp.indicators }, {
+      max: sp.max, radius: radarRadius(), capAt: R_CAP, valueLabels: false, legend: true
+    });
+    o.backgroundColor = 'transparent';
+    o.animation = false; o.animationDuration = 0; o.animationDurationUpdate = 0;
+    window.Charts.resolveDeep(o);
+    return o;
+  }
+  function pkRadarDraw(el, sp, valss, merge) {
+    window.Charts.render(el, pkRadarOption(sp, valss), merge ? { notMerge: false } : {});
+    el.__pkCur = valss.map(function (v) { return v.slice(); });
+  }
+  function pkRadarPaint(card, ps, anim) {
+    if (!card || !ps.length || !window.Charts) return;
+    const colors = pkColors(ps);
+    const bar = card.querySelector('.radar-bar');
+    if (bar) {
+      const sl = bar.scrollLeft;
+      bar.outerHTML = radarEvHTML(PK_RADAR_F);
+      const nb = card.querySelector('.radar-bar');
+      if (nb) nb.scrollLeft = sl;
+    }
+    const scope = card.querySelector('.radar-scope');
+    if (scope) scope.outerHTML = radarScopeHTML(ps[0], PK_RADAR_F);
+    const pre = card.querySelector('.radar-presets');
+    if (pre) pre.outerHTML = radarPresetHTML(PK_RADAR_F);
+    const el = card.querySelector('.ec');
+    if (!el) return;
+    const sp = pkRadarSpec(ps, colors);
+    el.__ecSpec = { type: 'radar', data: { rows: sp.rows.map(function (r, i) {
+      return { name: r.name, color: r.color, values: r.values }; }), indicators: sp.indicators },
+      opts: { max: sp.max, radius: radarRadius(), capAt: R_CAP, valueLabels: false, legend: true } };
+    const toV = sp.rows.map(function (r) { return r.values.map(Number); });
+    const fromV = (el.__pkCur && el.__pkCur.length === toV.length) ? el.__pkCur.map(function (v) { return v.slice(); }) : toV;
+    if (PK_R_RAF) { cancelAnimationFrame(PK_R_RAF); PK_R_RAF = 0; }
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const same = toV.every(function (v, i) { return v.every(function (x, j) { return x === fromV[i][j]; }); });
+    if (!anim || reduce || same) { pkRadarDraw(el, sp, toV, false); return; }
+    const dFrom = fromV.map(function (v, i) { return v.map(function (x, j) { return dispRatio(x, sp.max[j]); }); });
+    const dTo = toV.map(function (v, i) { return v.map(function (x, j) { return dispRatio(x, sp.max[j]); }); });
+    const t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+    const dur = 600;
+    const step = function () {
+      if (!el.isConnected) { PK_R_RAF = 0; return; }
+      const now = (window.performance && performance.now) ? performance.now() : Date.now();
+      const e = Math.min(1, (now - t0) / dur);
+      pkRadarDraw(el, sp, dTo.map(function (dv, i) {
+        return dv.map(function (x, j) { return ratioVal(dFrom[i][j] + (x - dFrom[i][j]) * e, sp.max[j]); });
+      }), true);
+      PK_R_RAF = e < 1 ? requestAnimationFrame(step) : 0;
+    };
+    pkRadarDraw(el, sp, dFrom.map(function (dv, i) {
+      return dv.map(function (x, j) { return ratioVal(x, sp.max[j]); });
+    }), true);
+    PK_R_RAF = requestAnimationFrame(step);
+  }
+  function pkRadarPick(el, card) {
+    const ps = pkPlayers(card);
+    if (!ps.length) return;
+    const F = PK_RADAR_F;
+    if (el.hasAttribute('data-radarscope')) F.scope = el.getAttribute('data-radarscope');
+    else if (el.hasAttribute('data-radarmulti')) {
+      F.multi = !F.multi;
+      if (!F.multi && F.evs.length > 1) F.evs = [F.evs[0]];
+    } else if (el.hasAttribute('data-radarpre')) {
+      const gid = el.getAttribute('data-radarpre');
+      const g = radarPresets().filter(function (x) { return x.id === gid; })[0];
+      if (!g) return;
+      F.evs = presetActive(g.ids, F) ? [] : g.ids.slice();
+    } else {
+      const id = el.getAttribute('data-radarev');
+      if (id === 'all') F.evs = [];
+      else if (F.multi) {
+        const i = F.evs.indexOf(id);
+        if (i >= 0) F.evs.splice(i, 1); else F.evs.push(id);
+      } else F.evs = (F.evs.length === 1 && F.evs[0] === id) ? [] : [id];
+    }
+    pkRadarPaint(card, ps, true);
+  }
+
+  /* —— 全项目：多人共用轴序 / 分组 / 满分（100），逐人一条 Kinch 序列 —— */
+  function pkRRSpec(ps) {
+    const ds = ps.map(function (p) { return rrData(p, PK_RR_F); });
+    const colors = pkColors(ps);
+    const rows = ps.map(function (p, i) { return { name: p.name, color: colors[i], values: ds[i].vals }; });
+    return { rows: rows, indicators: ds[0].indicators, pts: ds[0].pts, n: ds[0].n };
+  }
+  function pkRROption(d, valss) {
+    const rows = d.rows.map(function (r, i) { return { name: r.name, color: r.color, values: valss[i] }; });
+    const o = window.Charts.radar({ rows: rows, indicators: d.indicators }, {
+      max: RR_MAX, radius: rrRadius(), shape: 'circle', splitNumber: 4, legend: true,
+      valueLabels: false, startAngle: rrStartAngle(d.n)
+    });
+    o.backgroundColor = 'transparent';
+    o.animation = false; o.animationDuration = 0; o.animationDurationUpdate = 0;
+    if (o.radar && o.radar.axisName) o.radar.axisName.fontSize = 10.5;
+    o.series[0].symbolSize = 4;
+    window.Charts.resolveDeep(o);
+    return o;
+  }
+  function pkRRListHTML(ps) {
+    /* 逐人名次表：每人一列（名次 / Kinch 分），项目为行 —— 与选手页的单人表同口径。 */
+    const ds = ps.map(function (p) { return rrData(p, PK_RR_F); });
+    let h = '<div class="rr-list pk-rr-list list-slot" style="--pkcols:' + ps.length + '"><div class="rr-row rr-lh"><span class="rr-nm">' + esc(t('pod.event')) + '</span>' +
+      ps.map(function (p) { return '<b>' + esc(p.nameZh || p.name) + '</b>'; }).join('') + '</div>';
+    ds[0].pts.forEach(function (x, j) {
+      h += '<div class="rr-row' + (ds.some(function (d) { return d.pts[j].s > 0; }) ? '' : ' zero') + '">' +
+        '<span class="rr-nm">' + esc(x.n) + '</span>' +
+        ds.map(function (d) {
+          const q = d.pts[j];
+          return '<span class="pk-rr-cell"><b>' + esc(q.rt || '—') + '</b><i>' +
+            (q.s > 0 ? (q.s >= 10 ? Math.round(q.s) : q.s.toFixed(1)) : '') + '</i></span>';
+        }).join('') + '</div>';
+    });
+    return h + '</div>';
+  }
+  function pkRRPaint(card, ps, anim) {
+    if (!card || !ps.length || !window.Charts) return;
+    rrEnsurePB();
+    const ctl = card.querySelector('.rr-ctl');
+    if (ctl) ctl.outerHTML = rrChipsHTML(ps[0], PK_RR_F);
+    const list = card.querySelector('.list-slot');
+    if (list) list.outerHTML = pkRRListHTML(ps);
+    const el = card.querySelector('.ec');
+    if (!el) return;
+    const d = pkRRSpec(ps);
+    const toV = d.rows.map(function (r) { return r.values.map(Number); });
+    el.__ecSpec = { type: 'radar', data: { rows: d.rows, indicators: d.indicators },
+      opts: { max: RR_MAX, radius: rrRadius(), shape: 'circle', splitNumber: 4, legend: true,
+        valueLabels: false, startAngle: rrStartAngle(d.n) } };
+    const fromV = (el.__pkRRCur && el.__pkRRCur.length === toV.length) ? el.__pkRRCur.map(function (v) { return v.slice(); }) : toV;
+    if (PK_RR_RAF) { cancelAnimationFrame(PK_RR_RAF); PK_RR_RAF = 0; }
+    const draw = function (vals, merge) {
+      window.Charts.render(el, pkRROption(d, vals), merge ? { notMerge: false } : {});
+      el.__pkRRCur = vals.map(function (v) { return v.slice(); });
+    };
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const same = toV.every(function (v, i) { return v.every(function (x, j) { return x === fromV[i][j]; }); });
+    if (!anim || reduce || same || fromV[0].length !== toV[0].length) { draw(toV, false); return; }
+    const t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+    const dur = 600;
+    const step = function () {
+      if (!el.isConnected) { PK_RR_RAF = 0; return; }
+      const now = (window.performance && performance.now) ? performance.now() : Date.now();
+      const e = Math.min(1, (now - t0) / dur);
+      draw(toV.map(function (v, i) { return v.map(function (x, j) { return fromV[i][j] + (x - fromV[i][j]) * e; }); }), true);
+      PK_RR_RAF = e < 1 ? requestAnimationFrame(step) : 0;
+    };
+    PK_RR_RAF = requestAnimationFrame(step);
+  }
+  function pkRRPick(el, card) {
+    const ps = pkPlayers(card);
+    if (!ps.length) return;
+    const F = PK_RR_F;
+    if (el.hasAttribute('data-rrtrack')) F.track = el.getAttribute('data-rrtrack');
+    else if (el.hasAttribute('data-rrscope')) F.scope = el.getAttribute('data-rrscope');
+    else if (el.hasAttribute('data-rrgroup')) F.group = el.getAttribute('data-rrgroup');
+    else if (el.hasAttribute('data-rrretired')) F.retired = !F.retired;
+    pkRRPaint(card, ps, true);
+  }
+  /* 离开 PK 页时复位两套筛选（app.js 路由切换调用） */
+  P.pkRadarReset = function () {
+    PK_RADAR_F.evs = []; PK_RADAR_F.scope = 'world'; PK_RADAR_F.multi = false;
+    PK_RR_F.track = 'all'; PK_RR_F.scope = 'world'; PK_RR_F.retired = false; PK_RR_F.group = 'all';
+  };
+
   /* ================= 选手 PK ================= */
   P.pk = function (state) {
     const ids = state.pk || [];
@@ -1408,32 +1633,47 @@
       return h;
     }
 
-    /* ★ 多人配色：原先按 p.hue（由名字哈希得到）取色，两位选手色相接近时几乎同色、
-       四个人更容易撞色，图例与多边形「搞混」。改为按位次分配**固定高区分度色板**：
-       蓝 / 红 / 青绿 / 橙 / 紫，色相两两相距足够远，且同一选手在 PK 页所有图表
-       （雷达、维度优势、项目地图、成就、时间线、概览卡）颜色恒定一致。
-       亮度随主题调整，保证深浅两种背景下都能看清。 */
-    const PK_HUES = [212, 356, 150, 38, 280];
-    const pkLight = P.util.themeDark() ? 62 : 46;
-    const colors = ps.map(function (p, i) {
-      return 'hsl(' + PK_HUES[i % PK_HUES.length] + ',70%,' + pkLight + '%)';
-    });
-    const labels = MOD.map(modName);
+    /* ★ 多人配色统一走 pkColors()（固定高区分度色板，按位次分配），
+       两张雷达与下方所有对比图、概览卡颜色恒定一致。 */
+    const colors = pkColors(ps);
 
     /* 选手概览：整齐的一行卡片，自动适配 2–4 人 */
     h += '<div class="pk-hero">';
     ps.forEach(function (p, i) { h += pkHeroCard(p, colors[i]); });
     h += '</div>';
 
+    /* 逐项目六维分片 + 逐人 PB 分片：两张雷达的项目筛选 / 榜外有分都依赖它们 */
+    if (window.GOAT && window.GOAT.loadSixEv) { try { window.GOAT.loadSixEv(); } catch (e) { } }
+    rrEnsurePB();
+
     /* 图表区：统一两列网格，整齐简洁 */
     h += '<div class="pk-charts">';
 
-    /* —— 六维雷达：逐轴满分 = 该维第 10 名分数，前十名按比例适当溢出外环 —— */
-    h += '<div class="card reveal"><div class="card-head"><h2>' + esc(t('pk.radar')) + '</h2>' + infoTip(t('pk.radar.d')) + '</div>';
-    h += '<div class="pk-radar-wrap">' + ecBox('radar', {
-      rows: ps.map(function (p, i) { return { name: p.name, color: colors[i], values: MOD.map(function (k) { return sixK(p, k); }) }; }),
-      indicators: labels
-    }, { radius: '46%', max: MOD.map(function (k) { return sixAxisMax()[k]; }), capAt: 1.45 }, 360) + '</div></div>';
+    /* —— 六维雷达：与选手页同一套筛选（项目 / 区域 / 分组 / 多选），多人共用外环 —— */
+    const pkSpec = pkRadarSpec(ps, colors);
+    h += '<div class="card reveal pk-radar6" data-pids="' + esc(ps.map(function (p) { return p.id; }).join(',')) + '">';
+    h += '<div class="card-head"><h2>' + esc(t('pk.radar')) + '</h2>' +
+      radarScopeHTML(ps[0], PK_RADAR_F) + infoTip(t('pk.radar.d')) + '</div>';
+    h += radarEvHTML(PK_RADAR_F);
+    h += '<div class="cmp-radar-wrap">' + radarPresetHTML(PK_RADAR_F) +
+      '<div class="pk-radar-wrap">' + ecBox('radar',
+        { rows: pkSpec.rows, indicators: pkSpec.indicators },
+        { max: pkSpec.max, radius: radarRadius(), capAt: R_CAP, valueLabels: false, legend: true }, 380) +
+      '</div></div>';
+    h += '<p class="tiny muted pk-radar-note">' + esc(t('pk.radar.scopeNote')) + '</p></div>';
+
+    /* —— 全项目排名雷达：与选手页同一套筛选，多人各一条 Kinch 序列 —— */
+    const pkRR = pkRRSpec(ps);
+    h += '<div class="card reveal pk-rank-radar" data-pids="' + esc(ps.map(function (p) { return p.id; }).join(',')) + '">';
+    h += '<div class="card-head"><h2>' + esc(t('player.evRadar')) + '</h2>' +
+      rrChipsHTML(ps[0], PK_RR_F) + infoTip(t('pk.radar.rr.d')) + '</div>';
+    h += '<p class="tiny muted rr-note">' + esc(t('player.evRadar.note')) + '</p>';
+    h += '<div class="rr-wrap"><div class="rr-chart">' + ecBox('radar',
+      { rows: pkRR.rows, indicators: pkRR.indicators },
+      { max: RR_MAX, radius: rrRadius(), shape: 'circle', splitNumber: 4, legend: true,
+        valueLabels: false, startAngle: rrStartAngle(pkRR.n) }, rrHeight()) + '</div>' +
+      pkRRListHTML(ps) + '</div>';
+    h += '<p class="tiny muted pk-radar-note">' + esc(t('pk.radar.scopeNote')) + '</p></div>';
 
     /* —— 维度优势对比：六维加权贡献，谁在哪一维领先 —— */
     h += pkDimCompare(ps, colors);

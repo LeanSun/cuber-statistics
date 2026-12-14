@@ -977,6 +977,8 @@
     const prev = lastRoute;
     /* 离开选手页 → 六维雷达的「按项目 / 区域筛选」恢复全部（用户要求） */
     if (route !== 'player' && P.radarReset) { P.radarReset(); if (P.rankRadarReset) P.rankRadarReset(); }
+    /* 离开 PK 页 → PK 两张雷达的筛选也恢复默认 */
+    if (route !== 'pk' && P.pkRadarReset) P.pkRadarReset();
     if (route === 'model' && r.anchor) state.mdSection = r.anchor;
     applyRouteQuery(route, r.q, location.hash || '');
     if (!urlSyncGuard) syncStateUrl(route, r.q);
