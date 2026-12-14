@@ -822,9 +822,23 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
       '雷达轴序顺时针（indicators 反序 + startAngle 让「三阶」落在 12 点）');
     ok(/startAngle: opts\.startAngle == null \? 90 : opts\.startAngle/.test(csrc),
       'charts.js 的 radar 支持 startAngle（默认 90 不变）');
-    ok(/const RR_F = \{ track: 'all', scope: 'world', retired: false \}/.test(psrc) &&
-      /data-rrtrack="/.test(psrc) && /data-rrscope="/.test(psrc) && /data-rrretired="1"/.test(psrc),
-      '排名雷达可切 总计 / 单次 / 平均、世界 / 本洲 / 本国；停办项目默认不计入（可切换）');
+    ok(/group: 'all'/.test(psrc) && /const RR_F = \{ track: 'all', scope: 'world', retired: false, group: 'all' \}/.test(psrc) &&
+      /data-rrtrack="/.test(psrc) && /data-rrscope="/.test(psrc) && /data-rrretired="1"/.test(psrc) &&
+      /data-rrgroup="/.test(psrc),
+      '排名雷达可切 总计 / 单次 / 平均、世界 / 本洲 / 本国、全部 / 正阶组 / 盲拧组 / 异型组；停办默认不计入');
+
+    /* 项目分组筛选：复用 calc.js 的 PRESET_GROUPS，三处接线齐全才点得动 */
+    ok(/function rrGroups\(\)/.test(psrc) && /function rrGroupIds\(\)/.test(psrc) &&
+      /gids && gids\.indexOf\(e\.id\) < 0\) continue;/.test(psrc) &&
+      /RR_F\.group = 'all'/.test(psrc),
+      '全项目雷达按项目分组筛选轴（全部 / 正阶 / 盲拧 / 异型），离开页面复位');
+
+    /* ★ M5 分组聚合（2026-12-14 修）：M5 是平均型，sixEv 每项是 1/17 份，
+       筛子集只求和会压成 n/17（Tommy Cherry 正阶 224.6，正确 636.5）。 */
+    ok(/const M5_IDX = MOD\.indexOf\('m5'\)/.test(psrc) &&
+      /const M5_FULL_N = 17/.test(psrc) &&
+      /out\[M5_IDX\] = out\[M5_IDX\] \* M5_FULL_N \/ m5n/.test(psrc),
+      '六维雷达 M5 按平均型归一（所选 n 项 ×17/n），分组纪录比不再被压成 n/17');
     /* 榜外也有分：榜单只留前 5000，成绩改从逐人成绩分片取 */
     ok(/function rrRawOf\(p, eid, tr\)/.test(psrc) && /window\.__WCA_PB/.test(psrc) &&
       /PB\.raw\(p\.id, eid\)/.test(psrc),
@@ -868,9 +882,9 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
     ok(/data_pb/.test(fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8')) &&
       /data_pb\.js/.test(fs.readFileSync(path.join(ROOT, '.github/workflows/update-data.yml'), 'utf8')),
       'SW 数据缓存与 CI 提交列表都包含 data_pb.js');
-    ok(/hasAttribute\('data-rrtrack'\) \|\| el\.hasAttribute\('data-rrscope'\) \|\| el\.hasAttribute\('data-rrretired'\)/.test(asrc) &&
-      /\[data-rrtrack\],\[data-rrscope\],\[data-rrretired\]/.test(asrc),
-      '排名雷达的 chip 已进事件委托与分发（含停办项目开关）');
+    ok(/hasAttribute\('data-rrtrack'\) \|\| el\.hasAttribute\('data-rrscope'\) \|\| el\.hasAttribute\('data-rrgroup'\) \|\| el\.hasAttribute\('data-rrretired'\)/.test(asrc) &&
+      /\[data-rrtrack\],\[data-rrscope\],\[data-rrgroup\],\[data-rrretired\]/.test(asrc),
+      '排名雷达的 chip 已进事件委托与分发（含分组与停办项目开关）');
     ok(/shape: opts\.shape \|\| 'polygon'/.test(csrc) &&
       /splitNumber: opts\.splitNumber \|\| 5/.test(csrc) && /opts\.tipLines/.test(csrc),
       '雷达 builder 支持圆形底图 / 分环数 / 两列 tooltip（21 轴用）');

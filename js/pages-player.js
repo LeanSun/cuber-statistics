@@ -60,6 +60,28 @@
      缓存键带 __WCA_SIXEV_READY 与人数：分片后到会整体作废重算，不会读到旧结果。 */
   const RADAR_F = { evs: [], scope: 'world', multi: false };
   const RADAR_MAX_CACHE = Object.create(null);
+  /* ★ M5「纪录比」的分组口径（2026-12-14 修）：
+     ETL 把 M5 拆到每个项目时存的是「17 项平均的 1/17 份」
+       v = (k/100) / N / evW(ev)，N = 17 现役项目（见 etl/score/sixdim.js）
+     所以全项目 17 份相加 = 10 × Kinch 均值 = p.six.m5（1000 满分）。
+     其余五维（持有时长 / 领奖台 / 大赛表现 / 统治力 / 突破幅度）是**累加型**：
+     选的项目少，分数本来就该少 —— 一律求和是对的。
+     M5 是唯一的**平均型**：筛子集若也只求和，n 项子组会被压成正确值的 n/17。
+     实例：Tommy Cherry 正阶组 6 项分项 37.47+32.57+40.26+38.78+37.32+38.25
+     = 224.65，而正确值应是 10 × 该项 Kinch 均值(63.6) ≈ 636.5。
+     修法：只对 M5 乘 17/n（n = 选中的现役项目数），分子与外环满分
+     （radarAxisMax 同样走 radarDims）同步缩放，未筛 / 全 17 项时因子恒为 1。 */
+  const M5_IDX = MOD.indexOf('m5');
+  const M5_FULL_N = 17;
+  let RADAR_ACTIVE_EVS = null;
+  function radarActiveSet() {
+    if (!RADAR_ACTIVE_EVS) {
+      const s = Object.create(null);
+      (M.events || []).forEach(function (e) { if (!e.retired && e.id !== 'fto') s[e.id] = 1; });
+      RADAR_ACTIVE_EVS = s;
+    }
+    return RADAR_ACTIVE_EVS;
+  }
 
   function radarDims(p, evs) {
     if (!evs || !evs.length) return MOD.map(function (k) { return (p.six && p.six[k]) || 0; });
@@ -70,11 +92,19 @@
        图形仍显示满格六边形，与「外环＝该项目第 10 名」的分母完全对不上。 */
     if (!se) return null;
     const out = [0, 0, 0, 0, 0, 0];
+    const active = radarActiveSet();
+    let m5n = 0;
     for (let i = 0; i < evs.length; i++) {
       const a = se[evs[i]];
       if (!a) continue;
       for (let d = 0; d < 6; d++) out[d] += (a[d] || 0);
+      /* 只数现役项目：停办项的 sixEv[M5] 恒为 0（M5 只统计 17 个现役项），
+         把它们算进分母会平白放大系数。 */
+      if (active[evs[i]]) m5n++;
     }
+    /* M5 是平均型维度：按所选现役项目数还原到「10 × Kinch 均值」刻度。
+       全项目（n=17）与只选停办项（n=0）都不动，老口径完全不变。 */
+    if (M5_IDX >= 0 && m5n > 0 && m5n < M5_FULL_N) out[M5_IDX] = out[M5_IDX] * M5_FULL_N / m5n;
     return out;
   }
   function radarScopeKey(p, scope) {
@@ -381,7 +411,9 @@
        都从这里取，不必另发一张成绩表。榜外（世界 5000 名以外）或没参赛 →
        该轴 0 分，tooltip 显示「—」。
      ══════════════════════════════════════════════════════════════════ */
-  const RR_F = { track: 'all', scope: 'world', retired: false };
+  /* group：项目分组（all / speed 正阶 / blind 盲拧 / other 异型），复用 calc.js 的
+     PRESET_GROUPS；「已停办」仍由独立的 retired 开关控制，不并入分组。 */
+  const RR_F = { track: 'all', scope: 'world', retired: false, group: 'all' };
   const RR_MAX = 100;
   /* Kinch 官方选轨（与 etl/score/m5_facts.js 的 STRICT_SINGLE / STRICT_BEST 同步） */
   const RR_SINGLE_ONLY = { '333mbf': 1, '333mbo': 1, '444bf': 1, '555bf': 1 };
@@ -396,6 +428,19 @@
   };
   function rrAxisName(e) {
     return t.isEn() ? (EV_SHORT_EN[e.id] || e.en || e.id) : (e.zh || e.id);
+  }
+  /* 全项目雷达的项目分组：复用 calc.js 的 PRESET_GROUPS（与筛选条、六维雷达同一套
+     定义），只取三个现役组 —— 「全部」由本组第一颗按钮承担，「已停办」由旁边的
+     retired 开关单独控制（分组里选 speed/blind/other 时它天然不起作用）。 */
+  function rrGroups() {
+    const G = (window.Calc && window.Calc.PRESET_GROUPS) || [];
+    return G.filter(function (g) { return g.id !== 'all' && g.id !== 'retired'; });
+  }
+  function rrGroupIds() {
+    if (RR_F.group === 'all') return null;
+    const G = (window.Calc && window.Calc.PRESET_GROUPS) || [];
+    const g = G.filter(function (x) { return x.id === RR_F.group; })[0];
+    return g ? g.ids : null;
   }
   /* 选手国家：eventBoards 里只有 id，需要一张 id → ISO2 的表（ranked 变了就重建） */
   let RR_CTRY = null;
@@ -545,9 +590,12 @@
   function rrData(p) {
     const cont = M.continentOf[p.country] || '';
     const evs = M.events || [];
+    const gids = rrGroupIds();
     const pts = [], vals = [], names = [];
     for (let i = 0; i < evs.length; i++) {
       const e = evs[i];
+      /* 项目分组：只画所选组的项目（右侧名次表与 tooltip 同步） */
+      if (gids && gids.indexOf(e.id) < 0) continue;
       /* FTO 是 app.js 注入的「展示用」项目（WCA 导出里没有它的数据），
          画进来会是一根恒为 0 的轴，只会误导 —— 跳过。
          停办项目（脚拧 / 八板 / 十二板 / 旧多盲）按 RR_F.retired 决定去留。 */
@@ -601,9 +649,20 @@
       ' aria-pressed="' + (RR_F.retired ? 'true' : 'false') + '" data-tip="' +
       esc(t('rr.retired.d')) + '" data-tip-pos="bottom">' +
       esc(RR_F.retired ? t('rr.retiredOn') : t('rr.retiredOff')) + '</button>';
+    /* 项目分组：全部 / 正阶组 / 盲拧组 / 异型组（复用 calc.js 的 PRESET_GROUPS 名） */
+    const G = (window.Calc && window.Calc.PRESET_GROUPS) || [];
+    const allG = G.filter(function (g) { return g.id === 'all'; })[0] || { zh: '全部项目', en: 'All events' };
+    const bG = function (id, label) {
+      return '<button class="chip' + (RR_F.group === id ? ' on' : '') + '" data-rrgroup="' + id + '">' +
+        esc(label) + '</button>';
+    };
+    let gh = '<div class="rr-seg">' + bG('all', t.isEn() ? allG.en : allG.zh);
+    rrGroups().forEach(function (g) { gh += bG(g.id, t.isEn() ? g.en : g.zh); });
+    gh += '</div>';
     return '<div class="rr-ctl">' +
       '<div class="rr-seg">' + bT('all', t('rank.type.all')) + bT('single', t('rank.type.single')) + bT('avg', t('rank.type.avg')) + '</div>' +
       '<div class="rr-seg">' + bS('world', t('radar.world')) + bS('continent', cont) + bS('country', countryName(p.country)) + '</div>' +
+      gh +
       '<div class="rr-seg">' + bR + '</div>' +
       '</div>';
   }
@@ -723,11 +782,14 @@
     if (!p) return;
     if (el.hasAttribute('data-rrtrack')) RR_F.track = el.getAttribute('data-rrtrack');
     else if (el.hasAttribute('data-rrscope')) RR_F.scope = el.getAttribute('data-rrscope');
+    else if (el.hasAttribute('data-rrgroup')) RR_F.group = el.getAttribute('data-rrgroup');
     else if (el.hasAttribute('data-rrretired')) RR_F.retired = !RR_F.retired;
     rrPaint(p, true);
   };
-  /* 离开选手页时把全项目雷达的筛选也复位（含停办项目回到默认计入） */
-  P.rankRadarReset = function () { RR_F.track = 'all'; RR_F.scope = 'world'; RR_F.retired = false; };
+  /* 离开选手页时把全项目雷达的筛选也复位（默认：总计 / 世界 / 全部项目 / 仅现役） */
+  P.rankRadarReset = function () {
+    RR_F.track = 'all'; RR_F.scope = 'world'; RR_F.retired = false; RR_F.group = 'all';
+  };
   /* 领奖台按赛级的**真实**计数：ETL 会把明细截断到前 10 条（按 R 排序），
      洲锦 / 国家赛的领奖台几乎进不了前 10，前端再数一遍必然全是 0。
      所以这里优先读 ETL 在截断前算好的 podTier / podGold；旧数据没有这两个字段时，
