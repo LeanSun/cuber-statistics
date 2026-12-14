@@ -18,8 +18,15 @@
     RAD_IX = ix.length ? ix : MOD.map(function (_, i) { return i; });
     return RAD_IX;
   }
+  /* ★ 投影时必须同时给出「下标」和「维度键」两个语义：
+     旧写法 `radPick(MOD, modName)` 把**下标**当维度键传给 modName，
+     modName(0) 里 k[1] 是 undefined → 轴名变成 `mundefined.name`（截图实测）。
+     现在 f 收到 (值, 维度键, 下标)，`max` 这类「按维键取值」的回调用第二参。 */
   function radPick(arr, f) {
-    return radIx().map(f || function (i) { return arr[i]; });
+    return radIx().map(function (i) {
+      const k = MOD[i], v = arr ? arr[i] : undefined;
+      return f ? f(v, k, i) : v;
+    });
   }
   const esc = U.esc;
   /* sixW / sixK：六维权重与维度分的统一入口。
@@ -170,7 +177,7 @@
     return {
       rows: [{ name: p.name, color: 'hsl(' + p.hue + ',58%,50%)', values: radPick(vals) }],
       indicators: radPick(MOD, modName),
-      max: radPick(mx, function (i) { return mx[MOD[i]]; })
+      max: radPick(mx, function (_, k) { return mx[k]; })
     };
   }
   /* 区域 chips：世界 / 本洲 / 本国（洲名与国名用选手自己的） */
@@ -1454,7 +1461,7 @@
       return { name: p.name, color: colors[i], values: radPick(vals), evs: evs };
     });
     const mx = radarAxisMax(ref, rows[0].evs, PK_RADAR_F.scope);
-    return { rows: rows, indicators: radPick(MOD, modName), max: radPick(mx, function (i) { return mx[MOD[i]]; }) };
+    return { rows: rows, indicators: radPick(MOD, modName), max: radPick(mx, function (_, k) { return mx[k]; }) };
   }
   function pkRadarOption(sp, valss) {
     const rows = sp.rows.map(function (r, i) {

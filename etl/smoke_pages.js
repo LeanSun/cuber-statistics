@@ -697,6 +697,10 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
   try { cmp = P.playerCompare ? P.playerCompare(M.ranked[0]) : null; } catch (e) { cmp = null; }
   ok(cmp && cmp.series && cmp.series.length === 1,
     '六维雷达只画选手本人（1 条序列，不与历史第一人对比）');
+  /* 2026-12-14：radPick 曾把「下标」当维度键传给 modName → 轴名渲染成 mundefined.name */
+  ok(cmp && cmp.indicators && cmp.indicators.length === 5 &&
+    cmp.indicators.every(function (s) { return s && s.indexOf('undefined') < 0 && s.indexOf('.name') < 0; }),
+    '雷达轴名是真实维度名（5 轴、无 mundefined.name）');
   /* 2026-11-29：单序列雷达在轴名第二行标出该维度真实分数；多序列（PK）不标，
      否则「一条」分数对不上人。 */
   if (window.Charts && window.Charts.radar && cmp) {

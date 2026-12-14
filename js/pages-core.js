@@ -37,7 +37,14 @@
   const P = window.P || (window.P = {});
 
   /* ---------- 共享小工具 ---------- */
-  function modName(k) { return t('m' + k[1] + '.name'); }
+  /* 维度键 → 中文名。★ 必须容错：任何数字/畸形键都归一成 'mN'，
+     否则 `t('m' + undefined + '.name')` 会渲染成 mundefined.name（雷达轴名踩过）。 */
+  function modName(k) {
+    const key = 'm' + String(k == null ? '' : k).replace(/[^0-9]/g, '');
+    const s = t(key + '.name');
+    if (s !== key + '.name') return s;
+    return (M.meta && M.meta.sixNames && M.meta.sixNames[key]) || key;
+  }
   /* 旗帜：本地 css/flags.css（flag-icons 4x3 内联 data URI，离线可用） */
   function flag(iso, cls) {
     if (!iso) return '';

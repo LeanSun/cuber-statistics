@@ -131,6 +131,11 @@
 
   let cur = clone(DEFAULTS);
   let wDirty = false;
+  /* ★ 权重口径版本：旧存档（无 bv）=「42:20:10:14:6:8」时代的自定义权重。
+     直接沿用会让 M6 空槽（w=0）重新长出第六根轴、旧维度权重污染新模型。
+     只重置权重，其余参数原样保留。 */
+  const WVER = 2;
+  let bv = WVER;
 
   function clone(o) { const r = {}; Object.keys(o).forEach(function (k) { r[k] = o[k]; }); return r; }
   function load() {
@@ -139,10 +144,18 @@
       if (s) {
         const o = JSON.parse(s);
         Object.keys(DEFAULTS).forEach(function (k) { if (typeof o[k] === 'number' && !isNaN(o[k])) cur[k] = o[k]; });
+        bv = o.bv || 1;
+        if (bv < WVER) {
+          ['b1', 'b2', 'b3', 'b4', 'b5', 'b6'].forEach(function (k) { cur[k] = DEFAULTS[k]; });
+          bv = WVER; wDirty = false;
+          save();
+        }
       }
-    } catch (e) { }
+    } catch (e) { bv = WVER; }
   }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(cur)); } catch (e) { } }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(Object.assign({}, cur, { bv: bv || WVER }))); } catch (e) { }
+  }
   /** 归一化：把六个 w 按比例缩放到 Σ=1（仅在预置方案与读取时调用，避免编辑时相互挤压） */
   function normalize() {
     const s = cur.b1 + cur.b2 + cur.b3 + cur.b4 + cur.b5 + cur.b6;
