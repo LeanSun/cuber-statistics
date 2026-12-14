@@ -36,10 +36,12 @@
 <link rel="icon" href="favicon.ico" sizes="32x32">
 <!-- PWA manifest 由 boot.js 仅在 http(s) 下动态挂载：file:// 预览会触发 CORS 报错 -->
 <!-- 国旗 CSS（1.3MB / 397KB gzip）不再阻塞首屏：由 boot.js 在开始取数据后插入 -->
-<link rel="stylesheet" href="css/style.css">
-<link rel="stylesheet" href="vendor/cubing-icons.css">
+<link rel="stylesheet" href="css/style.css?v=20261214i">
+<link rel="stylesheet" href="vendor/cubing-icons.css?v=20261214i">
+<!-- 构建标记：控制台可直接核对用户实际加载的版本，排查「代码已改但页面还是旧的」。 -->
+<script>window.__BUILD = '20261214i'; console.info('[cuber] build ' + window.__BUILD);</script>
 <!-- 语言包提前到 head：导航的静态占位需要在首屏第一帧就按用户语言渲染。i18n.js 无依赖。 -->
-<script src="js/i18n.js"></script>
+<script src="js/i18n.js?v=20261214i"></script>
 <script>
   /* 首屏关键路径：数据包在 HTML 解析阶段就发请求，与 shell 脚本并行。
      以前 data.js 只在 boot.js 里发 —— 而 boot.js 是 defer 链的最后一环，
@@ -172,14 +174,14 @@
      MathJax 不再在首屏加载，改为进入 #/model 或 #/player 时按需注入。 -->
 <!-- ECharts 331KB 只在图表页需要：首页是从 hash 路由进来的，先用低优先级加载，
      图表页调用时库已就位（保持同步 API 不变，避免把整套绘图改成异步）。 -->
-<script src="vendor/echarts.min.js" defer fetchpriority="low"></script>
-<script src="js/country-table.js" defer></script>
-<script src="js/groups.js" defer></script>
-<script src="js/params.js" defer></script>
-<script src="js/calc.js" defer></script>
-<script src="js/icons.js" defer></script>
-<script src="js/top10years.js" defer></script>
-<script src="js/charts.js" defer></script>
-<script src="js/boot.js" defer></script>
+<script src="vendor/echarts.min.js?v=20261214i" defer fetchpriority="low"></script>
+<script src="js/country-table.js?v=20261214i" defer></script>
+<script src="js/groups.js?v=20261214i" defer></script>
+<script src="js/params.js?v=20261214i" defer></script>
+<script src="js/calc.js?v=20261214i" defer></script>
+<script src="js/icons.js?v=20261214i" defer></script>
+<script src="js/top10years.js?v=20261214i" defer></script>
+<script src="js/charts.js?v=20261214i" defer></script>
+<script src="js/boot.js?v=20261214i" defer></script>
 
 </body></html>

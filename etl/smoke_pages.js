@@ -2932,8 +2932,8 @@ if (P.sixdimTableHtml) {
      data.js 不再同步阻塞，改由 boot.js 流式取回后按序挂载页面模块。 */
   ok(!/data-page-node-id/.test(h7) && !/CtxtMenu_/.test(h7) &&
     !/__dm_no_drag_style__|__dm_bindable_badge_style__/.test(h7) &&
-    /<script src="js\/boot\.js" defer><\/script>/.test(h7) &&
-    !/<script src="js\/data\.js"/.test(h7) && /<script src="js\/i18n\.js"><\/script>/.test(h7),
+    /<script src="js\/boot\.js(\?v=[^"]*)?" defer><\/script>/.test(h7) &&
+    !/<script src="js\/data\.js/.test(h7) && /<script src="js\/i18n\.js(\?v=[^"]*)?"><\/script>/.test(h7),
     '入口 HTML 清掉注入标记；巨型数据改由 boot.js 非阻塞加载');
 }
 

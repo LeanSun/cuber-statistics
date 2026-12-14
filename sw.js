@@ -14,9 +14,10 @@
    注册往往赶不上这次请求），并在 boot 一开始注册 SW、预热页面模块。
    同日追加 data_cols.js（首屏最小集的列增量），与 detail 一并走数据缓存。
    ============================================================ */
-const SHELL_VER = 'goat-shell-20261214h';
+const SHELL_VER = 'goat-shell-20261214i';
+const VER = SHELL_VER.slice('goat-shell-'.length);
 const DATA_VER = 'goat-data-v4';
-const SHELL = [
+const SHELL_BASE = [
   './', './index.html', './404.html', './manifest.json', './favicon.svg', './favicon.ico',
   './css/style.css', './css/flags.css',
   './vendor/cubing-icons.css', './vendor/cubing-icons.woff2', './vendor/echarts.min.js',
@@ -26,6 +27,11 @@ const SHELL = [
   './js/pages-core.js', './js/pages-player.js', './js/pages-extra.js',
   './js/pages-sixdim.js', './js/app.js', './js/mock.js'
 ];
+/* 静态资源带 ?v= 与 index.html / boot.js 一致：即使旧 SW 还在控制页面，
+   新版 HTML 请求的也是全新 URL，不会再命中上一版缓存里的旧 JS。 */
+const SHELL = SHELL_BASE.map(function (u) {
+  return (u === './' || u === './index.html') ? u : u + '?v=' + VER;
+});
 const DATA_RE = /\/(data|data_cols|data_detail|data_sixev|data_pb|roster|sixdim_data)\.js$/;
 
 self.addEventListener('install', function (e) {

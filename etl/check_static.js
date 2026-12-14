@@ -50,7 +50,7 @@ check(thAll > 0 && thAll === thScope, '表头 scope="col"', thScope + '/' + thAl
 
 /* ④ 加载链与第三方依赖 */
 const html = read('index.html'), boot = read('js/boot.js');
-check(!/<script src="js\/data\.js"/.test(html) && /js\/boot\.js" defer/.test(html),
+check(!/<script src="js\/data\.js/.test(html) && /js\/boot\.js(\?v=[^"]*)?" defer/.test(html),
   '入口不阻塞式加载巨型数据');
 check(/mathjax@3\.2\.2/.test(boot) && /integrity/.test(boot) && /crossOrigin/.test(boot),
   'MathJax 固定版本 + SRI');

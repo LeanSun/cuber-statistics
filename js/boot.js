@@ -50,6 +50,15 @@
       否则 boot 会把新数据写进旧缓存名、而旧缓存正被 SW 在 activate 时清掉） */
   var DATA_CACHE = 'goat-data-v4';
   var DATA_URL = BASE + 'js/data.js';
+  /* 代码壳版本：与 sw.js 的 SHELL_VER 后缀、index.html 里 ?v= 保持一致。
+     静态资源全部带 ?v=，绕开浏览器 HTTP 缓存与旧 SW 缓存，避免「代码已上线、
+     用户端还是旧雷达（6 轴 / mundefined.name / 旧分数）」。数据文件不加，
+     否则每次发版都会把几十 MB 数据包重新下一遍。 */
+  var VER = '20261214i';
+  var DATA_FILE_RE = /\/(data|data_cols|data_detail|data_sixev|data_pb|roster|sixdim_data)\.js$/;
+  function verUrl(src) {
+    return BASE + src + (DATA_FILE_RE.test(src) || src.indexOf('?') >= 0 ? '' : '?v=' + VER);
+  }
 
   /* 骨架比 app.js 更早出现，语言必须提前设好；判定口径与 app.js initLang 一致 */
   (function () {
@@ -159,7 +168,7 @@
     opts = opts || {};
     return new Promise(function (res, rej) {
       var s = document.createElement('script');
-      s.src = BASE + src; s.async = false;
+      s.src = verUrl(src); s.async = false;
       if (opts.integrity) { s.integrity = opts.integrity; s.crossOrigin = 'anonymous'; }
       s.onload = function () { res(); };
       s.onerror = function () { rej(new Error('load failed: ' + src)); };
@@ -200,7 +209,7 @@
     ['pages-core.js', 'pages-player.js', 'pages-extra.js', 'pages-sixdim.js', 'app.js']
       .forEach(function (name) {
         var l = document.createElement('link');
-        l.rel = 'preload'; l.as = 'script'; l.href = BASE + 'js/' + name;
+        l.rel = 'preload'; l.as = 'script'; l.href = verUrl('js/' + name);
         document.head.appendChild(l);
       });
   }
@@ -469,7 +478,18 @@
       try { sessionStorage.setItem('goat-sw-reloaded', String(now)); } catch (e) { return; }
       location.reload();
     });
-    navigator.serviceWorker.register(BASE + 'sw.js').catch(function () { });
+    navigator.serviceWorker.register(BASE + 'sw.js?v=' + VER).then(function (reg) {
+      /* 页面可能开很久（用户挂着 PK 页来回切）：SW 只在导航时检查更新，
+         长开的标签页会一直跑旧 JS / 旧数据 —— 正是「雷达还是 6 轴、
+         轴名 mundefined.name」的根源。定时检查更新，配合上面的
+         controllerchange 自动刷新，让发布后的修复真正到达用户。 */
+      var poll = function () {
+        if (document.visibilityState === 'visible') reg.update().catch(function () { });
+      };
+      setInterval(poll, 60000);
+      window.addEventListener('focus', poll);
+      poll();
+    }).catch(function () { });
   }
 
   /* ---------- 主流程 ---------- */
