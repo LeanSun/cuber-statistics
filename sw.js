@@ -15,7 +15,7 @@
    同日追加 data_cols.js（首屏最小集的列增量），与 detail 一并走数据缓存。
    ============================================================ */
 const SHELL_VER = 'goat-shell-20261214h';
-const DATA_VER = 'goat-data-v2';
+const DATA_VER = 'goat-data-v3';
 const SHELL = [
   './', './index.html', './404.html', './manifest.json', './favicon.svg', './favicon.ico',
   './css/style.css', './css/flags.css',

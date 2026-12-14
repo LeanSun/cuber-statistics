@@ -88,14 +88,26 @@ const OPT = {
    ⚠ 改这里必须同步 etl/build.js SIX_W、js/params.js DEFAULTS 及前端全部兜底，
      再跑 rebuild_sixdim.js 重建交付表 —— 否则 ETL 预置的 p.six.t 与页面按当前
      权重实时重算的总分对不上（榜单 / 选手页 / 六维细则会出现两套分数）。 */
+/* ★ 2026-12-14 模型重构：槽位名仍是 M1…M6（表结构、前端键名不变），语义已换。
+     M1 纪录持有 = 旧 M1 .84 + 旧 M6 .16   —— 同一叙事（纪录持有/推进）
+     M2 赛事成就 = 旧 M2 2/3 + 旧 M3 1/3   —— 同一叙事（名次/领奖台），
+                   旧 M3 单独成轴时大面积为零，正是雷达图难看的根因
+     M3 稳定性   = 新维（STAB_facts.tsv，node etl/score/stability.js 生成）
+     M4 统治力   = 旧 M4 原样
+     M5 纪录比   = 旧 M5 原样（严格 Kinch）
+     M6 待定     = 空槽，权重 0，等新方向验证通过后填入
+   权重 47:28:6:13:6:0 = 100（原 42:20:10:14:6:8 按「合并后保留原比例」折算：
+   纪录 42+8=50→47、名次 20+10=30→28，余量给统治力 14→13 与稳定性 6） */
 const DIMS = {
-  M1: { w: 0.42, cn: '纪录持有' },
-  M2: { w: 0.20, cn: '领奖台' },
-  M3: { w: 0.10, cn: '大赛表现' },
-  M4: { w: 0.14, cn: '统治力' },
-  M5: { w: 0.06, cn: '纪录比' },
-  M6: { w: 0.08, cn: '突破幅度' },
+  M1: { w: 0.47, cn: '纪录持有', parts: [['M1', 0.84], ['M6', 0.16]] },
+  M2: { w: 0.28, cn: '赛事成就', parts: [['M2', 2 / 3], ['M3', 1 / 3]] },
+  M3: { w: 0.06, cn: '稳定性', stab: true },
+  M4: { w: 0.13, cn: '统治力', parts: [['M4', 1]] },
+  M5: { w: 0.06, cn: '纪录比', parts: [['M5', 1]] },
+  M6: { w: 0.00, cn: '待定', parts: [] },
 };
+/* 旧事实表的六个组件（合成前的原始维）；与上面的槽位共用 M1…M6 字样，别混用 */
+const COMPONENTS = ['M1', 'M2', 'M3', 'M4', 'M5', 'M6'];
 const BETA = 0.2241;                    // M2 普通赛折算（M2-F1 冻结常量）
 /* 刻度：单项目「六维全满」= FULL 分（原 100，2026-10-26 用户要求 ×10 → 1000）。
    只影响显示量级，不影响排序与结构（纯线性换算）。 */
@@ -202,7 +214,8 @@ const natRaw = new Map();
 const RUNS = require(path.join(ROOT, 'etl/score/runs.js'));
 const EVW = RUNS.EV_WEIGHT_V2;
 const evW = (ev) => (EVW[ev] == null ? RUNS.WEIGHT_V2_CFG.floor : EVW[ev]);
-for (const dim of OPT.dims) {
+/* 先按**旧组件**把六张事实表全部载入（合成要用到每一张，即使 --dims 只选了部分槽位） */
+for (const dim of COMPONENTS) {
   const m = new Map();
   const put = (pid, ev, v, cty) => {
     if (!(v > 0)) return;
@@ -332,16 +345,131 @@ for (const dim of OPT.dims) {
 /* ── 合成 ── */
 const selDims = OPT.dims;
 const wSum = selDims.reduce((s, d) => s + DIMS[d].w, 0) || 1;
-/* 每维每项目的榜首（范围内归一基准） */
-const maxOf = {};   // dim → Map(ev → max)
-for (const dim of selDims) {
+
+/* ① 旧组件按项目归一：maxOfC[组件][项目] = 该项目榜首原始值 */
+const maxOfC = {};
+for (const c of COMPONENTS) {
   const mm = new Map();
-  for (const [, a] of sub.get(dim)) for (const [ev, v] of a) if (v > (mm.get(ev) || 0)) mm.set(ev, v);
-  maxOf[dim] = mm;
+  const m = sub.get(c);
+  if (m) for (const [, a] of m) for (const [ev, v] of a) if (v > (mm.get(ev) || 0)) mm.set(ev, v);
+  maxOfC[c] = mm;
 }
 /* M5 已用 Kinch 均值编码（方案 A：v=(k/100)/N/evW，不含 EVSUM），归一基准固定为 1。
    若改成按「该项目本站榜首」归一，s5[ev] 会正比于 evW(ev)、17 项等权即失效。 */
-if (maxOf['M5']) for (const ev of maxOf['M5'].keys()) maxOf['M5'].set(ev, 1);
+if (maxOfC.M5) for (const ev of maxOfC.M5.keys()) maxOfC.M5.set(ev, 1);
+
+/* ② 稳定性：位置维（取 year ≤ asof 的最近快照），选手级；注入其每个参赛项目 */
+const STAB = new Map();      // pid → {v, y}
+(function loadStab() {
+  const f = path.join(D, 'STAB_facts.tsv');
+  if (!fs.existsSync(f)) {
+    console.warn('⚠ 缺 STAB_facts.tsv，稳定性维将恒为 0（先跑 node etl/score/stability.js）');
+    return;
+  }
+  const lines = fs.readFileSync(f, 'utf8').trim().split('\n');
+  for (let i = 1; i < lines.length; i++) {
+    const c = lines[i].split('\t');
+    const y = +c[1];
+    if (!(y <= OPT.asof)) continue;
+    if (OPT.gender !== 'all' && genderOf.get(c[0]) !== OPT.gender) continue;
+    const prev = STAB.get(c[0]);
+    if (!prev || y >= prev.y) STAB.set(c[0], { v: +c[5] || 0, y });
+  }
+  for (const [pid, o] of [...STAB]) if (!(o.v > 0)) STAB.delete(pid);
+})();
+let STAB_MAX = 0;
+for (const [, o] of STAB) if (o.v > STAB_MAX) STAB_MAX = o.v;
+if (STAB.size) console.log(`# 稳定性：${STAB.size} 人（asof=${OPT.asof}）榜首 v=${STAB_MAX.toFixed(4)}`);
+
+/* ③ 选手出现过的项目集合（稳定性没有事实行，只能挂到已有项目上） */
+const evSetOf = new Map();   // pid → Set(ev)
+for (const c of COMPONENTS) {
+  const m = sub.get(c); if (!m) continue;
+  for (const [pid, a] of m) {
+    let s = evSetOf.get(pid); if (!s) { s = new Set(); evSetOf.set(pid, s); }
+    for (const ev of a.keys()) s.add(ev);
+  }
+}
+
+/* ④ 槽位值 = Σ parts 的 α·(v/mx)，天然落在 0…1；因此 maxOf 全部为 1，下游公式零改动 */
+const subC = new Map(sub);    // ★ 必须是**浅拷贝**：sub.clear() 会把同一个对象一起清空
+sub.clear();
+for (const dim of selDims) {
+  const d = DIMS[dim];
+  const out = new Map();
+  if (d.stab) {
+    if (STAB_MAX > 0) for (const [pid, o] of STAB) {
+      const evs = evSetOf.get(pid); if (!evs) continue;
+      const a = new Map();
+      for (const ev of evs) a.set(ev, o.v / STAB_MAX);
+      out.set(pid, a);
+    }
+  } else if (d.parts && d.parts.length) {
+    for (const [c, alpha] of d.parts) {
+      const m = subC.get(c); if (!m) continue;
+      const mx = maxOfC[c] || new Map();
+      for (const [pid, a] of m) {
+        let t = out.get(pid); if (!t) { t = new Map(); out.set(pid, t); }
+        for (const [ev, v] of a) {
+          const M = mx.get(ev) || 0;
+          if (!(v > 0) || !(M > 0)) continue;
+          t.set(ev, (t.get(ev) || 0) + alpha * (v / M));
+        }
+      }
+    }
+  }
+  sub.set(dim, out);
+}
+
+const maxOf = {};   // dim → Map(ev → 1)
+for (const dim of selDims) {
+  const mm = new Map();
+  for (const [, a] of sub.get(dim)) for (const ev of a.keys()) if (!mm.has(ev)) mm.set(ev, 1);
+  maxOf[dim] = mm;
+}
+
+/* ⑤ 国家拆分表按槽位重写（键从「旧维|项目」换成「槽位|项目」，值换成归一比值），
+   否则 Σ_国 t 会与总分对不上（自检会报警）。稳定性按快照年份的国籍归属。
+   ⚠ 必须用 maxOfC 的**原始**榜首做分母，不能除以 1。 */
+if (natRaw.size) {
+  const natNew = new Map();
+  for (const [pid, byIso] of natRaw) {
+    const o = new Map();
+    for (const [iso, isoMap] of byIso) {
+      const q = new Map();
+      for (const [k, v] of isoMap) {
+        const i = k.indexOf('|');
+        const c = k.slice(0, i), ev = k.slice(i + 1);
+        const M = (maxOfC[c] && maxOfC[c].get(ev)) || 0;
+        if (!(v > 0) || !(M > 0)) continue;
+        for (const dim of selDims) {
+          const d = DIMS[dim];
+          if (!d.parts) continue;
+          for (const [cc, alpha] of d.parts) {
+            if (cc !== c) continue;
+            const key = dim + '|' + ev;
+            q.set(key, (q.get(key) || 0) + alpha * (v / M));
+          }
+        }
+      }
+      if (q.size) o.set(iso, q);
+    }
+    const st = STAB.get(pid);
+    if (st && isCross(pid) && STAB_MAX > 0) {
+      const iso = ctyOfYear(pid, st.y);
+      if (iso) {
+        let q = o.get(iso); if (!q) { q = new Map(); o.set(iso, q); }
+        for (const ev of evSetOf.get(pid) || []) {
+          const key = 'M3|' + ev;
+          q.set(key, (q.get(key) || 0) + st.v / STAB_MAX);
+        }
+      }
+    }
+    if (o.size) natNew.set(pid, o);
+  }
+  natRaw.clear();
+  for (const [k, v] of natNew) natRaw.set(k, v);
+}
 /* 汇总 pids */
 const pids = new Set();
 for (const dim of selDims) for (const pid of sub.get(dim).keys()) pids.add(pid);

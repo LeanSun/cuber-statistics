@@ -47,7 +47,7 @@
   /* 与 sw.js 的 DATA_VER 保持一致：主动写缓存时复用同一个 Cache Storage
      （2026-12-14：数据结构变了 → DATA_VER 升到 v2，这里必须同步，
       否则 boot 会把新数据写进旧缓存名、而旧缓存正被 SW 在 activate 时清掉） */
-  var DATA_CACHE = 'goat-data-v2';
+  var DATA_CACHE = 'goat-data-v3';
   var DATA_URL = BASE + 'js/data.js';
 
   /* 骨架比 app.js 更早出现，语言必须提前设好；判定口径与 app.js initLang 一致 */

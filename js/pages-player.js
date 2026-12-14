@@ -5,6 +5,22 @@
   const t = window.I18N, U = window.U, M = window.MOCK, Ic = window.Icons, Pm = window.Params;
   const P = window.P || (window.P = {});
   const MOD = P.util.MOD, MODC = P.util.MODC;
+  /* 雷达只画「当前有权重」的维度：M6 是预留空槽（权重 0），画出来会是一根恒为 0
+     的轴，把五边形的形状压塌成缺口。权重改回非零时它自动回到图上。
+     索引对齐 MOD；radarDims 仍返回 6 元数组（内部按 MOD 下标累加），出口再投影。 */
+  let RAD_IX = null;
+  function radIx() {
+    if (RAD_IX) return RAD_IX;
+    let w = null;
+    try { w = P.util.sixW && P.util.sixW(); } catch (e) { w = null; }
+    const ix = [];
+    MOD.forEach(function (k, i) { if (!w || (w[k] || 0) > 0) ix.push(i); });
+    RAD_IX = ix.length ? ix : MOD.map(function (_, i) { return i; });
+    return RAD_IX;
+  }
+  function radPick(arr, f) {
+    return radIx().map(f || function (i) { return arr[i]; });
+  }
   const esc = U.esc;
   /* sixW / sixK：六维权重与维度分的统一入口。
      sixK 此前在整个代码库里**从未定义**（只有调用），sixW 也没被解构进来，
@@ -152,9 +168,9 @@
     const vals = d || MOD.map(function (k) { return (p.six && p.six[k]) || 0; });
     const mx = radarAxisMax(p, evs, F.scope);
     return {
-      rows: [{ name: p.name, color: 'hsl(' + p.hue + ',58%,50%)', values: vals }],
-      indicators: MOD.map(function (k) { return modName(k); }),
-      max: MOD.map(function (k) { return mx[k]; })
+      rows: [{ name: p.name, color: 'hsl(' + p.hue + ',58%,50%)', values: radPick(vals) }],
+      indicators: radPick(MOD, modName),
+      max: radPick(mx, function (i) { return mx[MOD[i]]; })
     };
   }
   /* 区域 chips：世界 / 本洲 / 本国（洲名与国名用选手自己的） */
@@ -1127,8 +1143,8 @@
   /* 六维雷达对比：只画本选手个人六维分（每轴已是「该维度榜首=100」的归一分，即与满分对比） */
   P.playerCompare = function (p) {
     const aV = contribs(p, 'career').map(function (c) { return c.raw; });
-    const series = [{ name: p.name, color: 'hsl(' + p.hue + ',58%,50%)', values: aV }];
-    return { indicators: MOD.map(function (k) { return modName(k); }), series: series };
+    const series = [{ name: p.name, color: 'hsl(' + p.hue + ',58%,50%)', values: radPick(aV) }];
+    return { indicators: radPick(MOD, modName), series: series };
   };
 
   function segBtn(val, labelKey, attr) {
@@ -1435,10 +1451,10 @@
       const d = radarDims(p, PK_RADAR_F.evs);
       const evs = d ? PK_RADAR_F.evs : [];
       const vals = d || MOD.map(function (k) { return (p.six && p.six[k]) || 0; });
-      return { name: p.name, color: colors[i], values: vals, evs: evs };
+      return { name: p.name, color: colors[i], values: radPick(vals), evs: evs };
     });
     const mx = radarAxisMax(ref, rows[0].evs, PK_RADAR_F.scope);
-    return { rows: rows, indicators: MOD.map(modName), max: MOD.map(function (k) { return mx[k]; }) };
+    return { rows: rows, indicators: radPick(MOD, modName), max: radPick(mx, function (i) { return mx[MOD[i]]; }) };
   }
   function pkRadarOption(sp, valss) {
     const rows = sp.rows.map(function (r, i) {

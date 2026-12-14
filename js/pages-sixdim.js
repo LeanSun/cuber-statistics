@@ -22,10 +22,11 @@
   const P = window.P || (window.P = {});
   const esc = U && U.esc ? U.esc : function (s) { return String(s == null ? '' : s); };
 
-  const DIMS = ['M1', 'M2', 'M3', 'M4', 'M5', 'M6'];
+  /* M6 是预留空槽（权重 0，全列恒为 0），不占表格列；启用新维时把它加回来即可。 */
+  const DIMS = ['M1', 'M2', 'M3', 'M4', 'M5'];
   const DIM_EN = {
-    M1: 'Record holding', M2: 'Podiums', M3: 'Major events',
-    M4: 'Dominance', M5: 'WR ratio', M6: 'Breakthrough'
+    M1: 'Record holding', M2: 'Achievements', M3: 'Stability',
+    M4: 'Dominance', M5: 'WR ratio', M6: 'Reserved'
   };
   const COLOR = {
     total: 'var(--accent)',
@@ -38,7 +39,7 @@
     const en = t && t.isEn && t.isEn();
     return en ? {
       title: 'Six-dimension score breakdown',
-      sub: 'Per-player scores for M1–M6 and the weighted total. Switch a dimension to re-sort, filter by gender, or search by name / WCA ID.',
+      sub: 'Per-player scores for M1–M5 and the weighted total (M6 is a reserved empty slot). Switch a dimension to re-sort, filter by gender, or search by name / WCA ID.',
       tabDoc: 'Model & parameters', tabThis: 'Score breakdown',
       total: 'Total', all: 'All', male: 'Male', female: 'Female',
       search: 'Search name / WCA ID…',
@@ -52,12 +53,12 @@
       snapshotStale: 'Live leaderboard data is {d} days newer — the ranking takes precedence',
       weights: 'Weights',
       noteTitle: 'Method',
-      noteBody: 'Weighted total = Σ (normalised dimension score × weight); each dimension is accumulated from per-event subtotals × event coefficients. Weights: M1 .42 / M3 .10 / M2 .20 / M4 .14 / M6 .08 / M5 .06.',
+      noteBody: 'Weighted total = Σ (dimension score × weight); each dimension is accumulated from per-event contributions normalised to the event leader. Weights: M1 record ownership .47 / M2 achievements .28 / M3 stability .06 / M4 dominance .13 / M5 WR ratio .06 / M6 reserved 0.',
       noteStatic: 'This is a static full-scope snapshot. Gender filtering and search run in the browser; event / track / as-of cuts require a rerun of the unified engine (etl/score/sixdim.js) and are not available here. Data is embedded in js/sixdim_data.js and is independent of the live leaderboard.',
       chipsTotal: 'Weighted total'
     } : {
       title: '六维分数细则',
-      sub: '逐人查看 M1–M6 各维得分与六维加权总分。可切换维度排序、按性别筛选、按姓名或 WCA ID 搜索。',
+      sub: '逐人查看 M1–M5 各维得分与加权总分（M6 为预留空槽，暂不计分）。可切换维度排序、按性别筛选、按姓名或 WCA ID 搜索。',
       tabDoc: '参数设置', tabThis: '六维分数细则',
       total: '六维总分', all: '全部', male: '男', female: '女',
       search: '搜索选手姓名 / WCA ID…',
@@ -71,7 +72,7 @@
       snapshotStale: '榜单数据比本快照新 {d} 天，排名请以榜单为准',
       weights: '权重',
       noteTitle: '口径说明',
-      noteBody: '六维总分 = Σ 维度分（同筛选范围内按榜首 = 1 归一）× 维度权重，各维度内部先按项目小计 × 项目系数累加。权重：M1 纪录持有 .42 / M3 大赛表现 .10 / M2 领奖台 .20 / M4 统治力 .14 / M6 突破幅度 .08 / M5 纪录比 .06。',
+      noteBody: '六维总分 = Σ 维度分（同筛选范围内按榜首 = 1 归一）× 维度权重，各维度内部先按项目小计 × 项目系数累加。权重：M1 纪录持有 .47 / M2 赛事成就 .28 / M3 稳定性 .06 / M4 统治力 .13 / M5 纪录比 .06 / M6 待定 0。',
       noteStatic: '本页为全量口径的静态快照：性别筛选与搜索在页面内完成；项目 / 轨道 / as-of 时间截取需经统一引擎（etl/score/sixdim.js）重算，暂不进本页。数据由 js/sixdim_data.js 内嵌，与站点正式榜单相互独立、互不影响。',
       chipsTotal: '六维总分'
     };

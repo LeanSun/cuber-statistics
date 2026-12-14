@@ -195,7 +195,7 @@
     scaleC[k] = mc > 0 ? 100 / mc : 1;
     scaleP[k] = mp > 0 ? 100 / mp : 1;
   });
-  var SIXW = { m1: 0.42, m2: 0.20, m3: 0.10, m4: 0.14, m5: 0.06, m6: 0.08 };
+  var SIXW = { m1: 0.47, m2: 0.28, m3: 0.06, m4: 0.13, m5: 0.06, m6: 0 };
   PLAYERS.forEach(function (p) {
     p.m = {}; p.pk = {};
     MODKEYS.forEach(function (k) {

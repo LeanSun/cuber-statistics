@@ -10,7 +10,7 @@
      但不再出现在参数面板、也不参与任何计算。 */
   const DEFAULTS = {
     // 六维权重 w（Σ=1；2026-11-05 起默认 42:20:10:14:6:8，M1 纪录持有仍为第一主币）
-    b1: 0.42, b2: 0.20, b3: 0.10, b4: 0.14, b5: 0.06, b6: 0.08, b7: 0,
+    b1: 0.47, b2: 0.28, b3: 0.06, b4: 0.13, b5: 0.06, b6: 0.00, b7: 0,
     // 名次价值函数
     lambda: 1.10,          // V(r)=r^-λ
     lambdaD: 0.50,         // 统治力积分指数
@@ -82,8 +82,8 @@
   /* 每个参数的展示说明（zh / en） */
   const LABEL = {
     b1: ['M1 纪录持有 权重 w₁', 'M1 record ownership weight'], b2: ['M2 领奖台 权重 w₂', 'M2 podium weight'],
-    b3: ['M3 大赛表现 权重 w₃', 'M3 championship performance weight'], b4: ['M4 统治力 权重 w₄', 'M4 dominance weight'],
-    b5: ['M5 纪录比 权重 w₅', 'M5 WR ratio weight'], b6: ['M6 突破幅度 权重 w₆', 'M6 breakthrough margin weight'],
+    b3: ['M3 稳定性 权重 w₃', 'M3 stability weight'], b4: ['M4 统治力 权重 w₄', 'M4 dominance weight'],
+    b5: ['M5 纪录比 权重 w₅', 'M5 WR ratio weight'], b6: ['M6 待定维 权重 w₆（暂为 0）', 'M6 reserved slot weight (0 for now)'],
     b7: ['（已停用）旧 M7 对战强度', '(retired) old M7 head-to-head'],
     lambda: ['名次价值指数 λ', 'Place-value exponent λ'], lambdaD: ['统治力积分指数 λ_D', 'Dominance exponent λ_D'],
     eta: ['深度因子强度 η', 'Depth factor η'], xiCurrent: ['现行项目状态系数', 'Current-event status'],
@@ -123,10 +123,10 @@
     roc: null,
     /* 2026-11-05：原 holding 值 42:20:10:14:6:8 已升为默认，若保留会让
        「纪录持有优先」按钮点了毫无变化 —— 改成更倾斜的一组保持预设语义。 */
-    holding: { b1: 0.55, b2: 0.15, b3: 0.08, b4: 0.10, b5: 0.04, b6: 0.08 },
-    podium: { b1: 0.22, b2: 0.36, b3: 0.12, b4: 0.14, b5: 0.08, b6: 0.08 },
-    balanced: { b1: 0.18, b2: 0.18, b3: 0.16, b4: 0.16, b5: 0.16, b6: 0.16 },
-    dominance: { b1: 0.20, b2: 0.18, b3: 0.08, b4: 0.34, b5: 0.12, b6: 0.08 }
+    holding: { b1: 0.60, b2: 0.24, b3: 0.04, b4: 0.08, b5: 0.04, b6: 0 },
+    podium: { b1: 0.34, b2: 0.40, b3: 0.06, b4: 0.12, b5: 0.08, b6: 0 },
+    balanced: { b1: 0.24, b2: 0.24, b3: 0.10, b4: 0.22, b5: 0.20, b6: 0 },
+    dominance: { b1: 0.30, b2: 0.22, b3: 0.05, b4: 0.35, b5: 0.08, b6: 0 }
   };
 
   let cur = clone(DEFAULTS);

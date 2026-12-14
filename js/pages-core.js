@@ -3,8 +3,9 @@
    ============================================================ */
 (function () {
   const t = window.I18N, U = window.U, M = window.MOCK, Ic = window.Icons, Pm = window.Params;
-  /* 当前模型 = 六维：M1 纪录持有 / M3 大赛表现 / M2 领奖台 / M4 统治力 /
-     M6 突破幅度 / M5 纪录比。旧七模块（含 M7）仅作描述性统计保留，不参与总分。 */
+  /* 当前模型 = 六维（2026-12-14 重构）：M1 纪录持有（旧 M1+M6）/ M2 赛事成就（旧 M2+M3）/
+     M3 稳定性（新）/ M4 统治力 / M5 纪录比 / M6 待定（空槽，权重 0）。
+     旧七模块（含 M7 Elo）仅作描述性统计保留，不参与总分。 */
   const MOD = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'];
   const MODC = { m1: 'var(--m1)', m2: 'var(--m2)', m3: 'var(--m3)', m4: 'var(--m4)', m5: 'var(--m5)', m6: 'var(--m6)' };
   /* 六维色的「可计算」十六进制版本。ECharts 是画在 canvas 上的，不认识 CSS 变量
@@ -17,7 +18,7 @@
   function themeDark() { try { return document.documentElement.getAttribute('data-theme') === 'dark'; } catch (e) { return false; } }
   /* 未知维度的中性灰兜底（不是 --text-3；仅与站点灰阶保持一致，不参与文字对比度口径） */
   function sixHex(k) { return (themeDark() ? SIX_HEX.dark : SIX_HEX.light)[k] || '#5c6875'; }
-  const SIXW = { m1: 0.42, m2: 0.20, m3: 0.10, m4: 0.14, m5: 0.06, m6: 0.08 };
+  const SIXW = { m1: 0.47, m2: 0.28, m3: 0.06, m4: 0.13, m5: 0.06, m6: 0 };
   function sixWeights() { return sixW(); }
   /* 六维权重：优先取「评分原理说明 / 参数设置」页的用户自定义值（已归一化 Σ=1），
      没有自定义时回落到 ETL 下发的 meta.sixWeights。二者默认取值一致，
@@ -122,7 +123,7 @@
      旧版在项目筛选下改用 esum（Σ 100×世界名次^-γ×项目权重，只看当前成绩），
      与六维总分不是同一把尺子，这里整体替换。 */
   const SIXD = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'];
-  const SIXW_DEF = { m1: 0.42, m2: 0.20, m3: 0.10, m4: 0.14, m5: 0.06, m6: 0.08 };
+  const SIXW_DEF = { m1: 0.47, m2: 0.28, m3: 0.06, m4: 0.13, m5: 0.06, m6: 0 };
   /* 这份数据是否带按项目分解的六维分（老 data.js 没有 → 退回全站分，不静默出错） */
   let HAS_SIXEV = null;
   function hasSixEv() {
