@@ -127,6 +127,7 @@
     scope: 'country', geo: '',
     pk: [], tlView: 'race', tlMode: 'cumulative', tlFy: 0, tlStep: 'day', tlMetric: 'overall', tlLane: 'single', tlSmooth: false, tlPlaying: false, tlRegion: '', tlCountry: '', tlDim: '', msPopOpen: false,
     topicTab: 'rec', topicStat: '', otherTab: 'king', nationMetric: 'total', counterZero: 'wr', topicBoard: '', dimSel: '', cohort: 'all',
+    distEvent: '333', distTrack: 'pb',
     /* 维度模式下的「只看有分」开关：默认 false = 保留全池（无分者垫底），
        因为 M1/M3/M4/M6 是成就型维度，全库只有几百到几千人有分，
        硬砍会让「单项目 + 单维度」只剩几个人，看起来像筛选坏了。 */
@@ -1013,6 +1014,7 @@
 
     window.requestAnimationFrame(function () {
       if (window.Charts) window.Charts.mount(view);
+      if (route === 'topics' && state.otherTab === 'dist' && P.distAfter) P.distAfter(state);
       if (route === 'timeline') {
         const box = document.getElementById('tlChart');
         if (box && P.drawTimeline) P.drawTimeline(box);
@@ -1488,6 +1490,10 @@
     if (route === 'topics') {
       const sel = document.getElementById('counterSel');
       if (sel) sel.addEventListener('change', function () { state.counterZero = sel.value; render(true); });
+      const distEv = document.getElementById('distEvent');
+      if (distEv) distEv.addEventListener('change', function () { state.distEvent = distEv.value; render(true); });
+      const distTrack = document.getElementById('distTrack');
+      if (distTrack) distTrack.addEventListener('change', function () { state.distTrack = distTrack.value; render(true); });
     }
 
     if (route === 'model') {

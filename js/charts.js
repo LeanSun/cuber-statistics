@@ -1540,6 +1540,67 @@
     });
   }
 
+  /* ---------- 数值区间直方图（WCA 全项目成绩分布） ---------- */
+  function histogram(data, opts) {
+    opts = opts || {};
+    const T = pal();
+    const h = data || {};
+    const counts = h.counts || [];
+    const x0 = Number(h.x0) || 0;
+    const step = Number(h.step) || 1;
+    const dec = step < 0.1 ? 3 : step < 1 ? 2 : step < 10 ? 1 : 0;
+    const labels = counts.map(function (_, i) { return round(x0 + i * step, dec); });
+    const series = [{
+      name: opts.barName || '', type: 'bar', barMaxWidth: 22,
+      itemStyle: { color: T.accent, borderRadius: [3, 3, 0, 0], opacity: 0.82 },
+      data: counts,
+      emphasis: { itemStyle: { opacity: 1 } }
+    }];
+    if (h.normal && h.normal.length) series.push({
+      name: opts.normalName || 'Normal', type: 'line', data: h.normal,
+      smooth: 0.25, symbol: 'none', lineStyle: { color: '#e2a63b', width: 2, type: 'dashed' },
+      itemStyle: { color: '#e2a63b' }, z: 5
+    });
+    if (h.lognormal && h.lognormal.length) series.push({
+      name: opts.lognormalName || 'Lognormal', type: 'line', data: h.lognormal,
+      smooth: 0.25, symbol: 'none', lineStyle: { color: '#3fa06a', width: 2 },
+      itemStyle: { color: '#3fa06a' }, z: 6
+    });
+    const hasCurves = series.length > 1;
+    return Object.assign(base({ stagger: 35 }), {
+      grid: { left: 6, right: 18, top: hasCurves ? 42 : 18, bottom: 8, containLabel: true },
+      legend: hasCurves ? {
+        top: 4, left: 'center', itemWidth: 18, itemHeight: 10,
+        textStyle: { color: T.text3, fontSize: 11 },
+        data: series.slice(1).map(function (s) { return s.name; })
+      } : undefined,
+      xAxis: Object.assign({
+        type: 'category', data: labels, boundaryGap: true,
+        name: opts.xName || '', nameLocation: 'middle', nameGap: 26,
+        nameTextStyle: { color: T.text3, fontSize: 11 },
+        axisLabel: { color: T.text3, fontSize: 10.5, interval: 'auto', hideOverlap: true }
+      }, axisCommon(), { splitLine: { show: false } }),
+      yAxis: Object.assign({
+        type: 'value', name: opts.yName || '', nameTextStyle: { color: T.text3, fontSize: 11 },
+        minInterval: 1
+      }, axisCommon()),
+      tooltip: Object.assign({
+        trigger: 'axis', axisPointer: { type: 'shadow' },
+        formatter: function (ps) {
+          const i = ps && ps[0] ? ps[0].dataIndex : -1;
+          if (i < 0 || i >= counts.length) return '';
+          const a = x0 + i * step, b = a + step;
+          let s = '<b>' + round(a, dec) + ' – ' + round(b, dec) + ' ' + esc(opts.unit || '') + '</b><br>' +
+            esc(opts.barName || '') + ': <b>' + U.num(counts[i]) + '</b>';
+          if (h.normal && h.normal[i] != null) s += '<br>' + esc(opts.normalName || 'Normal') + ': ' + U.num(h.normal[i]);
+          if (h.lognormal && h.lognormal[i] != null) s += '<br>' + esc(opts.lognormalName || 'Lognormal') + ': ' + U.num(h.lognormal[i]);
+          return s;
+        }
+      }, base().tooltip),
+      series: series
+    });
+  }
+
   /* ---------- 分组柱（国家实力 / 榜单） ---------- */
   function groupBars(items, opts) {
     opts = opts || {};
@@ -1703,7 +1764,7 @@
 
   const BUILDERS = {
     stacked: stacked, grouped: grouped, waterfall: waterfall, donut: donut, radar: radar, bump: bump,
-    barRace: barRace, lanes: lanes, line: lineChart, groupBars: groupBars,
+    barRace: barRace, lanes: lanes, line: lineChart, groupBars: groupBars, histogram: histogram,
     setLaneI18n: setLaneI18n, flagUri: flagUri,
     diverging: diverging, gauge: gauge, scatter: scatter
   };
@@ -1714,7 +1775,7 @@
     theme: pal, round: round,
     resolveColor: resolveColor, resolveDeep: resolveDeep,
     stacked: stacked, grouped: grouped, waterfall: waterfall, donut: donut, radar: radar, bump: bump,
-    barRace: barRace, lanes: lanes, line: lineChart, groupBars: groupBars,
+    barRace: barRace, lanes: lanes, line: lineChart, groupBars: groupBars, histogram: histogram,
     setLaneI18n: setLaneI18n, flagUri: flagUri,
     diverging: diverging, gauge: gauge, scatter: scatter
   };

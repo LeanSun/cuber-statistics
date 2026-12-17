@@ -2598,3 +2598,23 @@ html[lang="en"] .boot-card .en-only{display:inline}
   .player-hero-info .pcard-h1{font-size:22px}
   .player-hero-info .hero-core-grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:auto}
 }
+
+/* ============ 趣味统计 · 全项目成绩分布 ============ */
+.dist-card{overflow:hidden}
+.dist-controls{display:flex;gap:14px;flex-wrap:wrap;align-items:end;padding:2px 0 16px;margin-bottom:14px;border-bottom:1px solid var(--border)}
+.dist-controls label{display:flex;flex-direction:column;gap:6px;min-width:220px;font-size:12px;color:var(--text-3);font-weight:600}
+.dist-controls select{min-height:38px;padding:0 34px 0 11px;border:1px solid var(--border-2);border-radius:var(--r-sm);background:var(--bg-elev);color:var(--text);font:inherit;font-weight:500;cursor:pointer}
+.dist-controls select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.dist-metrics{gap:10px;margin-bottom:14px}
+.dist-metric{display:flex;flex-direction:column;gap:5px;padding:12px 14px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--bg-soft);min-width:0}
+.dist-metric span{font-size:11.5px;color:var(--text-3);line-height:1.35}
+.dist-metric b{font-size:19px;line-height:1.2;color:var(--text);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.dist-verdict{display:flex;gap:8px 18px;align-items:baseline;flex-wrap:wrap;margin:0 0 8px;padding:11px 13px;border-left:3px solid var(--accent);border-radius:0 var(--r-sm) var(--r-sm) 0;background:var(--accent-soft);color:var(--text-2);font-size:12.5px;line-height:1.6}
+.dist-verdict b{color:var(--text);font-size:13px}
+.dist-foot{margin:10px 2px 0;line-height:1.65}
+@media (max-width:640px){
+  .dist-controls label{min-width:0;flex:1 1 100%}
+  .dist-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dist-metric{padding:10px 11px}
+  .dist-metric b{font-size:17px}
+}

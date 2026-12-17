@@ -528,6 +528,25 @@ ok(hASingle.indexOf(t('top.typeNote')) >= 0, '成绩口径切换后有该页口�
     '项目王者的魔方图标与选手名字在同一水平行');
   /* What if 改名 */
   ok(t('top.counter') === 'What if', '反事实分析已改名 What if');
+  /* 全项目成绩分布：控件 + 真实统计产物 + 直方图构建 */
+  const hDist = tryRender('趣味统计专题 dist', () => P.topics(Object.assign({}, base, { topicTab: 'other', otherTab: 'dist', distEvent: '333', distTrack: 'pb' })));
+  ok(hDist.indexOf('id="distEvent"') >= 0 && hDist.indexOf('id="distTrack"') >= 0, '成绩分布有项目与口径选择');
+  ok(hDist.indexOf('data-other="dist"') >= 0 && hDist.indexOf('id="distPanel"') >= 0, '成绩分布已接入专题导航与异步面板');
+  const dist = JSON.parse(fs.readFileSync(path.join(ROOT, 'api/result_dist.json'), 'utf8'));
+  ok(Object.keys(dist.events).length === 21, '成绩分布覆盖 21 个 WCA 项目');
+  ok(dist.events['333'].tracks.pb.n > 0 && dist.events['333'].tracks.pb.n < dist.events['333'].tracks.best.n,
+    '个人最佳按选手去重，人数小于单轮成绩条数');
+  ok(dist.events['333fm'].tracks.pavg.stats.mean < 1000, '最少步个人平均正确按百分之一步换算为步数');
+  let distOk = true;
+  Object.keys(dist.events).forEach(function (ev) {
+    Object.keys(dist.events[ev].tracks).forEach(function (tr) {
+      const r = dist.events[ev].tracks[tr], h = r.hist;
+      if (h.counts.length !== h.bins || h.counts.reduce(function (a, b) { return a + b; }, 0) + h.omitted !== r.n) distOk = false;
+    });
+  });
+  ok(distOk, '所有分布直方图计数与省略值之和等于样本量');
+  const histOpt = win.Charts.histogram(dist.events['333'].tracks.pb.hist, { barName: 'People', normalName: 'Normal', lognormalName: 'Lognormal' });
+  ok(histOpt.series.length === 3 && histOpt.series[0].type === 'bar', '直方图同时绘制人数柱、正态与对数正态曲线');
 }
 /* 2026-12-10：命令面板 / 分享 / URL 同步 / 女子入口（收藏功能已删） */
 {

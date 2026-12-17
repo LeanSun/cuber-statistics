@@ -2254,6 +2254,114 @@
     ['eff', 'top.eff', 'lab'], ['other', 'top.other', 'star']
   ];
 
+  const DIST_TRACKS = [
+    ['pb', 'top.dist.track.pb'], ['pavg', 'top.dist.track.pavg'],
+    ['attempts', 'top.dist.track.attempts'], ['best', 'top.dist.track.best'], ['avg', 'top.dist.track.avg']
+  ];
+  let distData = null, distPromise = null, distReq = 0;
+
+  function distEnsure() {
+    if (distData) return Promise.resolve(distData);
+    if (!distPromise) distPromise = fetch('api/result_dist.json', { cache: 'no-cache' }).then(function (r) {
+      if (!r || !r.ok) throw new Error('HTTP ' + (r ? r.status : 'offline'));
+      return r.json();
+    }).then(function (d) {
+      if (!d || !d.events) throw new Error('bad data');
+      distData = d;
+      return d;
+    }).catch(function (e) { distPromise = null; throw e; });
+    return distPromise;
+  }
+
+  function distVerdict(st, fit) {
+    const r2 = fit && fit.normal ? fit.normal.r2 : null;
+    const sk = Number(st.skew) || 0;
+    if (r2 != null && r2 >= 0.95 && Math.abs(sk) < 0.5) return 'top.dist.verdict.close';
+    return sk >= 0 ? 'top.dist.verdict.right' : 'top.dist.verdict.left';
+  }
+
+  function distContent(state, d) {
+    const evId = state.distEvent || '333';
+    const ev = d.events[evId];
+    if (!ev) return '<div class="empty">' + esc(t('top.dist.empty')) + '</div>';
+    let track = state.distTrack || 'pb';
+    if (!ev.tracks[track]) track = ev.tracks.pb ? 'pb' : Object.keys(ev.tracks)[0];
+    const trackSel = document.getElementById('distTrack');
+    if (trackSel) {
+      Array.prototype.forEach.call(trackSel.options, function (opt) { opt.disabled = !ev.tracks[opt.value]; });
+      if (state.distTrack !== track) state.distTrack = track;
+      trackSel.value = track;
+    }
+    const row = ev.tracks[track];
+    if (!row) return '<div class="empty">' + esc(t('top.dist.empty')) + '</div>';
+    const st = row.stats, fit = row.fit, hist = row.hist;
+    const unit = t('top.dist.unit.' + ev.unit);
+    const dec = ev.unit === 'sec' ? 2 : ev.unit === 'moves' ? 2 : 1;
+    const val = function (x) { return x == null ? '—' : U.fmt(x, dec); };
+    const r2 = fit && fit.normal ? fit.normal.r2 : null;
+    const log = fit && fit.lognormal ? fit.lognormal.r2 : null;
+    const verdict = t(distVerdict(st, fit));
+    const countName = t('top.dist.count.' + track);
+    let h = '<div class="dist-metrics grid grid-4">';
+    [
+      [t('top.dist.sample'), U.num(row.n)],
+      [t('top.dist.mean'), val(st.mean) + ' ' + unit],
+      [t('top.dist.median'), val(st.p50) + ' ' + unit],
+      [t('top.dist.sd'), val(st.sd)],
+      [t('top.dist.skew'), U.fmt(st.skew, 2)],
+      [t('top.dist.normalR2'), r2 == null ? '—' : U.fmt(r2, 3)],
+      [t('top.dist.lognormalR2'), log == null ? '—' : U.fmt(log, 3)],
+      [t('top.dist.ks'), fit && fit.normal && fit.normal.ks != null ? U.fmt(fit.normal.ks, 3) : '—']
+    ].forEach(function (m) {
+      h += '<div class="dist-metric"><span>' + esc(m[0]) + '</span><b>' + esc(m[1]) + '</b></div>';
+    });
+    h += '</div>';
+    h += '<div class="dist-verdict"><b>' + esc(t('top.dist.verdict')) + '：' + esc(verdict) + '</b><span>' +
+      esc(t('top.dist.verdictNote')) + '</span></div>';
+    h += ecBox('histogram', hist, {
+      xName: t('top.dist.xName') + '（' + unit + '）', yName: countName,
+      barName: countName, normalName: t('top.dist.normal'), lognormalName: t('top.dist.lognormal'), unit: unit
+    }, 460);
+    const omittedPct = row.n ? hist.omitted / row.n : 0;
+    h += '<p class="tiny muted dist-foot">' + esc(t('top.dist.foot', {
+      n: U.num(hist.omitted), p: U.fmt(omittedPct * 100, 2), date: d.generated || '—'
+    })) + '</p>';
+    return h;
+  }
+
+  P.distAfter = function (state) {
+    const root = document.getElementById('distPanel');
+    if (!root) return;
+    const req = ++distReq;
+    root.innerHTML = '<div class="empty">' + esc(t('top.dist.loading')) + '</div>';
+    distEnsure().then(function (d) {
+      if (req !== distReq || !document.body.contains(root)) return;
+      root.innerHTML = distContent(state, d);
+      if (window.Charts && window.Charts.mount) window.Charts.mount(root);
+    }).catch(function () {
+      if (req !== distReq || !document.body.contains(root)) return;
+      root.innerHTML = '<div class="empty">' + esc(t('top.dist.error')) + '</div>';
+    });
+  };
+
+  function distTab(state) {
+    const evId = state.distEvent || '333';
+    const track = state.distTrack || 'pb';
+    let h = '<p class="tiny muted" style="margin-bottom:14px">' + esc(t('top.dist.d')) + '</p>';
+    h += '<div class="card reveal dist-card"><div class="card-head"><h2>' + esc(t('top.dist')) + '</h2>' +
+      '<span class="tiny muted">' + esc(t('top.dist.source')) + '</span></div>';
+    h += '<div class="dist-controls"><label>' + esc(t('top.dist.event')) + '<select id="distEvent">';
+    M.events.forEach(function (e) {
+      h += '<option value="' + e.id + '"' + (evId === e.id ? ' selected' : '') + '>' + esc(evName(e)) + '</option>';
+    });
+    h += '</select></label><label>' + esc(t('top.dist.track')) + '<select id="distTrack">';
+    DIST_TRACKS.forEach(function (x) {
+      h += '<option value="' + x[0] + '"' + (track === x[0] ? ' selected' : '') + '>' + esc(t(x[1])) + '</option>';
+    });
+    h += '</select></label></div><div id="distPanel"><div class="empty">' + esc(t('top.dist.loading')) + '</div></div></div>';
+    return h;
+  }
+
   /* 指标数值格式化：百分比型（如转化率）按 ×100 显示，其余走千分位 */
   function fmtBoardVal(d, v) { return d.pct ? U.fmt(v * 100, 1) + '%' : U.num(v); }
 
@@ -2366,10 +2474,11 @@
     const sub = state.otherTab || 'king';
     const pool = P.util.topicPool ? P.util.topicPool(state) : M.ranked;
     let h = '<div class="seg reveal" id="otherSeg" style="margin-bottom:14px">';
-    [['king', 'top.king'], ['era', 'top.era'], ['nearwr', 'top.nearwr'], ['gap', 'top.gap'], ['cohort', 'top.cohort'], ['effscatter', 'top.effscatter'], ['nation', 'top.nation'], ['unknown', 'top.unknown'], ['counter', 'top.counter']].forEach(function (x) {
+    [['king', 'top.king'], ['era', 'top.era'], ['nearwr', 'top.nearwr'], ['gap', 'top.gap'], ['cohort', 'top.cohort'], ['effscatter', 'top.effscatter'], ['nation', 'top.nation'], ['unknown', 'top.unknown'], ['counter', 'top.counter'], ['dist', 'top.dist']].forEach(function (x) {
       h += '<button data-other="' + x[0] + '" class="' + (sub === x[0] ? 'on' : '') + '">' + esc(t(x[1])) + '</button>';
     });
     h += '</div>';
+    if (sub === 'dist') return h + distTab(state);
     if (sub === 'king') {
       h += '<p class="tiny muted" style="margin-bottom:14px">' + esc(t('top.king.d')) + '</p>';
       h += '<div class="grid grid-3 king-grid">';
