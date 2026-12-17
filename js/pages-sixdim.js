@@ -26,7 +26,7 @@
   const DIMS = ['M1', 'M2', 'M3', 'M4', 'M5'];
   const DIM_EN = {
     M1: 'Record holding', M2: 'Achievements', M3: 'Stability',
-    M4: 'Dominance', M5: 'WR ratio', M6: 'Reserved'
+    M4: 'Dominance', M5: 'Kinch', M6: 'Reserved'
   };
   const COLOR = {
     total: 'var(--accent)',
@@ -53,7 +53,7 @@
       snapshotStale: 'Live leaderboard data is {d} days newer — the ranking takes precedence',
       weights: 'Weights',
       noteTitle: 'Method',
-      noteBody: 'Weighted total = Σ (dimension score × weight); each dimension is accumulated from per-event contributions normalised to the event leader. Weights: M1 record ownership .47 / M2 achievements .28 / M3 stability .06 / M4 dominance .13 / M5 WR ratio .06 / M6 reserved 0.',
+      noteBody: 'Weighted total = Σ (dimension score × weight); each dimension is accumulated from per-event contributions normalised to the event leader. Weights: M1 record holding .47 / M2 achievements .28 / M3 stability .06 / M4 dominance .13 / M5 Kinch .06 / M6 reserved 0.',
       noteStatic: 'This is a static full-scope snapshot. Gender filtering and search run in the browser; event / track / as-of cuts require a rerun of the unified engine (etl/score/sixdim.js) and are not available here. Data is embedded in js/sixdim_data.js and is independent of the live leaderboard.',
       chipsTotal: 'Weighted total'
     } : {
@@ -72,7 +72,7 @@
       snapshotStale: '榜单数据比本快照新 {d} 天，排名请以榜单为准',
       weights: '权重',
       noteTitle: '口径说明',
-      noteBody: '六维总分 = Σ 维度分（同筛选范围内按榜首 = 1 归一）× 维度权重，各维度内部先按项目小计 × 项目系数累加。权重：M1 纪录持有 .47 / M2 赛事成就 .28 / M3 稳定性 .06 / M4 统治力 .13 / M5 纪录比 .06 / M6 待定 0。',
+      noteBody: '六维总分 = Σ 维度分（同筛选范围内按榜首 = 1 归一）× 维度权重，各维度内部先按项目小计 × 项目系数累加。权重：M1 纪录持有 .47 / M2 赛事成就 .28 / M3 稳定性 .06 / M4 统治力 .13 / M5 Kinch .06 / M6 待定 0。',
       noteStatic: '本页为全量口径的静态快照：性别筛选与搜索在页面内完成；项目 / 轨道 / as-of 时间截取需经统一引擎（etl/score/sixdim.js）重算，暂不进本页。数据由 js/sixdim_data.js 内嵌，与站点正式榜单相互独立、互不影响。',
       chipsTotal: '六维总分'
     };

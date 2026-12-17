@@ -14,7 +14,7 @@
    注册往往赶不上这次请求），并在 boot 一开始注册 SW、预热页面模块。
    同日追加 data_cols.js（首屏最小集的列增量），与 detail 一并走数据缓存。
    ============================================================ */
-const SHELL_VER = 'goat-shell-20261214i';
+const SHELL_VER = 'goat-shell-20261217a';
 const VER = SHELL_VER.slice('goat-shell-'.length);
 const DATA_VER = 'goat-data-v4';
 const SHELL_BASE = [

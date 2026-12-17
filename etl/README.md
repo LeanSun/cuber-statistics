@@ -35,8 +35,8 @@ node etl/build.js --dir ./sample --out /tmp/data.js --date 2026-10-18 --ver v2.0
 ## 六维数据流（当前模型）
 
 0. `etl/score/`（离线，模型真源）：
-   `m1_hold.js` 纪录持有 · `m2m3_balance.js` 领奖台 · `m3_record_bonus.js` 大赛破纪录 ·
-   `m4_dominance.js` 统治力 · `m5_facts.js` 纪录比（Kinch） · `m6_lead.js` 突破幅度；
+   `m1_hold.js` + `m6_lead.js` 合成 纪录持有 · `m2m3_balance.js` + `m3_record_bonus.js` 合成 赛事成就 ·
+   `stability.js` 稳定性 · `m4_dominance.js` 统治力 · `m5_facts.js` Kinch · M6 待定（预留空槽，权重 0）；
    `sixdim.js` 统一查询引擎负责轨道 / 项目 / as-of / 性别筛选与加权合成，
    产出 `sixdim_site.tsv`（站点用）与 `js/sixdim_data.js`（六维分数细则子页面用）。
    各维当前口径定稿见 `etl/score/` 下保留的 8 份文档；历史方案、封存记录与诊断文档

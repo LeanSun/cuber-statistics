@@ -4,7 +4,7 @@
 (function () {
   const t = window.I18N, U = window.U, M = window.MOCK, Ic = window.Icons, Pm = window.Params;
   /* 当前模型 = 六维（2026-12-14 重构）：M1 纪录持有（旧 M1+M6）/ M2 赛事成就（旧 M2+M3）/
-     M3 稳定性（新）/ M4 统治力 / M5 纪录比 / M6 待定（空槽，权重 0）。
+     M3 稳定性（新）/ M4 统治力 / M5 Kinch / M6 待定（空槽，权重 0）。
      旧七模块（含 M7 Elo）仅作描述性统计保留，不参与总分。 */
   const MOD = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'];
   const MODC = { m1: 'var(--m1)', m2: 'var(--m2)', m3: 'var(--m3)', m4: 'var(--m4)', m5: 'var(--m5)', m6: 'var(--m6)' };
@@ -81,7 +81,7 @@
   /* 实力条（0.02~1）：改由六维的 M4 统治力维驱动（榜首=1），不再用旧 Elo 峰值。 */
   function strength(p) { return Math.max(0.02, Math.min(1, (p.six ? (p.six.m4 || 0) : 0) / 100)); }
   /* 成绩口径：总计 / 单次 / 平均 —— 模块明细里只替换 M1 纪录分；
-     六维向量（含 M5 纪录比）由下方 sixVec 按 p.sixS / p.sixA 整体切换。 */
+     六维向量（含 M5 Kinch）由下方 sixVec 按 p.sixS / p.sixA 整体切换。 */
   function modsOf(p, tab, rt) {
     const mods = tab === 'peak' ? p.pk : p.m;
     if (rt !== 'single' && rt !== 'avg') return mods;
@@ -102,7 +102,7 @@
        rt==='single' → 单次档 p.sixS（ETL 用 sixdim.js --track single 跑出）
        rt==='avg'    → 平均档 p.sixA
        其它（'all'/空/未传）→ 合并档 p.six
-     三套同源同结构 {m1..m6,t}，仅维度分因口径不同而异（M1 纪录分、M5 纪录比受单次/平均影响最大）。 */
+     三套同源同结构 {m1..m6,t}，仅维度分因口径不同而异（M1 纪录分、M5 Kinch 受单次/平均影响最大）。 */
   function sixVec(p, rt) {
     if (!p) return null;
     if (rt === 'single') return p.sixS || p.six || null;
@@ -796,7 +796,7 @@
     if (useEv) rows = rows.filter(function (r) { return r.evHit > 0 && r.evTot > 0; });
     if (bdM) rows = rows.filter(function (r) { return r.evHit > 0; });
     /* ── 单维筛选不再硬砍「0 分」（2026-11-13 用户报的重大问题）──────────────
-       M1 纪录持有 / M3 大赛表现 / M4 统治力 / M6 领先幅度 都是**成就型**维度：
+       M1 纪录持有 / M2 赛事成就 / M4 统治力 都是**累加型**维度：
        全库只有 m1 4191 人、m3 2250 人、m4 1356 人、m6 281 人有非零分（实测 21235 人库）。
        以前这里与项目筛选叠加时直接 `score > 0`，于是「单项目 + 单维度」只剩几百人甚至
        27 人（333 + M6），底部计数、筛选条计数一起塌到个位 / 十位数，读起来就是筛选坏了。

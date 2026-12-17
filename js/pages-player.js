@@ -83,11 +83,11 @@
      缓存键带 __WCA_SIXEV_READY 与人数：分片后到会整体作废重算，不会读到旧结果。 */
   const RADAR_F = { evs: [], scope: 'world', multi: false };
   const RADAR_MAX_CACHE = Object.create(null);
-  /* ★ M5「纪录比」的分组口径（2026-12-14 修）：
+  /* ★ M5「Kinch」的分组口径（2026-12-14 修）：
      ETL 把 M5 拆到每个项目时存的是「17 项平均的 1/17 份」
        v = (k/100) / N / evW(ev)，N = 17 现役项目（见 etl/score/sixdim.js）
      所以全项目 17 份相加 = 10 × Kinch 均值 = p.six.m5（1000 满分）。
-     其余五维（持有时长 / 领奖台 / 大赛表现 / 统治力 / 突破幅度）是**累加型**：
+     其余维度（纪录持有 / 赛事成就 / 统治力 / Kinch）是**累加型**：
      选的项目少，分数本来就该少 —— 一律求和是对的。
      M5 是唯一的**平均型**：筛子集若也只求和，n 项子组会被压成正确值的 n/17。
      实例：Tommy Cherry 正阶组 6 项分项 37.47+32.57+40.26+38.78+37.32+38.25
@@ -986,7 +986,7 @@
     h += '<span class="tag" title="' + esc(tt('你参加过的 WCA 比赛总场次', 'Total WCA competitions you have entered')) + '">' + esc(t('player.comps')) + ' ' + p.comps + '</span>';
     h += '<span class="tag" title="' + esc(tt('你参加过的 WCA 项目数量', 'Number of distinct WCA events you have entered')) + '">' + esc(t('player.events')) + ' ' + p.events.length + '</span>';
     h += '</div>';
-    /* 次级分数：两个最能说明「状态」的维度分（M4 统治力 / M5 纪录比）。
+    /* 次级分数：两个最能说明「状态」的维度分（M4 统治力 / M5 Kinch）。
        旧模型的「生涯 / 巅峰 / 均衡」三档已随七模块停用。 */
     h += '<div class="pcard-sub">';
     h += '<div class="sc-row">';

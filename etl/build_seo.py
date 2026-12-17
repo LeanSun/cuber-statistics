@@ -19,9 +19,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, 'js', 'data.js')
 SEO_DIR = os.path.join(ROOT, 'seo')
 SITE = 'https://leansun.github.io/cuber-statistics/'
-SIX_LABEL = [('m1', '纪录持有', 'Record holding'), ('m2', '领奖台', 'Podiums'),
-             ('m3', '大赛表现', 'Major events'), ('m4', '统治力', 'Dominance'),
-             ('m5', '纪录比', 'WR ratio'), ('m6', '突破幅度', 'Breakthrough')]
+SIX_LABEL = [('m1', '纪录持有', 'Record holding'), ('m2', '赛事成就', 'Achievements'),
+             ('m3', '稳定性', 'Stability'), ('m4', '统治力', 'Dominance'),
+             ('m5', 'Kinch', 'Kinch'), ('m6', '待定', 'Reserved')]
 
 
 def read_data():
@@ -234,8 +234,8 @@ def main():
                  + top_rows + '</tbody></table>')
 
     rank_body = top_table + (
-        '<h2>排名口径</h2><p>总分 = Σ(维度分 × 维度权重)，六个维度分别是纪录持有、领奖台、'
-        '大赛表现、统治力、纪录比与突破幅度。各维度在筛选范围内按榜首归一，'
+        '<h2>排名口径</h2><p>总分 = Σ(维度分 × 维度权重)，六个维度分别是纪录持有、赛事成就、'
+        '稳定性、统治力、Kinch 与待定（预留空槽，权重 0）。各维度在筛选范围内按榜首归一，'
         '维度内部先按项目小计 × 项目系数累加，项目系数采用与参赛人数无关的 rank 比例档。</p>'
         '<p>榜单收录全部 %s 位 WCA 注册选手中的可排名部分，搜索可查到全部注册者。'
         '可按地区、性别、项目、成绩口径（单次/平均）与年份区间筛选，并支持选手 PK。</p>' % f'{players:,}')
@@ -245,10 +245,10 @@ def main():
         for k, zh, en in SIX_LABEL)
     model_body = (
         '<h2>六维加权模型</h2><ul>' + weight_list + '</ul>'
-        '<p>M5「纪录比」采用严格 Kinch 口径：k = min(100, 100 × WR / PB)，17 个现役项目一轨计算，'
+        '<p>M5 Kinch 采用严格 Kinch 口径：k = min(100, 100 × WR / PB)，17 个现役项目一轨计算，'
         '缺项记 0；参考站 <a href="https://wca.cuber.pro/" rel="noopener">wca.cuber.pro</a>。</p>'
-        '<p>M1 按纪录实际占有段纯持有计分；M2 使用 WCA 官方名次 pos；M3 做时代折算且开荒期不计；'
-        'M4 为统治力方案 F；M6 对时代做平权双截顶。六维分数细则页提供逐人、逐维的分数查询。</p>'
+        '<p>M1 纪录持有 = 持有时间（0.84）与突破幅度（0.16）合成；M2 赛事成就 = 锦标赛领奖台（2/3）与大赛纪录（1/3）合成；'
+        'M3 稳定性 = 末轮官方平均相对本人近期基线的波动（向总体中位收缩）；M4 统治力为方案 F；M6 待定为预留空槽。六维分数细则页提供逐人、逐维的分数查询。</p>'
         '<p>数据来源：WCA 官方导出 %s（%s）。</p>' % (esc(updated), esc(version)))
 
     timeline_body = (

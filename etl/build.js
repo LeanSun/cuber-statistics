@@ -1767,7 +1767,7 @@ function buildEventMilestones() {
     sixWeights: SIX_W,
     /* 槽位重命名：M2 = 赛事成就（旧 M2 领奖台 2/3 + 旧 M3 大赛表现 1/3）、M3 = 稳定性（新）、
        M6 = 预留空槽（权重 0，名称标「待定」）。旧名会让排名表 / 雷达轴显示成已废的维度。 */
-    sixNames: { m1: '纪录持有', m2: '赛事成就', m3: '稳定性', m4: '统治力', m5: '纪录比', m6: '待定' },
+    sixNames: { m1: '纪录持有', m2: '赛事成就', m3: '稳定性', m4: '统治力', m5: 'Kinch', m6: '待定' },
     sixCovered: SIX.size,
     evGamma: EV_GAMMA,
     /* 项目 → 该项目最后一天（YYYYMMDD）。前端竞速图选到停办项目时把时间轴截到这一天；

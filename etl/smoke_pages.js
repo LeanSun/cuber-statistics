@@ -842,7 +842,7 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
     ok(/const M5_IDX = MOD\.indexOf\('m5'\)/.test(psrc) &&
       /const M5_FULL_N = 17/.test(psrc) &&
       /out\[M5_IDX\] = out\[M5_IDX\] \* M5_FULL_N \/ m5n/.test(psrc),
-      '六维雷达 M5 按平均型归一（所选 n 项 ×17/n），分组纪录比不再被压成 n/17');
+      '六维雷达 M5 按平均型归一（所选 n 项 ×17/n），分组 Kinch 不再被压成 n/17');
     /* 榜外也有分：榜单只留前 5000，成绩改从逐人成绩分片取 */
     ok(/function rrRawOf\(p, eid, tr\)/.test(psrc) && /window\.__WCA_PB/.test(psrc) &&
       /PB\.raw\(p\.id, eid\)/.test(psrc),
@@ -931,7 +931,7 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
       '折叠卡片整块矩形都是点击区');
     ok(/\.player-hero-info \.sc-mini>span\{[^}]*height:15px/.test(cssSrc) &&
       /\.player-hero-info \.sc-mini>b\{[^}]*height:20px/.test(cssSrc),
-      '统治力 / 纪录比标签 15px、数值 20px 行高固定，基线严格对齐');
+      '统治力 / Kinch 标签 15px、数值 20px 行高固定，基线严格对齐');
   }
 }
 
@@ -2463,7 +2463,7 @@ if (P.sixdimTableHtml) {
   const DIMS_ALL = ['M1', 'M2', 'M3', 'M4', 'M5'];
   const fake = {
     meta: { generated: '2026-11-04', count: 3, weights: { M1: .47, M2: .28, M3: .06, M4: .13, M5: .06, M6: 0 },
-      labels: { M1: '纪录持有', M2: '赛事成就', M3: '稳定性', M4: '统治力', M5: '纪录比', M6: '待定' } },
+      labels: { M1: '纪录持有', M2: '赛事成就', M3: '稳定性', M4: '统治力', M5: 'Kinch', M6: '待定' } },
     rows: [
       { id: '2009ZEMD01', n: 'Feliks', g: 'm', t: 3945.78, M1: 38.72, M2: 244.63, M3: 35.47, M4: 56.48, M5: 1.06, M6: 179.40 },
       { id: '2012PARK03', n: 'Max', g: 'm', t: 2588.42, M1: 36.62, M2: 235.42, M3: 10.23, M4: 47.36, M5: .62, M6: 125.15 },
