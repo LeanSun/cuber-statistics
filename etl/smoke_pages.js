@@ -541,16 +541,26 @@ ok(hASingle.indexOf(t('top.typeNote')) >= 0, '成绩口径切换后有该页口�
   ok(dist.events['333'].tracks.pb.n > 0 && dist.events['333'].tracks.pb.n < dist.events['333'].tracks.best.n,
     '个人最佳按选手去重，人数小于单轮成绩条数');
   ok(dist.events['333fm'].tracks.pavg.stats.mean < 1000, '最少步个人平均正确按百分之一步换算为步数');
-  let distOk = true;
+  let distOk = true, adaptiveOk = true;
   Object.keys(dist.events).forEach(function (ev) {
     Object.keys(dist.events[ev].tracks).forEach(function (tr) {
       const r = dist.events[ev].tracks[tr], h = r.hist;
       if (h.counts.length !== h.bins || h.counts.reduce(function (a, b) { return a + b; }, 0) !== r.n || h.omitted !== 0) distOk = false;
+      const e = h.edges || [];
+      if (e.length !== h.bins + 1 || e[0] > r.stats.min || e[e.length - 1] <= r.stats.max) adaptiveOk = false;
+      for (let i = 1; i < e.length; i++) if (!(e[i] > e[i - 1])) adaptiveOk = false;
     });
   });
   ok(distOk, '所有分布直方图完整展示全量样本（计数之和等于样本量，且省略值为 0）');
-  const histOpt = win.Charts.histogram(dist.events['333'].tracks.pb.hist, { barName: 'People', normalName: 'Normal', lognormalName: 'Lognormal' });
-  ok(histOpt.series.length === 3 && histOpt.series[0].type === 'bar', '直方图同时绘制人数柱、正态与对数正态曲线');
+  ok(adaptiveOk, '变宽桶边界覆盖 min~max 全量且严格递增（极值全部入桶）');
+  const h333 = dist.events['333'].tracks.pb.hist;
+  const widths = h333.edges.slice(1).map(function (x, i) { return x - h333.edges[i]; });
+  ok(Math.max.apply(null, widths) > Math.min.apply(null, widths) * 1.5,
+    '头部细分、稀疏尾部合并为宽桶（最宽/最窄 = ' + (Math.max.apply(null, widths) / Math.min.apply(null, widths)).toFixed(1) + '×）');
+  const histOpt = win.Charts.histogram(h333, { barName: 'People', normalName: 'Normal', lognormalName: 'Lognormal' });
+  ok(histOpt.series.length === 3 && histOpt.series[0].type === 'bar' && histOpt.xAxis.type === 'category' &&
+    histOpt.xAxis.data.length === h333.bins && histOpt.xAxis.data.some(function (x) { return String(x).indexOf('–') >= 0; }),
+    '直方图保持等距柱位（合并桶标出真实区间），并同时绘制正态与对数正态曲线');
 }
 /* 2026-12-10：命令面板 / 分享 / URL 同步 / 女子入口（收藏功能已删） */
 {

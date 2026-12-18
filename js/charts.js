@@ -1599,7 +1599,11 @@
     });
   }
 
-  /* ---------- 数值区间直方图（WCA 全项目成绩分布） ---------- */
+  /* ---------- 数值区间直方图（WCA 全项目成绩分布） ----------
+     新数据带 edges（变宽桶边界）：头部细分、稀疏尾部合并，所有极值都入桶。
+     每个桶仍占一个柱位（与截尾版同样的等距观感，主体形状直观），
+     合并出的宽桶用浅色 + 区间标签提示，真实区间与人数在 tooltip 里给出。
+     没有 edges 的旧产物继续走原等宽路径，保持向后兼容。 */
   function histogram(data, opts) {
     opts = opts || {};
     const T = pal();
@@ -1608,11 +1612,47 @@
     const x0 = Number(h.x0) || 0;
     const step = Number(h.step) || 1;
     const dec = step < 0.1 ? 3 : step < 1 ? 2 : step < 10 ? 1 : 0;
-    const labels = counts.map(function (_, i) { return round(x0 + i * step, dec); });
+    const edges = (Array.isArray(h.edges) && h.edges.length === counts.length + 1) ? h.edges : null;
+    const wide = function (i) { return !!edges && (edges[i + 1] - edges[i]) > step * 1.5; };
+    const tipHtml = function (i, a, b, d) {
+      if (i < 0 || i >= counts.length) return '';
+      let s = '<b>' + round(a, d) + ' – ' + round(b, d) + ' ' + esc(opts.unit || '') +
+        (wide(i) ? '（合并区间）' : '') + '</b><br>' +
+        esc(opts.barName || '') + ': <b>' + U.num(counts[i]) + '</b>';
+      if (h.normal && h.normal[i] != null) s += '<br>' + esc(opts.normalName || 'Normal') + ': ' + U.num(h.normal[i]);
+      if (h.lognormal && h.lognormal[i] != null) s += '<br>' + esc(opts.lognormalName || 'Lognormal') + ': ' + U.num(h.lognormal[i]);
+      return s;
+    };
+    const axisTitles = {
+      name: opts.xName || '', nameLocation: 'middle', nameGap: 26,
+      nameTextStyle: { color: T.text3, fontSize: 11 }
+    };
+    const yAxisCfg = Object.assign({
+      type: 'value', name: opts.yName || '', nameTextStyle: { color: T.text3, fontSize: 11 },
+      minInterval: 1
+    }, axisCommon());
+    const shell = function (xAxis, series, hasCurves) {
+      return Object.assign(base({ stagger: 35 }), {
+        grid: { left: 6, right: 18, top: hasCurves ? 42 : 18, bottom: 8, containLabel: true },
+        legend: hasCurves ? {
+          top: 4, left: 'center', itemWidth: 18, itemHeight: 10,
+          textStyle: { color: T.text3, fontSize: 11 },
+          data: series.slice(1).map(function (s) { return s.name; })
+        } : undefined,
+        xAxis: xAxis, yAxis: yAxisCfg, series: series
+      });
+    };
+
+    const labels = counts.map(function (_, i) {
+      if (!edges) return round(x0 + i * step, dec);
+      return wide(i) ? round(edges[i], dec) + '–' + round(edges[i + 1], dec) : round(edges[i], dec);
+    });
     const series = [{
       name: opts.barName || '', type: 'bar', barMaxWidth: 22,
       itemStyle: { color: T.accent, borderRadius: [3, 3, 0, 0], opacity: 0.82 },
-      data: counts,
+      data: counts.map(function (c, i) {
+        return wide(i) ? { value: c, itemStyle: { color: T.accent, opacity: 0.45 } } : c;
+      }),
       emphasis: { itemStyle: { opacity: 1 } }
     }];
     if (h.normal && h.normal.length) series.push({
@@ -1625,39 +1665,21 @@
       smooth: 0.25, symbol: 'none', lineStyle: { color: '#3fa06a', width: 2 },
       itemStyle: { color: '#3fa06a' }, z: 6
     });
-    const hasCurves = series.length > 1;
-    return Object.assign(base({ stagger: 35 }), {
-      grid: { left: 6, right: 18, top: hasCurves ? 42 : 18, bottom: 8, containLabel: true },
-      legend: hasCurves ? {
-        top: 4, left: 'center', itemWidth: 18, itemHeight: 10,
-        textStyle: { color: T.text3, fontSize: 11 },
-        data: series.slice(1).map(function (s) { return s.name; })
-      } : undefined,
-      xAxis: Object.assign({
-        type: 'category', data: labels, boundaryGap: true,
-        name: opts.xName || '', nameLocation: 'middle', nameGap: 26,
-        nameTextStyle: { color: T.text3, fontSize: 11 },
-        axisLabel: { color: T.text3, fontSize: 10.5, interval: 'auto', hideOverlap: true }
-      }, axisCommon(), { splitLine: { show: false } }),
-      yAxis: Object.assign({
-        type: 'value', name: opts.yName || '', nameTextStyle: { color: T.text3, fontSize: 11 },
-        minInterval: 1
-      }, axisCommon()),
-      tooltip: Object.assign({
-        trigger: 'axis', axisPointer: { type: 'shadow' },
-        formatter: function (ps) {
-          const i = ps && ps[0] ? ps[0].dataIndex : -1;
-          if (i < 0 || i >= counts.length) return '';
-          const a = x0 + i * step, b = a + step;
-          let s = '<b>' + round(a, dec) + ' – ' + round(b, dec) + ' ' + esc(opts.unit || '') + '</b><br>' +
-            esc(opts.barName || '') + ': <b>' + U.num(counts[i]) + '</b>';
-          if (h.normal && h.normal[i] != null) s += '<br>' + esc(opts.normalName || 'Normal') + ': ' + U.num(h.normal[i]);
-          if (h.lognormal && h.lognormal[i] != null) s += '<br>' + esc(opts.lognormalName || 'Lognormal') + ': ' + U.num(h.lognormal[i]);
-          return s;
-        }
-      }, base().tooltip),
-      series: series
-    });
+    const cfg = shell(Object.assign({
+      type: 'category', data: labels, boundaryGap: true
+    }, axisTitles, axisCommon(), {
+      splitLine: { show: false },
+      axisLabel: { color: T.text3, fontSize: 10.5, interval: 'auto', hideOverlap: true }
+    }), series, series.length > 1);
+    cfg.tooltip = Object.assign({
+      trigger: 'axis', axisPointer: { type: 'shadow' },
+      formatter: function (ps) {
+        const i = ps && ps[0] ? ps[0].dataIndex : -1;
+        if (!edges) return tipHtml(i, x0 + i * step, x0 + (i + 1) * step, dec);
+        return tipHtml(i, edges[i], edges[i + 1], dec);
+      }
+    }, base().tooltip);
+    return cfg;
   }
 
   /* ---------- 分组柱（国家实力 / 榜单） ---------- */

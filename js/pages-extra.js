@@ -2323,7 +2323,7 @@
       barName: countName, normalName: t('top.dist.normal'), lognormalName: t('top.dist.lognormal'), unit: unit
     }, 460);
     h += '<p class="tiny muted dist-foot">' + esc(t('top.dist.foot', {
-      date: d.generated || '—'
+      n: U.num(row.n), date: d.generated || '—'
     })) + '</p>';
     return h;
   }

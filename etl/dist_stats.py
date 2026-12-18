@@ -40,8 +40,11 @@ EV_ORDER = ['333', '222', '444', '555', '666', '777', '333oh', '333bf', '444bf',
             '333mbf', '333fm', 'clock', 'minx', 'pyram', 'skewb', 'sq1',
             '333ft', 'magic', 'mmagic', '333mbo']
 
-# 直方图显示区间：完整覆盖最小值到最大值，不截尾、不省略任何极端值。
-# MAX_BINS 只作为自动步长的舒适目标；若全量跨度仍需更多桶，则保留全部桶。
+# 直方图：主体（p1–p99）按 CORE_BINS 目标细分，快端只合并真空桶（头部成绩完整保留），
+# 慢端人数不足总数 TAIL_SHARE（0.1%）的稀疏桶向内合并成宽桶；覆盖 [min,max] 全量，
+# 既不截尾也不丢样本。MAX_BINS 是最终展示桶数上限。
+CORE_BINS = 56
+TAIL_SHARE = 0.001
 MAX_BINS = 80
 # 候选步长（显示单位：秒 / 步 / 分）
 STEP_CANDS = {
@@ -102,6 +105,95 @@ def percentile(sorted_keys, cum, n, q):
         else:
             lo = mid + 1
     return sorted_keys[lo]
+
+
+def adaptive_bins(keys, freq, scale, unit):
+    """变宽直方图：头部细分、稀疏尾部合并，覆盖 [min,max] 全量。
+
+    返回 (edges, counts, step_raw, x0_raw, thr)：edges 长度 = bins+1，
+    每个桶的宽度可以不同；前端按真实数值轴画柱，因此主体形状与截尾版一致，
+    但两端极值全部入桶。
+    """
+    n = sum(freq.values())
+    lo_r, hi_r = keys[0], keys[-1]
+    cum = []
+    acc = 0
+    for k in keys:
+        acc += freq[k]
+        cum.append(acc)
+
+    def praw(q):
+        target = n * q / 100.0
+        a, b = 0, len(keys) - 1
+        while a < b:
+            m = (a + b) // 2
+            if cum[m] >= target:
+                b = m
+            else:
+                a = m + 1
+        return keys[a]
+
+    p1r, p99r = praw(1), praw(99)
+    if p99r <= p1r:
+        p1r, p99r = lo_r, hi_r
+    # 步长只按主体跨度选：让 p1–p99 落在 ~CORE_BINS 个细桶里
+    step_raw = max(1, int(round(STEP_CANDS[unit][-1] * scale)))
+    for c in STEP_CANDS[unit]:
+        s = max(1, int(round(c * scale)))
+        if (p99r - p1r) // s <= CORE_BINS:
+            step_raw = s
+            break
+    x0 = (lo_r // step_raw) * step_raw
+    x1 = (hi_r // step_raw + 1) * step_raw      # 严格大于 max，保住最大值
+    nb = max(1, (x1 - x0) // step_raw)
+    fine = [0] * nb
+    for k in keys:
+        fine[(k - x0) // step_raw] += freq[k]
+
+    thr = max(1, int(math.ceil(n * TAIL_SHARE)))
+    bins = [[x0 + i * step_raw, x0 + (i + 1) * step_raw, fine[i]] for i in range(nb)]
+
+    # 快端（头部）：只吞掉真空桶，有人的桶一律保持细分
+    while len(bins) > 1 and bins[0][2] == 0:
+        bins[1][0] = bins[0][0]
+        bins[1][2] += bins[0][2]
+        bins.pop(0)
+    # 慢端（中位数之后）：把连续稀疏桶（各 <0.1%）攒成人数接近阈值的宽桶。
+    # ★ 不并入前一个密集桶：否则宽桶会突然攒到几千人，图上出现虚假的「第二个峰」。
+    med_r = praw(50)
+    merged = []
+    pending = None
+    for a, b, c in bins:
+        if a < med_r or c >= thr:
+            if pending is not None:
+                merged.append(pending)
+                pending = None
+            merged.append([a, b, c])
+        else:
+            if pending is None:
+                pending = [a, b, c]
+            else:
+                pending[1] = b
+                pending[2] += c
+            if pending[2] >= thr:
+                merged.append(pending)
+                pending = None
+    if pending is not None:
+        merged.append(pending)
+    bins = merged
+    # 桶数上限：优先合并慢端计数最小的一对（同计数时取更靠尾部）
+    while len(bins) > MAX_BINS:
+        best_i, best_key = 0, None
+        for i in range(len(bins) - 1):
+            key = (bins[i][2] + bins[i + 1][2], -i)
+            if best_key is None or key < best_key:
+                best_key, best_i = key, i
+        bins[best_i][1] = bins[best_i + 1][1]
+        bins[best_i][2] += bins[best_i + 1][2]
+        del bins[best_i + 1]
+
+    edges = [b[0] / scale for b in bins] + [bins[-1][1] / scale]
+    return edges, [b[2] for b in bins], step_raw, x0, thr
 
 
 def analyse(freq, fmt, track):
@@ -165,42 +257,16 @@ def analyse(freq, fmt, track):
 
     p1, p5, p25, p50, p75, p95, p99 = (pct(q) for q in (1, 5, 25, 50, 75, 95, 99))
 
-    # 直方图区间（原始整数坐标，避免浮点边界错位）：全量覆盖 [min, max]。
-    # 上界取「严格大于 max」的桶边界，确保最大值本身不会被漏掉。
-    lo_r, hi_r = min_r, max_r
-    cands = STEP_CANDS[UNIT_OF[fmt]]
-    chosen = None
-    for c in cands:
-        sr = int(round(c * scale))
-        if sr <= 0:
-            continue
-        x0 = (lo_r // sr) * sr
-        x1 = (hi_r // sr + 1) * sr
-        nb = (x1 - x0) // sr
-        if nb <= MAX_BINS:
-            chosen = (c, sr, x0, x1, nb)
-            break
-    if chosen is None:
-        c = cands[-1]
-        sr = int(round(c * scale))
-        x0 = (lo_r // sr) * sr
-        x1 = (hi_r // sr + 1) * sr
-        chosen = (c, sr, x0, x1, (x1 - x0) // sr)
-    step_disp, step_raw, x0_raw, x1_raw, bins = chosen
-    counts = [0] * bins
-    omitted = 0
-    for k in keys:
-        # 理论上不会越界；保留防御分支，且任何越界都显式计数，绝不静默丢样本。
-        if k < x0_raw or k >= x1_raw:
-            omitted += freq[k]
-            continue
-        counts[(k - x0_raw) // step_raw] += freq[k]
+    # 变宽直方图：主体细分 + 稀疏尾部合并，桶边界按真实成绩给出。
+    edges, counts, step_raw, x0_raw, tail_thr = adaptive_bins(keys, freq, scale, UNIT_OF[fmt])
+    bins = len(counts)
+    step_disp = step_raw / scale
+    omitted = 0                      # 全量覆盖 [min,max]，恒不省略
 
     mu = mean_r / scale
     sigma = sd_r / scale
     # 正态 / 对数正态在每个 bin 的期望条数（按图内观测总数归一，只比较形状）
     vis_n = sum(counts)
-    edges = [(x0_raw + i * step_raw) / scale for i in range(bins + 1)]
     exp_n_raw = []
     for i in range(bins):
         a, b = edges[i], edges[i + 1]
@@ -270,7 +336,10 @@ def analyse(freq, fmt, track):
         'fit': fit,
         'hist': {
             'x0': round(x0_raw / scale, 4),
-            'step': round(step_raw / scale, 4),
+            'step': round(step_disp, 4),          # 主体细分步长（兼容旧前端）
+            'edges': [round(e, 4) for e in edges],  # 变宽桶边界，长度 bins+1
+            'variable': True,
+            'tailThreshold': tail_thr,
             'bins': bins,
             'counts': counts,
             'normal': normal_curve,
