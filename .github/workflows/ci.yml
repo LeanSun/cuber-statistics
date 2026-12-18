@@ -1,6 +1,8 @@
 name: CI
 
 on:
+  # 数据机器人会在代码推送之后重建 api/*；允许手动重跑 CI 做交付前复验
+  workflow_dispatch:
   push:
     branches: [ main ]
   pull_request:
@@ -114,4 +116,4 @@ jobs:
           '
       - name: Page render smoke (DOM stubs)
         run: |
-          SMOKE_DATA=./_sample_data.js node etl/smoke_pages.js
+          SMOKE_DATA=./_sample_data.js SMOKE_DIST=./etl/sample/result_dist.json node etl/smoke_pages.js

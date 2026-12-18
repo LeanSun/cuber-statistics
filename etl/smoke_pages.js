@@ -532,7 +532,11 @@ ok(hASingle.indexOf(t('top.typeNote')) >= 0, '成绩口径切换后有该页口�
   const hDist = tryRender('趣味统计专题 dist', () => P.topics(Object.assign({}, base, { topicTab: 'other', otherTab: 'dist', distEvent: '333', distTrack: 'pb' })));
   ok(hDist.indexOf('id="distEvent"') >= 0 && hDist.indexOf('id="distTrack"') >= 0, '成绩分布有项目与口径选择');
   ok(hDist.indexOf('data-other="dist"') >= 0 && hDist.indexOf('id="distPanel"') >= 0, '成绩分布已接入专题导航与异步面板');
-  const dist = JSON.parse(fs.readFileSync(path.join(ROOT, 'api/result_dist.json'), 'utf8'));
+  /* CI 的「Update WCA data」在代码推送**之后**才重建 api/result_dist.json，
+     所以代码提交的 tree 里仍是上一版（可能带截尾）。CI 用随仓库提交的样本产物，
+     让「全量展示」断言在每次代码推送当下就能复现，不必等数据机器人。 */
+  const DIST_FILE = process.env.SMOKE_DIST || path.join(ROOT, 'api/result_dist.json');
+  const dist = JSON.parse(fs.readFileSync(DIST_FILE, 'utf8'));
   ok(Object.keys(dist.events).length === 21, '成绩分布覆盖 21 个 WCA 项目');
   ok(dist.events['333'].tracks.pb.n > 0 && dist.events['333'].tracks.pb.n < dist.events['333'].tracks.best.n,
     '个人最佳按选手去重，人数小于单轮成绩条数');
