@@ -395,6 +395,31 @@
   }
 
   /* ---------- 雷达 ---------- */
+  /* 雷达超分映射（2026-12-18 定稿）：图表层与选手页过渡动画共用同一套对数刻度。
+     r = 真实分 / 外环满分（该维第 10 名）。r≤1 线性画到 r；r>1 用
+       d = 1 + LOG_CAP · ln(r) / ln(LOG_REF)
+     · 2 倍 → 1.16（旧线性只画 1.075，超一倍几乎看不出）；4 倍 → 1.32；
+       7 倍 → 1.45（与旧封顶值相同，画布/圆心无需调整）。
+     · 超过 7 倍继续单调增长、不再一刀切封顶 —— 顶尖选手之间始终可区分。
+     LOG_MAX=1.6 仅是画布保护（约 13 倍才触发，远超当前榜首的 6.5 倍）：
+     桌面 radius 66% + center 58% 时 d=1.6 的顶点仍在画布内，不会越界。
+     ★ 两处映射必须共用本函数：以前 charts.js 的 capAt/overScale 与
+       pages-player.js 的 R_CAP/R_OVER 各存一份，改一处忘一处就会出现
+       「动画终点与静止图形不一致」的闪跳。 */
+  const LOG_CAP = 0.45, LOG_REF = 7, LOG_MAX = 1.6;
+  function radarRatio(v, mx) {
+    mx = Number(mx) || 1;
+    const r = (Number(v) || 0) / mx;
+    if (r <= 1) return Math.max(0, r);
+    return Math.min(LOG_MAX, 1 + LOG_CAP * Math.log(r) / Math.log(LOG_REF));
+  }
+  function radarRatioInv(d, mx) {
+    mx = Number(mx) || 1;
+    d = Number(d) || 0;
+    if (d <= 1) return d * mx;
+    return Math.exp((d - 1) * Math.log(LOG_REF) / LOG_CAP) * mx;
+  }
+
   function radar(data, opts) {
     /* 兼容两种调用：ecBox('radar', { rows, indicators }, opts) 与旧式 radar(rows, indicators, opts) */
     opts = opts || {};
@@ -406,13 +431,9 @@
        所以再用同一个 1000 当满分会让图形整个冲出图表 —— 满分必须逐轴给。 */
     const maxArr = Array.isArray(opts.max) ? opts.max : null;
     const maxOne = maxArr ? 0 : (opts.max || 100);
-    /* 超出外环的显示上限（倍数），配合半径保证多边形不冲出画布，默认 2 倍。
-       ★ 超过满分的部分**按真实比例线性缩放**，不是一刀切硬截断：
-         一刀切会让前十名中靠前的选手全部贴在同一个整齐上限上，完全丢失区分度。
-         r = 真实值/满分；r<=1 原值；r>=overScale 映射到 capAt；中间线性。
-         默认 overScale=7 覆盖当前各维最大倍数（M4 榜首约 6.5 倍）。 */
-    const capAt = opts.capAt || 2;
-    const overScale = opts.overScale || 7;
+    /* 超满分映射走 radarRatio 对数刻度（见上方定义）：r≤1 线性、r>1 对数、
+       不再按旧的 7 倍一刀切封顶（仅保留 LOG_MAX 画布保护）。
+       opts.capAt/overScale 是旧线性方案的残留，已忽略，仅为兼容旧调用名。 */
     /* ★ 2026-11-29：单序列雷达（选手页「横向对比」）把每个维度的真实分数
        标到轴名第二行，用户不用悬停也能读到数值。多序列时会给不出「一条」
        分数（PK 页四人对比），所以只在 rows.length === 1 时生效。 */
@@ -435,16 +456,19 @@
       const c = Math.cos(ang);
       const padL = c > 0.35 ? '  ' : '';
       const padR = c < -0.35 ? '  ' : '';
-      return padL + n + '  ' + shortNum(vals[i]) + padR;
+      /* 2026-12-18：轴外侧同时标「真实分 ×相对外环倍数」。倍数与对数映射同源，
+         读者能直接从标注看出超了多少，不必靠被压缩的顶点去猜比例。
+         未超标（r≤1）时只标真实分，避免 ×0.8 这种无意义的噪声。 */
+      const mx = maxArr ? (maxArr[i] || 1) : maxOne;
+      const times = vals[i] / mx;
+      const label = shortNum(vals[i]) + (times > 1.001 ? ' ×' + times.toFixed(1) : '');
+      return padL + n + '  ' + label + padR;
     };
     const mk = rows.map(function (r) {
       const real = r.values.map(function (v) { return Number(v) || 0; });
       const capped = real.map(function (v, i) {
         const mx = maxArr ? (maxArr[i] || 1) : maxOne;
-        const r = v / mx;
-        if (r <= 1) return round(v);
-        const shown = mx * (1 + (capAt - 1) * Math.min(1, (r - 1) / Math.max(0.001, overScale - 1)));
-        return round(shown);
+        return round(mx * radarRatio(v, mx));
       });
       return {
         name: r.name, value: capped, real: real,
@@ -463,7 +487,8 @@
           indicators.forEach(function (n, i) {
             const mx = maxArr ? (maxArr[i] || 1) : maxOne;
             s += '<br/>' + esc(String(n)) + '：' + f2(vs[i]) +
-              (vs[i] > mx ? ' <span style="opacity:.7">（外环 = 该维第 10 名 ' + f2(mx) + '，已超外环按比例缩放显示）</span>' : '');
+              (vs[i] > mx ? ' <span style="opacity:.7">（外环 = 该维第 10 名 ' + f2(mx) + '，是外环的 ' +
+                (vs[i] / mx).toFixed(1) + ' 倍；超环部分按对数刻度显示，仍可区分高低）</span>' : '');
           });
           return s;
         }
@@ -530,7 +555,7 @@
        ⚠ 必须关掉 ECharts 自身动画：它只会补间 symbol，line/area 依旧瞬间跳变，
          与逐帧插值叠加还会出现拖影。 */
     if (opts.grow && rows.length === 1 && mk.length) {
-      /* 初始值 = 六轴全 0（五边形收在中心） */
+      /* 初始值 = 五轴全 0（五边形收在中心） */
       option.__growData = mk;
       option.__growMs = opts.growDuration || 1900;
       option.__growKey = opts.growKey || '';
@@ -1861,6 +1886,7 @@
     has: has, mount: mount, render: render, refresh: refreshPalette, repaint: repaint,
     dispose: disposeWithin,
     theme: pal, round: round,
+    radarRatio: radarRatio, radarRatioInv: radarRatioInv,
     resolveColor: resolveColor, resolveDeep: resolveDeep,
     stacked: stacked, grouped: grouped, waterfall: waterfall, donut: donut, radar: radar, bump: bump,
     barRace: barRace, lanes: lanes, line: lineChart, groupBars: groupBars, histogram: histogram,

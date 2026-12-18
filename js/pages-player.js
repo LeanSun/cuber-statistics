@@ -42,10 +42,10 @@
      维度分 s_d 是「Σ_项目 (v/max × 项目权重 × 1000)」，是**跨项目累加**值，
      可以远大于 1000（Feliks 的 M3 是 2699.7），所以不能用统一的 1000 当满分。
      ★ 用户要求：外环（五边形满分）= 该维度**第 10 名**的分数，
-       前十名选手允许「适当超满分」——按真实比例画到外环之外（参考截图里蓝色
-       多边形溢出灰色五边形的效果），由 charts.js 的 capAt 限制在画布可容纳范围。
+       前十名选手允许「超满分」——溢出灰色五边形之外，超环部分按对数刻度显示
+       （charts.js radarRatio，2 倍→1.16、7 倍→1.45、更高继续单调增长不封顶）。
        · 各维第 10 名差异很大（M1 357 / M2 972 / M3 526 / M4 318 / M5 597 / M6 351），
-         逐轴给满分可让六轴尺度统一到「前十门槛」这一可比的基准上；
+         逐轴给满分可让五轴尺度统一到「前十门槛」这一可比的基准上；
        · 用维护长度 10 的降序小顶数组求第 10 名，O(n×10)，避免 6 万人数 6 次全排序；
        · 样本构建（M.ranked < 1000，如 CI 冒烟的 8 人）不足 10 人时退回该维最大值，
          保证小样本下图仍能画、不出现 0 满分。 */
@@ -262,19 +262,11 @@
        每帧再用反函数把 d 还原成 (v, 满分) 交给 charts.js —— 图形严格匀速，
        轴名上的数字也始终等于那条边代表的分数（图形与数字同步）。
        时长 900 → 1200 → **600ms**（末三版：用户要求过渡再快一倍），全程线性、无缓动。 */
-  /* 与 charts.js 的 radar 保持同一组常量（改那边务必同步改这里） */
-  const R_CAP = 1.45, R_OVER = 7;
-  function dispRatio(v, mx) {
-    mx = Number(mx) || 1;
-    const r = (Number(v) || 0) / mx;
-    if (r <= 1) return r;
-    return 1 + (R_CAP - 1) * Math.min(1, (r - 1) / (R_OVER - 1));
-  }
-  function ratioVal(d, mx) {
-    mx = Number(mx) || 1;
-    if (d <= 1) return d * mx;
-    return (1 + (d - 1) * (R_OVER - 1) / (R_CAP - 1)) * mx;
-  }
+  /* ★ 2026-12-18：超分映射统一走 charts.js 的 radarRatio/radarRatioInv 对数刻度。
+     以前这里与 charts.js 各存一份线性常量（R_CAP/R_OVER），改一处忘一处就会让
+     「过渡动画终点」与「静止图形」对不上而闪跳。现在两处共用同一函数。 */
+  function dispRatio(v, mx) { return window.Charts.radarRatio(v, mx); }
+  function ratioVal(d, mx) { return window.Charts.radarRatioInv(d, mx); }
   /* 雷达半径：桌面 66%（画布 340 高、更宽；340/2×0.66 ≈ 112）。
      原来 70% 且圆心居中时，顶部轴名离上方项目图标条只有 ~6px 画布边距，
      选手某维超满分后顶点还会继续外扩，视觉上被图标栏压住。
@@ -288,7 +280,7 @@
   let RADAR_RAF = 0;
   function stopRadarRaf() { if (RADAR_RAF) { cancelAnimationFrame(RADAR_RAF); RADAR_RAF = 0; } }
   function drawRadar(el, sp, vals, mx, merge) {
-    const opts = { max: mx, radius: radarRadius(), center: radarCenter(), capAt: R_CAP, valueLabels: true, legend: false };
+    const opts = { max: mx, radius: radarRadius(), center: radarCenter(), valueLabels: true, legend: false };
     const o = window.Charts.radar({
       rows: [{ name: sp.rows[0].name, color: sp.rows[0].color, values: vals }],
       indicators: sp.indicators
@@ -331,7 +323,7 @@
     const specMax = (el.__ecSpec && el.__ecSpec.opts && el.__ecSpec.opts.max) || null;
     /* 记下新 spec：主题切换的 repaint() 靠它重跑 builder，筛选状态不能丢 */
     el.__ecSpec = { type: 'radar', data: { rows: sp.rows, indicators: sp.indicators },
-      opts: { max: sp.max, radius: radarRadius(), center: radarCenter(), capAt: R_CAP, valueLabels: true, legend: false } };
+      opts: { max: sp.max, radius: radarRadius(), center: radarCenter(), valueLabels: true, legend: false } };
     stopRadarRaf();
     const toV = sp.rows[0].values.map(Number);
     const toM = sp.max.map(Number);
@@ -1055,7 +1047,7 @@
       h += radarEvHTML();
       h += '<div class="cmp-radar-wrap">' + radarPresetHTML() +
         '<div class="pk-radar-wrap">' + ecBox('radar', { rows: sp.rows, indicators: sp.indicators },
-        { max: sp.max, radius: radarRadius(), center: radarCenter(), capAt: 1.45, valueLabels: true, legend: false,
+        { max: sp.max, radius: radarRadius(), center: radarCenter(), valueLabels: true, legend: false,
           grow: true, growDuration: 2000, growKey: 'player:' + (p.wcaId || p.id) }, RADAR_H) + '</div></div>';
     }
     /* 两个闭合：雷达卡 + 外层 .player-hero（漏掉外层会把后面的卡片塞进栅格变成多行） */
@@ -1094,7 +1086,7 @@
       h += '<div class="breakdown-row">';
       h += '<span class="bk-name"><i style="background:' + c.color + '"></i>' + esc(c.name) + '</span>';
       /* 条形 = 该维加权贡献占**总分**的真实比例（此前用 原始分 ÷ 1000，
-         而维度分是跨项目累加值、动辄几千，于是六根条全部撑满 100%，
+         而维度分是跨项目累加值、动辄几千，于是五根条全部撑满 100%，
          看着一样长，比例信息完全丢失）。现在条长与右侧「占比」列同一把尺子。 */
       h += '<span class="bk-bar" title="' + esc(t('player.contrib')) + ' ' + U.fmt(c.v, 2) +
         ' · 占总分 ' + U.fmt(pct, 1) + '%"><i style="width:' + U.fmt(Math.max(0.8, pct), 1) + '%;background:' + c.color + '"></i></span>';
@@ -1473,7 +1465,7 @@
       return { name: r.name, color: r.color, values: valss[i] };
     });
     const o = window.Charts.radar({ rows: rows, indicators: sp.indicators }, {
-      max: sp.max, radius: radarRadius(), capAt: R_CAP, valueLabels: false, legend: true
+      max: sp.max, radius: radarRadius(), valueLabels: false, legend: true
     });
     o.backgroundColor = 'transparent';
     o.animation = false; o.animationDuration = 0; o.animationDurationUpdate = 0;
@@ -1503,7 +1495,7 @@
     const sp = pkRadarSpec(ps, colors);
     el.__ecSpec = { type: 'radar', data: { rows: sp.rows.map(function (r, i) {
       return { name: r.name, color: r.color, values: r.values }; }), indicators: sp.indicators },
-      opts: { max: sp.max, radius: radarRadius(), capAt: R_CAP, valueLabels: false, legend: true } };
+      opts: { max: sp.max, radius: radarRadius(), valueLabels: false, legend: true } };
     const toV = sp.rows.map(function (r) { return r.values.map(Number); });
     const fromV = (el.__pkCur && el.__pkCur.length === toV.length) ? el.__pkCur.map(function (v) { return v.slice(); }) : toV;
     if (PK_R_RAF) { cancelAnimationFrame(PK_R_RAF); PK_R_RAF = 0; }
@@ -1686,7 +1678,7 @@
     h += '<div class="cmp-radar-wrap">' + radarPresetHTML(PK_RADAR_F) +
       '<div class="pk-radar-wrap">' + ecBox('radar',
         { rows: pkSpec.rows, indicators: pkSpec.indicators },
-        { max: pkSpec.max, radius: radarRadius(), capAt: R_CAP, valueLabels: false, legend: true }, 380) +
+        { max: pkSpec.max, radius: radarRadius(), valueLabels: false, legend: true }, 380) +
       '</div></div>';
     h += '<p class="tiny muted pk-radar-note">' + esc(t('pk.radar.scopeNote')) + '</p></div>';
 

@@ -769,6 +769,13 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '五维口径下
     /* 分数标注在轴名同一行（两行文本会压到多边形顶点上，见 charts.js 注释）。 */
     ok(!!n0 && n0.indexOf('\n') < 0 && /\d+\.\d/.test(n0) && n0.indexOf(cmp.indicators[0]) === 0,
       '单序列雷达轴名带真实分数（' + String(n0) + '）');
+    /* 2026-12-18：超满分时轴名第二个数是对数映射同源的倍数，图形与标注说同一件事 */
+    const oX = window.Charts.radar({
+      rows: [{ name: 'X', color: '#888', values: [2500, 1000, 300, 0, 0, 0] }],
+      indicators: cmp.indicators
+    }, { max: AXm, valueLabels: true, legend: false });
+    ok(/×2\.5/.test(oX.radar.indicator[0].name) && /×/.test(oX.radar.indicator[1].name) === false,
+      '轴名超环标真实倍数（×2.5），未超环只标真实分');
     const o2 = window.Charts.radar({
       rows: cmp.series.concat([{ name: 'B', color: '#888', values: cmp.series[0].values.map(function () { return 1; }) }]),
       indicators: cmp.indicators
@@ -779,10 +786,29 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '五维口径下
     /* 2026-12-13：外环改成「该维度世界第 10 名」分数，前十名按真实比例适当溢出外环 */
     ok(/top\.length >= 10 \? top\[9\]/.test(psrc) && /top\.sort\(function \(a, b\) \{ return b - a; \}\)/.test(psrc),
       '雷达逐轴满分 = 该维第 10 名分数');
-    ok(/capAt: 1\.45, valueLabels: true/.test(psrc), '选手页雷达允许前十名按比例超外环（capAt 1.45）');
+    ok(!/capAt:|overScale:/.test(psrc) && !/const R_CAP|const R_OVER/.test(psrc),
+      '选手页雷达不再传旧线性封顶参数（capAt:/R_CAP 常量已移除）');
     ok(!/hero-radar-note/.test(psrc), '选手页雷达下方说明文字已删除');
-    /* 左右两根轴的轴名往外垫两个空格，顶点贴环时文字不压线 */
+    /* 2026-12-18：超分改对数刻度、单调不封顶，图表层与动画层共用一组函数 */
     const csrc = fs.readFileSync(path.join(ROOT, 'js/charts.js'), 'utf8');
+    ok(typeof window.Charts.radarRatio === 'function' && typeof window.Charts.radarRatioInv === 'function',
+      '图表层暴露共享的 radarRatio / radarRatioInv（两处映射不再各存一份）');
+    const rr = window.Charts.radarRatio, ri = window.Charts.radarRatioInv;
+    ok(rr(100, 100) === 1 && Math.abs(rr(50, 100) - 0.5) < 1e-9, 'r≤1 时线性、真实反映比例');
+    const d2 = rr(200, 100), d4 = rr(400, 100), d7 = rr(700, 100);
+    ok(d2 > 1.1 && d2 < 1.25 && d4 > d2 && d7 > d4 && Math.abs(d7 - 1.45) < 0.01,
+      '超分单调递增：2倍≈1.16、4倍≈1.32、7倍≈1.45（取消旧的一刀切封顶）');
+    ok(rr(1000, 100) > d7 && rr(1500, 100) === 1.6,
+      '10倍仍高于7倍可区分；约13倍以上才触画布保护上限1.6（真实榜首6.5倍远未触及）');
+    ok(Math.abs(ri(d4, 100) - 400) < 0.01 && Math.abs(ri(rr(320, 100), 100) - 320) < 0.01,
+      'radarRatioInv 是 radarRatio 的严格逆函数（动画终点与静止图形一致）');
+    ok(/function dispRatio\(v, mx\) \{ return window\.Charts\.radarRatio/.test(psrc) &&
+      /function ratioVal\(d, mx\) \{ return window\.Charts\.radarRatioInv/.test(psrc),
+      '选手页动画层直接调用图表层共享映射（不再复制常量）');
+    ok(/const LOG_CAP = 0\.45, LOG_REF = 7/.test(csrc) && /Math\.log\(r\)/.test(csrc) &&
+      /radarRatio: radarRatio, radarRatioInv: radarRatioInv/.test(csrc),
+      '图表层用对数映射并导出（取消旧的 7 倍一刀切封顶）');
+    /* 左右两根轴的轴名往外垫两个空格，顶点贴环时文字不压线 */
     ok(/const padL = c > 0\.35/.test(csrc) && /const padR = c < -0\.35/.test(csrc),
       '雷达轴名按左右侧向外留白（避免文字压到多边形边线）');
     /* 2026-12-13：不能只 merge 一次靠 ECharts 补间（radar 只补间 symbol，五边形不扩散） */
