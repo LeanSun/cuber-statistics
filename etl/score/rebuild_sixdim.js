@@ -1,23 +1,23 @@
 #!/usr/bin/env node
 'use strict';
 /* =============================================================================
- * rebuild_sixdim.js · 六维交付物一键重建
+ * rebuild_sixdim.js · 五维交付物一键重建
  * -----------------------------------------------------------------------------
  * 为什么需要它：
- *   「单项目 + 单次/平均」的逐项目六维分由两步产出，第二步极易漏掉——
+ *   「单项目 + 单次/平均」的逐项目五维分由两步产出，第二步极易漏掉——
  *     ① sixdim.js ×3（单次 / 平均 / 合计）→ sixdim_site*.tsv、sixdim_by_event*.tsv
  *     ② make_sixev_lazy.js              → sixev_single.tsvz / sixev_avg.tsvz（前端懒加载）
  *   只做①不做②：线上仍是旧包，页面继续用旧排序，且**不报错**（静默故障）。
  *   本脚本把两步绑成一条命令，并在结束时自检产物，从机制上消灭这个漏项。
  *
- *   ⑤ 六维年度曲线（sixyear.js，含 M2 单轨曲线 m2s/m2a）
+ *   ⑤ 五维年度曲线（sixyear.js，含 M2 单轨曲线 m2s/m2a）
  *   另加一道自检：三张交付表的 s2（M2 领奖台）不得完全相同 —— 历史上 M2 不受
  *   --track 影响，三档逐行相等，用户选「M2 + 单次/平均」时按钮形同虚设。
  *   步骤 ⓪ 只是把既有领奖台按单/平均成绩重排（复用官方 base，不重算维度），
  *   需要 data/raw/*.zip；没有导出时跳过，沿用已生成的中间表。
  *
  * 前置：各维度的事实表已是最新（M1_facts / M2_facts / M3_facts / M4_facts / M5_facts / M6_by_record）。
- *       本脚本只重建「六维合成 → 站点交付表 → 前端包」，不重算任何维度。
+ *       本脚本只重建「五维合成 → 站点交付表 → 前端包」，不重算任何维度。
  *       ⚠ 换籍时间线 nat_seg.tsv 也属于前置：WCA 导出换了一版就要先跑
  *         `node etl/score/nat_seg.js`（约 10 秒，扫一遍 results.tsv），否则国家总分
  *         会把新出现的换籍选手按今天的国籍全额计入（本脚本不会替你重扫）。
@@ -61,9 +61,9 @@ if (hasZip) {
   console.log('· 未发现 data/raw/*.zip，跳过 m2_tracks.js（沿用已有 M2_facts_single/avg.tsv）');
 }
 STEPS.push(
-  sixdim('single', 'sixdim_site_single', '① 六维 · 单次轨'),
-  sixdim('avg', 'sixdim_site_avg', '② 六维 · 平均轨'),
-  sixdim(null, 'sixdim_site', '③ 六维 · 合计轨（最后跑，恢复 9 列主表）')
+  sixdim('single', 'sixdim_site_single', '① 五维 · 单次轨'),
+  sixdim('avg', 'sixdim_site_avg', '② 五维 · 平均轨'),
+  sixdim(null, 'sixdim_site', '③ 五维 · 合计轨（最后跑，恢复 9 列主表）')
 );
 if (!SKIP_PACK) {
   STEPS.push({
@@ -71,10 +71,10 @@ if (!SKIP_PACK) {
     file: path.join(D, 'make_sixev_lazy.js'),
     args: [MEM, path.join(D, 'make_sixev_lazy.js')],
   });
-  /* ⑤ 六维年度曲线：每维自己的时间演进（图表可视化页「维度」筛选用）。
+  /* ⑤ 五维年度曲线：每维自己的时间演进（图表可视化页「维度」筛选用）。
      必须放在 three 轨之后 —— 它按 sixdim_site.tsv 的白名单出表。 */
   STEPS.push({
-    label: '⑤ 六维年度曲线（sixyear.tsv，单维竞速图用）',
+    label: '⑤ 五维年度曲线（sixyear.tsv，单维竞速图用）',
     file: path.join(D, 'sixyear.js'),
     args: [MEM, path.join(D, 'sixyear.js')],
   });
@@ -114,7 +114,7 @@ if (!SKIP_PACK) {
     if (mb < 1) problems.push(`${f} 只有 ${mb.toFixed(2)}MB，可能是空包`);
   }
   const sy = path.join(D, 'sixyear.tsv');
-  if (!fs.existsSync(sy)) problems.push('sixyear.tsv 不存在（六维年度曲线没生成，单维竞速图会退回旧曲线）');
+  if (!fs.existsSync(sy)) problems.push('sixyear.tsv 不存在（五维年度曲线没生成，单维竞速图会退回旧曲线）');
   else if (fs.statSync(sy).size / 1048576 < 1) problems.push('sixyear.tsv 过小，可能是空表');
   const syHead = header('sixyear.tsv');
   if (syHead.length && (syHead[7] !== 'm2s' || syHead[8] !== 'm2a')) {

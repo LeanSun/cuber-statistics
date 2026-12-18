@@ -124,19 +124,19 @@ ok(h1b !== h1 || h1b.length > 0, '单次口径可渲染');
 const h1c = tryRender('总榜（平均口径）', () => P.rank(Object.assign({}, base, { recType: 'avg' })));
 ok(h1c.length > 0, '平均口径可渲染');
 
-/* 样例数据没有六维分，堆叠条的「按维度」口径画不出来（维度分全为 0），
+/* 样例数据没有五维分，堆叠条的「按维度」口径画不出来（维度分全为 0），
    这类断言只在真实数据下强制执行。 */
 const HAS_SCORE = M.ranked.some(function (p) { return p.overall > 0; });
 const h2 = tryRender('总榜（单项目 333）', () => P.rank(Object.assign({}, base, { evSel: ['333'] })));
 ok(h2.indexOf('ev-rank') >= 0, '单项目模式显示世界名次');
-/* 堆叠方式开关：默认（只看单项目）必须是「按维度」的六维堆叠，
+/* 堆叠方式开关：默认（只看单项目）必须是「按维度」的五维堆叠，
    否则整条只有一个单色块、看不出是哪几维在撑着这个分数（修复前正是如此）。 */
 ok(h2.indexOf('data-stack="ev"') >= 0 && h2.indexOf('data-stack="dim"') >= 0, '总榜工具栏给出「堆叠方式」开关（按项目 / 按维度）');
 if (HAS_SCORE) {
   ok(h2.indexOf('ministack') >= 0, '单项目模式保留堆叠条');
-  ok(h2.indexOf('dimstack') >= 0 && h2.indexOf('evstack') < 0, '单项目默认按维度堆叠（六维分段，不再是整条单色）');
+  ok(h2.indexOf('dimstack') >= 0 && h2.indexOf('evstack') < 0, '单项目默认按维度堆叠（五维分段，不再是整条单色）');
   const dimSegs = (h2.match(/class="ministack dimstack"/g) || []).length;
-  ok(dimSegs > 0, '单项目：每行都有六维堆叠条（实得 ' + dimSegs + ' 行）');
+  ok(dimSegs > 0, '单项目：每行都有五维堆叠条（实得 ' + dimSegs + ' 行）');
   const h2Ev = tryRender('总榜（单项目 · 按项目堆叠）', () => P.rank(Object.assign({}, base, { evSel: ['333'], stackMode: 'ev' })));
   ok(h2Ev.indexOf('evstack') >= 0 && h2Ev.indexOf('dimstack') < 0, '显式选择「按项目」时切回项目堆叠');
   const h1Dim = tryRender('总榜（默认 · 按维度堆叠）', () => P.rank(Object.assign({}, base, { stackMode: 'dim' })));
@@ -163,7 +163,7 @@ if (HAS_SCORE) {
       '同一行内各项目颜色互不重复（' + rowsEv.length + ' 行，最多 ' + maxSeg + ' 段' + (dupRow ? '，' + dupRow + ' 行撞色' : '') + '）');
   }
 } else {
-  console.log('  · 本次数据无六维分（样例数据），跳过堆叠条口径断言');
+  console.log('  · 本次数据无五维分（样例数据），跳过堆叠条口径断言');
 }
 
 const h3 = tryRender('总榜（多项目 333+222+444）', () => P.rank(Object.assign({}, base, { evSel: ['333', '222', '444'] })));
@@ -176,7 +176,7 @@ ok(h3.indexOf('ev-hitnote') >= 0, '多项目模式保留紧凑的「命中/总�
 /* 图例颜色必须与条形里同名项目的颜色完全一致 —— 之前条形按「事件表全局序号」取色、
    图例却按「所选项目下标」取色，两者在所选项目不是从头开始时就会错位。 */
 if (!HAS_SCORE) {
-  console.log('  · 本次数据无六维分（样例数据），跳过条形/图例配色一致性校验');
+  console.log('  · 本次数据无五维分（样例数据），跳过条形/图例配色一致性校验');
 } {
   const lgMap = {};
   const lgBlock = (h3.match(/<div class="ev-legend[\s\S]*?<\/div>/) || [''])[0];
@@ -240,24 +240,24 @@ ok(h3.indexOf('bar-track') >= 0, '条形外层有可收缩的弹性轨道（bar-
   const topOf = (rs) => rs.slice(0, 5).map((r) => r.p.id);
   const a = topOf(rowsAll), b = topOf(rowsMulti), c = topOf(rowsOne);
   ok(a.length === 5 && b.length > 0 && c.length > 0, '三种口径均能取到榜单');
-  /* 未选项目时：分数必须就是全站六维总分（与选手页 p.six.t 同一数字），
+  /* 未选项目时：分数必须就是全站五维总分（与选手页 p.six.t 同一数字），
      不能因为「默认不显示停办项目」就偷偷换一把尺子。 */
   ok(!rowsAll[0].p.six || Math.abs(rowsAll[0].score - rowsAll[0].p.six.t) < 0.02,
-    '未选项目：分数＝全站六维总分 (' + rowsAll[0].score + ' vs ' + (rowsAll[0].p.six ? rowsAll[0].p.six.t : 'n/a') + ')');
+    '未选项目：分数＝全站五维总分 (' + rowsAll[0].score + ' vs ' + (rowsAll[0].p.six ? rowsAll[0].p.six.t : 'n/a') + ')');
   ok(b.every((id) => a.includes(id)) || a.some((id) => b.includes(id)),
     '多项目榜单仍以历史地位分为主序（与全项目同一把尺子）');
   const hasEv = M.ranked.some(function (p) { return p.sixEv && p.sixEv['333']; });
-  /* 单项目：分数必须恰好等于「该项目上的六维总分 t_ev」，
+  /* 单项目：分数必须恰好等于「该项目上的五维总分 t_ev」，
      而不是旧的 100×世界名次^-γ×项目权重（esum，只看当前成绩）。 */
   const r1 = rowsOne[0];
   const evT = r1 && r1.p.sixEv ? (r1.p.sixEv['333'] || [])[6] : null;
   ok(!hasEv || (evT != null && Math.abs(r1.score - evT) < 0.02),
-    '单项目：分数＝该项目上的六维总分: ' + (r1 ? r1.score.toFixed(3) + ' vs ' + (evT == null ? 'n/a' : evT.toFixed(3)) : 'n/a'));
+    '单项目：分数＝该项目上的五维总分: ' + (r1 ? r1.score.toFixed(3) + ' vs ' + (evT == null ? 'n/a' : evT.toFixed(3)) : 'n/a'));
   let mono = true;
   for (let i = 1; i < rowsOne.length; i++) {
     if (rowsOne[i].score > rowsOne[i - 1].score + 1e-9) { mono = false; break; }
   }
-  ok(mono, '单项目：榜单按该项目的六维总分降序（分数与名次严格同序）');
+  ok(mono, '单项目：榜单按该项目的五维总分降序（分数与名次严格同序）');
   /* 三阶榜的名次必须与「按 sixEv 三阶总分排序」完全一致 —— 即真正重排，
      而不是拿全站总分过一遍筛子（旧版正是不重排，被反馈为「按当前成绩排序」）。 */
   if (hasEv) {
@@ -287,16 +287,16 @@ ok(h3.indexOf('bar-track') >= 0, '条形外层有可收缩的弹性轨道（bar-
     const allTop = rowsAll[0].p.id;
     console.log('   · 全站榜首 ' + rowsAll[0].p.name + ' / 三阶榜首 ' + rowsOne[0].p.name + (allTop === rowsOne[0].p.id ? '（同一人）' : '（已重排）'));
   }
-  /* 多项目：条尾数字必须是所选项目范围内的六维总分 */
+  /* 多项目：条尾数字必须是所选项目范围内的五维总分 */
   /* 2026-10-26 起条尾数字统一两位小数（刻度 ×10 → 满分 1000） */
   ok(h3.indexOf('>' + rowsMulti[0].score.toFixed(2) + '<') >= 0,
-    '多项目条尾数字为所选项目范围内的六维总分');
+    '多项目条尾数字为所选项目范围内的五维总分');
   if (hasEv) {
     const m1 = rowsMulti[0].p;
     let exp = 0;
     ['333', '222', '444'].forEach(function (e) { if (m1.sixEv && m1.sixEv[e]) exp += m1.sixEv[e][6]; });
     ok(Math.abs(rowsMulti[0].score - exp) < 0.05,
-      '多项目：分数＝所选项目六维小计之和 (' + rowsMulti[0].score.toFixed(2) + ' vs ' + exp.toFixed(2) + ')');
+      '多项目：分数＝所选项目五维小计之和 (' + rowsMulti[0].score.toFixed(2) + ' vs ' + exp.toFixed(2) + ')');
   }
   void c;
 }
@@ -357,8 +357,8 @@ console.log('== 图表可视化：项目筛选与竞速图联动 ==');
 {
   const hasSixScore = M.ranked.some(function (p) { return p.overall > 0; });
   if (!hasSixScore) {
-    /* 样例数据没有六维分，竞速图选不出有分的选手，只校验渲染层联动 */
-    console.log('  · 本次数据无六维分（样例数据），跳过竞速图计分断言');
+    /* 样例数据没有五维分，竞速图选不出有分的选手，只校验渲染层联动 */
+    console.log('  · 本次数据无五维分（样例数据），跳过竞速图计分断言');
   } else {
     ok(typeof P.tlSnapshot === 'function', '竞速图快照可测');
     const all = P.tlSnapshot([], 2025, 'all', 'all', '');
@@ -366,9 +366,9 @@ console.log('== 图表可视化：项目筛选与竞速图联动 ==');
     const few = P.tlSnapshot(['333', '222'], 2025, 'all', 'all', '');
     const four = P.tlSnapshot(['333', '222', '333oh'], 2025, 'all', 'all', '');
     ok(all.length > 0, '默认（全部项目）有选手: ' + all.length);
-    /* 口径变更：全项目分支仍用「历史地位分（按年纪录/金牌）」，筛选分支改按「所选项目六维分」
+    /* 口径变更：全项目分支仍用「历史地位分（按年纪录/金牌）」，筛选分支改按「所选项目五维分」
        （p.sixEv 求和），两套人群口径不同，不能再直接比较 all.length。
-       改为校验：筛选池落在全站六维人群内，且所选项越多池不减。 */
+       改为校验：筛选池落在全站五维人群内，且所选项越多池不减。 */
     /* 上界要与筛选分支同口径：p.six.t 是两位小数舍入值，总分 <0.005 的极弱选手会被
        舍成 0，但 p.sixEv 里仍留正分、仍会被项目筛选选中 —— 用 t>0 当上界会卡掉边界那几个人。 */
     const sixPool = M.ranked.filter(function (p) {
@@ -377,7 +377,7 @@ console.log('== 图表可视化：项目筛选与竞速图联动 ==');
       return false;
     }).length;
     ok(one.length > 0 && one.length <= sixPool,
-      '单项目筛选后选手池落在六维人群内: ' + one.length + ' ≤ ' + sixPool);
+      '单项目筛选后选手池落在五维人群内: ' + one.length + ' ≤ ' + sixPool);
     /* 时间轴快照会按「截至 fy 的年度荣誉进度」缩放：fy=2025 时，若某人新加选的项目
        荣誉全在 2026 之后，ratio 会被算成 0 而剔除 —— 所以 fy=2025 下「选项越多池不减」
        本来就不成立（这是正确的时间轴语义，不是漏人）。单调性改在终帧校验。 */
@@ -465,7 +465,7 @@ if (typeof P.tlSetEnd === 'function') {
     });
     ok(noTail.length === 0, '统治力曲线终点比率为 1000（异常 ' + noTail.length + ' 人）');
   } else {
-    ok(SAMPLE, '样本数据没有六维年度曲线，跳过单维曲线校验');
+    ok(SAMPLE, '样本数据没有五维年度曲线，跳过单维曲线校验');
   }
 }
 
@@ -645,7 +645,7 @@ const poolGroup = pg ? P.util.topicPool(Object.assign({}, base, { group: pg.id }
 ok(SAMPLE || !pg || (poolGroup.length > 0 && poolGroup.length <= poolAll.length),
   '顶部预设分组真实生效：' + (pg ? pg.id : '(none)') + ' ' + poolGroup.length);
 /* 成绩口径在趣味统计页改变的是**纪录类指标的数值**，不是候选人数
-   （与 total 榜切轨只换六维分、不换人一致） */
+   （与 total 榜切轨只换五维分、不换人一致） */
 const bSum = a => a.reduce((x, r) => x + r.v, 0);
 const bAll = M.board('rec', 'wrCount', 12, '', null, 'all');
 const bSingle = M.board('rec', 'wrCount', 12, '', null, 'single');
@@ -732,11 +732,11 @@ console.log('== 选手页 ==');
 const hC = tryRender('选手页', () => P.player(M.ranked[0].id));
 ok(hC.length > 100, '选手页渲染');
 ok(hC.indexOf('pid-box') >= 0, '有放大的国旗 / WCA ID / 性别外框（pid-box）');
-ok(hC.indexOf('breakdown-table') >= 0, '有六维加权贡献明细（breakdown-table）');
+ok(hC.indexOf('breakdown-table') >= 0, '有五维加权贡献明细（breakdown-table）');
 ok(hC.indexOf('cov-grid') >= 0, '有「项目领域」（cov-grid）');
 ok(hC.indexOf('cov-rank') >= 0, '项目领域内有真实世界名次（cov-rank）');
 ok(hC.indexOf('rankCurve') < 0, '已删除「世界排名演变」板块（rankCurve）');
-ok(hC.indexOf('cmp-radar-wrap') >= 0, '六维雷达有放大容器');
+ok(hC.indexOf('cmp-radar-wrap') >= 0, '五维雷达有放大容器');
 /* 2026-12-13：选手页重构为「首屏左信息 / 右雷达」，雷达必须在项目领域之前且只出现一次 */
 {
   const rp = hC.indexOf('player-hero-radar');
@@ -746,15 +746,15 @@ ok(hC.indexOf('cmp-radar-wrap') >= 0, '六维雷达有放大容器');
   ok((hC.match(/cmp-radar-wrap/g) || []).length === 1, '雷达只保留首屏一处，页尾不再有重复块');
 }
 ok(hC.indexOf('eloTip') < 0 && hC.length > 0, '核心数据带 infoTip');
-/* 本轮需求：各维度「计算过程」收进可展开卡片 / 雷达只和满分比 / 六维口径下无附加分明细 */
+/* 本轮需求：各维度「计算过程」收进可展开卡片 / 雷达只和满分比 / 五维口径下无附加分明细 */
 ok(/<details[^>]*dimcalc-wrap/.test(hC) && hC.indexOf('dc-process') >= 0,
   '各维度计算过程为可展开卡片，且含「过程行」（s × 权重 = 贡献）');
-ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下不再显示「附加分」明细');
+ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '五维口径下不再显示「附加分」明细');
 {
   let cmp = null;
   try { cmp = P.playerCompare ? P.playerCompare(M.ranked[0]) : null; } catch (e) { cmp = null; }
   ok(cmp && cmp.series && cmp.series.length === 1,
-    '六维雷达只画选手本人（1 条序列，不与历史第一人对比）');
+    '五维雷达只画选手本人（1 条序列，不与历史第一人对比）');
   /* 2026-12-14：radPick 曾把「下标」当维度键传给 modName → 轴名渲染成 mundefined.name */
   ok(cmp && cmp.indicators && cmp.indicators.length === 5 &&
     cmp.indicators.every(function (s) { return s && s.indexOf('undefined') < 0 && s.indexOf('.name') < 0; }),
@@ -785,13 +785,13 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
     const csrc = fs.readFileSync(path.join(ROOT, 'js/charts.js'), 'utf8');
     ok(/const padL = c > 0\.35/.test(csrc) && /const padR = c < -0\.35/.test(csrc),
       '雷达轴名按左右侧向外留白（避免文字压到多边形边线）');
-    /* 2026-12-13：不能只 merge 一次靠 ECharts 补间（radar 只补间 symbol，六边形不扩散） */
+    /* 2026-12-13：不能只 merge 一次靠 ECharts 补间（radar 只补间 symbol，五边形不扩散） */
     ok(/requestAnimationFrame\(step\)/.test(csrc) && /option\.__growMs/.test(csrc) && /option\.animation = false/.test(csrc),
       '雷达用 rAF 逐帧插值整条 series（线+面+点整体扩散，非只动点）');
     ok(/growDuration: 2000/.test(psrc), '选手页雷达扩散 2000ms');
     ok(/__ecGrowState/.test(csrc) && /growKey: 'player:'/.test(psrc),
       '雷达动画按选手 key 记录 t0（DOM 重建沿用同一进度续播，不重播也不跳终值）');
-    /* 首帧必须先落零值再 setOption：否则浏览器先合成一帧完整六边形，表现为「闪现」 */
+    /* 首帧必须先落零值再 setOption：否则浏览器先合成一帧完整五边形，表现为「闪现」 */
     ok(/option\.series\[0\]\.data = atProgress/.test(csrc) && /setOption\(option, notMerge\)/.test(csrc),
       '雷达首帧先写动画进度值再 setOption（避免闪现一帧终值）');
     /* 单人页删图例、PK 页保留 */
@@ -817,8 +817,8 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
       { max: AXm, center: ['50%', '58%'], valueLabels: true });
     ok(oC.radar.center && oC.radar.center[1] === '58%', '传入 center 后 ECharts 圆心确实下移');
     ok(t('player.cmp') === '五维雷达图' && t('player.evRadar') === '全项目雷达图' &&
-      !/六个维度|six dimensions/.test(t('player.cmp.d')),
-      '选手页两张雷达的标题已改为「五维雷达图 / 全项目雷达图」，说明文字不再写六个维度');
+      !/六维|六个维度|six.?(dimension)/.test(t('player.cmp.d')),
+      '选手页两张雷达的标题已改为「五维雷达图 / 全项目雷达图」，全站不再出现「六维」表述');
     /* 雷达筛选：区域 chip（data-radarscope）+ 项目图标多选（data-radarev），
        满分随筛选走 radarAxisMax（同样取第 10 名），点选后原地重画不重播动画 */
     const asrc = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
@@ -913,7 +913,7 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
     ok(/const M5_IDX = MOD\.indexOf\('m5'\)/.test(psrc) &&
       /const M5_FULL_N = 17/.test(psrc) &&
       /out\[M5_IDX\] = out\[M5_IDX\] \* M5_FULL_N \/ m5n/.test(psrc),
-      '六维雷达 M5 按平均型归一（所选 n 项 ×17/n），分组 Kinch 不再被压成 n/17');
+      '五维雷达 M5 按平均型归一（所选 n 项 ×17/n），分组 Kinch 不再被压成 n/17');
     /* 榜外也有分：榜单只留前 5000，成绩改从逐人成绩分片取 */
     ok(/function rrRawOf\(p, eid, tr\)/.test(psrc) && /window\.__WCA_PB/.test(psrc) &&
       /PB\.raw\(p\.id, eid\)/.test(psrc),
@@ -969,7 +969,7 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
       '过渡逐帧增量合并、满分固定（不再逐帧重建雷达组件）');
     /* 未参加的项目 → 零分（不再悄悄退回生涯分） */
     ok(/if \(!se\) return null;/.test(psrc) && /返回全 0/.test(psrc),
-      '筛到未参加的项目时雷达归零（而不是退回生涯六维分）');
+      '筛到未参加的项目时雷达归零（而不是退回生涯五维分）');
     /* 离开选手页恢复「全部项目 + 世界」 */
     ok(/P\.radarReset = function/.test(psrc) && /route !== 'player' && P\.radarReset/.test(asrc),
       '离开选手页后雷达筛选恢复全部');
@@ -1039,7 +1039,11 @@ console.log('== 选手 PK ==');
   const hp2 = tryRender('选手 PK（2 人）', function () { return P.pk(Object.assign({}, base, { pk: ids2 })); });
   ok(hp2.indexOf('pk-hero') >= 0, 'PK 概览卡容器存在（pk-hero）');
   ok((hp2.match(/class="pk-hero-card/g) || []).length === 2, '2 人 → 2 张概览卡（实得 ' + (hp2.match(/class="pk-hero-card/g) || []).length + '）');
-  ok(hp2.indexOf('pk-radar-wrap') >= 0, '六维雷达容器存在');
+  /* 2026-12-18：PK 概览卡删除头像、放大名字（截图需求）；选手选择标签的 sm 头像保留 */
+  ok(hp2.indexOf('pk-hero-av') < 0, 'PK 概览卡已删除选手头像（不再有 pk-hero-av）');
+  const cssSrc = fs.readFileSync(path.join(ROOT, 'css/style.css'), 'utf8');
+  ok(/\.pk-hero-id h3\{[^}]*font-size:22px/.test(cssSrc), 'PK 概览卡名字放大到 22px');
+  ok(hp2.indexOf('pk-radar-wrap') >= 0, '五维雷达容器存在');
   ok(hp2.indexOf('pk-charts') >= 0, '图表网格容器存在');
   ok(hp2.indexOf('pk-ach-table') >= 0, '成就对照表存在');
   ok(hp2.indexOf('pk-life') >= 0, '生涯时间线存在');
@@ -1081,11 +1085,11 @@ console.log('== 选手 PK ==');
   const e2 = decodeEc(hp2);
   ok(e2.parseBad === 0, 'PK 所有图表 data-ec 均可解析');
   ok(e2.bad === 0, 'PK 所有图表数值均为有限数（异常 ' + e2.bad + ' 个）');
-  ok(e2.byType.radar === 2, 'PK 两张雷达图存在（六维 + 全项目）');
-  /* PK 双雷达筛选接线（2026-12-14）：六维带项目图标/区域/分组，全项目带口径/区域/分组/停办 */
+  ok(e2.byType.radar === 2, 'PK 两张雷达图存在（五维 + 全项目）');
+  /* PK 双雷达筛选接线（2026-12-14）：五维带项目图标/区域/分组，全项目带口径/区域/分组/停办 */
   ok(/class="card reveal pk-radar6"/.test(hp2) && /data-radarscope=/.test(hp2) &&
     /data-radarev=/.test(hp2) && /data-radarpre=/.test(hp2) && /data-radarmulti=/.test(hp2),
-    'PK 六维雷达带 项目 / 区域 / 分组 / 多选 筛选');
+    'PK 五维雷达带 项目 / 区域 / 分组 / 多选 筛选');
   ok(/class="card reveal pk-rank-radar"/.test(hp2) && /data-rrtrack=/.test(hp2) &&
     /data-rrscope=/.test(hp2) && /data-rrgroup=/.test(hp2) && /data-rrretired=/.test(hp2),
     'PK 全项目雷达带 总计单次平均 / 世界洲国 / 分组 / 停办 筛选');
@@ -1179,18 +1183,18 @@ console.log('== 样式与事件委托：防回归静态检查 ==');
   }
 }
 
-console.log('== 评分真实性：六维总分（当前模型唯一口径） ==');
+console.log('== 评分真实性：五维总分（当前模型唯一口径） ==');
 {
   const det = M.ranked.filter(function (p) { return !p.slim; });
   ok(det.length > 0, '存在明细档选手');
-  /* 六维：有得分的选手必须带 six，且总分 t = Σ w_d · s_d */
+  /* 五维：有得分的选手必须带 six，且总分 t = Σ w_d · s_d */
   const sixP = M.ranked.filter(function (p) { return p.six; });
   if (!sixP.length) {
-    /* 样例数据没有六维分（真实六维由 etl/score/sixdim.js 产出后随 data.js 下发），此处只做结构校验 */
-    console.log('  · 本次数据无六维分（样例数据），跳过六维数值断言');
-    ok(M.ranked.every(function (p) { return !(p.overall > 0); }), '无六维分时总分一律为 0（不回退旧 esum）');
+    /* 样例数据没有五维分（真实五维由 etl/score/sixdim.js 产出后随 data.js 下发），此处只做结构校验 */
+    console.log('  · 本次数据无五维分（样例数据），跳过五维数值断言');
+    ok(M.ranked.every(function (p) { return !(p.overall > 0); }), '无五维分时总分一律为 0（不回退旧 esum）');
   } else {
-    ok(sixP.length > 0, '存在带六维分的选手（' + sixP.length + ' 人）');
+    ok(sixP.length > 0, '存在带五维分的选手（' + sixP.length + ' 人）');
     const W = (M.meta && M.meta.sixWeights) || { m1: 0.42, m2: 0.20, m3: 0.10, m4: 0.14, m5: 0.06, m6: 0.08 };
     let badT = 0, maxDiff = 0;
     sixP.forEach(function (p) {
@@ -1200,28 +1204,28 @@ console.log('== 评分真实性：六维总分（当前模型唯一口径） =='
       if (d > maxDiff) maxDiff = d;
       if (d > 0.05) badT++;
     });
-    ok(badT === 0, '六维总分 t = Σ w_d·s_d 自洽（' + sixP.length + ' 人，最大偏差 ' + maxDiff.toFixed(4) + '）');
+    ok(badT === 0, '五维总分 t = Σ w_d·s_d 自洽（' + sixP.length + ' 人，最大偏差 ' + maxDiff.toFixed(4) + '）');
     /* 2026-11-02 口径变更：主表只收前 62,000 名 + 全部纪录持有者，其余人的总分由
        build 从 sixdim_tail.tsv 写进 overall。
-       目标不变量：**不会出现「有总分却没有六维分」的纪录持有者** ——
+       目标不变量：**不会出现「有总分却没有五维分」的纪录持有者** ——
        那正是「时间轴里点得开他、历史地位排名里查无此人」的病理特征（Aron Yu 曾是 0.00）。
        例外：一条退赛项目/极小国家的 NR 本身折算下来 ≈0.000000（如 magic 的 NR），
-       M1 事实表里根本不留行，自然没有六维分 —— 这种人的总分也是 0，不算病理。 */
+       M1 事实表里根本不留行，自然没有五维分 —— 这种人的总分也是 0，不算病理。 */
     const noSixScored = M.ranked.filter(function (p) { return (p.records || []).length && !p.six && p.overall > 0; });
-    ok(noSixScored.length === 0, '没有「有总分却没有六维分」的纪录持有者（实得 ' + noSixScored.length + ' 人）');
+    ok(noSixScored.length === 0, '没有「有总分却没有五维分」的纪录持有者（实得 ' + noSixScored.length + ' 人）');
     const recNoSix = M.ranked.filter(function (p) { return (p.records || []).length && !p.six; });
-    console.log('   纪录本身得分为 0、因而无六维分的纪录持有者：' + recNoSix.length + ' 人'
+    console.log('   纪录本身得分为 0、因而无五维分的纪录持有者：' + recNoSix.length + ' 人'
       + (recNoSix.length ? '（' + recNoSix.map(function (p) { return p.id; }).join(',') + '）' : ''));
     const recInRank = M.ranked.filter(function (p) { return (p.records || []).length && p.overall > 0; }).length;
     ok(SAMPLE || recInRank > 4000,
       '纪录持有者基本都进了总榜（' + recInRank + ' 人）' + (SAMPLE ? ' [样本跳过]' : ''));
   }
-  /* 排序必须按六维总分单调不增 */
+  /* 排序必须按五维总分单调不增 */
   let mono = true;
   for (let i = 1; i < Math.min(M.ranked.length, 200); i++) {
     if (M.ranked[i].overall > M.ranked[i - 1].overall + 1e-9) { mono = false; break; }
   }
-  ok(mono, '总榜按六维总分降序排列');
+  ok(mono, '总榜按五维总分降序排列');
   ok(M.ranked.filter(function (p) { return p.yTop10 > 0; }).length > 0, '年度前 10 名次数非零');
 }
 
@@ -1263,19 +1267,19 @@ console.log('== 选手页排名数字 / 参数设置页 ==');
   ok(hM.indexOf('data-cmod') >= 0, '模块配色色块存在（点击弹出取色菜单）');
   /* 2026-11-04 晚：国家配色板块按用户要求整块删除 */
   ok(hM.indexOf('data-ccmod') < 0 && hM.indexOf('mdCountryColors') < 0, '国家配色板块已删除');
-  /* 2026-11-05（第十四轮）：六维占比改写卡片式，彻底去掉滑杆 ——
+  /* 2026-11-05（第十四轮）：五维占比改写卡片式，彻底去掉滑杆 ——
      每张卡是「色点 + 名称 + −/数字/+ + 细进度条」，另有一条堆叠总览条。 */
   ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'].forEach(function (k) {
-    ok(hM.indexOf('data-wdim="' + k + '"') >= 0, '六维占比自定义：' + k.toUpperCase() + ' 有调节入口');
-    ok(hM.indexOf('data-wstep="' + k + '"') >= 0, '六维占比可 ±1% 步进：' + k.toUpperCase());
+    ok(hM.indexOf('data-wdim="' + k + '"') >= 0, '五维占比自定义：' + k.toUpperCase() + ' 有调节入口');
+    ok(hM.indexOf('data-wstep="' + k + '"') >= 0, '五维占比可 ±1% 步进：' + k.toUpperCase());
   });
-  ok((hM.match(/class="wc-num"/g) || []).length === 6, '六维占比有 6 个数字框');
-  ok((hM.match(/class="wcard"/g) || []).length === 6, '六维占比为 3×2 卡片网格');
+  ok((hM.match(/class="wc-num"/g) || []).length === 6, '五维占比有 6 个数字框');
+  ok((hM.match(/class="wcard"/g) || []).length === 6, '五维占比为 3×2 卡片网格');
   ok((hM.match(/data-wbar="/g) || []).length === 6, '每张卡带一条细进度条');
   ok((hM.match(/data-wseg="/g) || []).length === 5, '顶部堆叠总览条分 5 段（M6 权重 0 不占段）');
-  ok(hM.indexOf('type="range"') < 0, '六维占比不再使用滑杆（用户要求去掉 range）');
+  ok(hM.indexOf('type="range"') < 0, '五维占比不再使用滑杆（用户要求去掉 range）');
   ok(hM.indexOf('id="wSum"') >= 0 && hM.indexOf('id="wReset"') >= 0 && hM.indexOf('id="wEven"') >= 0,
-    '六维占比给出合计显示 / 恢复默认 / 平均分配');
+    '五维占比给出合计显示 / 恢复默认 / 平均分配');
   /* 需求：所有颜色设置统一沉到页面最下方（在左目录 + 右章节之后） */
   const iLayout = hM.indexOf('class="md-layout"');
   ok(iLayout > 0, '参数页有两栏布局容器 md-layout');
@@ -1314,25 +1318,25 @@ console.log('== 选手页排名数字 / 参数设置页 ==');
     win.Params.set('b1', saveM1); win.Params.set('b2', saveM2);
     const diff = (before && after) ? Math.abs(before.score - after.score) : 0;
     ok(HAS_SCORE ? diff > 0.01 : true,
-      '改六维占比后总分真的重算了 (' + (before ? before.score.toFixed(2) : '-') + ' → ' + (after ? after.score.toFixed(2) : '-') + ')');
+      '改五维占比后总分真的重算了 (' + (before ? before.score.toFixed(2) : '-') + ' → ' + (after ? after.score.toFixed(2) : '-') + ')');
   }
 }
 
-console.log('== 六维加权贡献（逐项代入） ==');
-ok(hC.indexOf('exp-v3-mod') >= 0 || hC.indexOf('breakdown-table') >= 0, '有六维贡献明细表');
-ok(hC.indexOf('六维') >= 0 || (M.meta && M.meta.sixNames), '页面/数据带六维名称');
-ok(M.meta && M.meta.sixWeights && M.meta.sixWeights.m1 > 0, 'meta 下发六维权重 sixWeights');
+console.log('== 五维加权贡献（逐项代入） ==');
+ok(hC.indexOf('exp-v3-mod') >= 0 || hC.indexOf('breakdown-table') >= 0, '有五维贡献明细表');
+ok(hC.indexOf('五维') >= 0 || (M.meta && M.meta.sixNames), '页面/数据带五维名称');
+ok(M.meta && M.meta.sixWeights && M.meta.sixWeights.m1 > 0, 'meta 下发五维权重 sixWeights');
 {
-  /* 2026-11-05：默认六维占比改为 42:20:10:14:6:8（M1..M6，Σ=1）。
+  /* 2026-11-05：默认五维占比改为 42:20:10:14:6:8（M1..M6，Σ=1）。
      必须同时校验 params.js 的 DEFAULTS 与 ETL 下发的 meta.sixWeights ——
      只改一边会让 p.six.t（ETL 预置）与页面按当前权重实时重算的总分对不上，
-     榜单 / 选手页 / 六维分数细则出现两套分数且不报错。 */
+     榜单 / 选手页 / 五维分数细则出现两套分数且不报错。 */
   const WANT = { m1: 0.47, m2: 0.28, m3: 0.06, m4: 0.13, m5: 0.06, m6: 0 };
   const WK = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'];
   const dw = (global.Params && global.Params.defaults) || {};
   const got = ['b1', 'b2', 'b3', 'b4', 'b5', 'b6'].map((k) => Number(dw[k]));
   ok(got.every((v, i) => Math.abs(v - WANT[WK[i]]) < 1e-9),
-    '默认六维占比 = 47:28:6:13:6:0（Σ=' + got.reduce((a, b) => a + b, 0).toFixed(2) + '）');
+    '默认五维占比 = 47:28:6:13:6:0（Σ=' + got.reduce((a, b) => a + b, 0).toFixed(2) + '）');
   const mw = M.meta && M.meta.sixWeights;
   if (mw) {
     ok(WK.every((k) => Math.abs(Number(mw[k]) - WANT[k]) < 1e-9),
@@ -1340,33 +1344,33 @@ ok(M.meta && M.meta.sixWeights && M.meta.sixWeights.m1 > 0, 'meta 下发六维�
   } else {
     console.log('  · 本次数据无 meta.sixWeights，跳过交付层权重核对');
   }
-  /* 六维分数细则：每位选手的单维分数统一加粗，当前排序列仍更重 */
+  /* 五维分数细则：每位选手的单维分数统一加粗，当前排序列仍更重 */
   const css = fs.readFileSync(path.join(ROOT, 'css/style.css'), 'utf8');
   ok(/\.sd-num\{[^}]*font-weight:700/.test(css) && /\.sd-off\{[^}]*font-weight:700/.test(css) &&
     /\.sd-cur\.sd-num\{font-weight:800\}/.test(css),
-    '六维分数细则单维分数加粗、当前排序列更重');
+    '五维分数细则单维分数加粗、当前排序列更重');
   const sixSrc = fs.readFileSync(path.join(ROOT, 'js/pages-sixdim.js'), 'utf8');
   /* 2026-11-29：姓名改成链接，仍不加粗（.sd-nm a 只给颜色，不给字重） */
   ok(/\.sd-nm\{font-weight:400/.test(css) && !/class="sd-nm tl"><b>/.test(sixSrc) &&
     /class="sd-nm tl"><a class="linkish"/.test(sixSrc) && !/\.sd-nm a\{[^}]*font-weight/.test(css),
-    '六维分数细则选手名字不加粗（只有分数列加粗）');
+    '五维分数细则选手名字不加粗（只有分数列加粗）');
 }
-ok(M.meta && M.meta.sixNames && Object.keys(M.meta.sixNames).length === 6, 'meta 下发六维名称 sixNames');
-/* 两个人数必须分开：sixAll = 六维引擎算过分的全量人数（sixdim_tail.tsv），
+ok(M.meta && M.meta.sixNames && Object.keys(M.meta.sixNames).length === 6, 'meta 下发五维名称 sixNames');
+/* 两个人数必须分开：sixAll = 五维引擎算过分的全量人数（sixdim_tail.tsv），
    ranked = data.js 实际下发、榜单可翻页的人数。合成一个数会让人误以为另外 24 万人没被评分。 */
-ok(M.meta && M.meta.sixAll > 0, 'meta 下发六维全量评分人数 sixAll: ' + (M.meta && M.meta.sixAll));
+ok(M.meta && M.meta.sixAll > 0, 'meta 下发五维全量评分人数 sixAll: ' + (M.meta && M.meta.sixAll));
 ok(M.meta && M.meta.sixAll >= M.ranked.length,
   'sixAll（全量评分）不小于 ranked（本页承载）: ' + (M.meta && M.meta.sixAll) + ' ≥ ' + M.ranked.length);
 {
   const pl = M.ranked[0];
   if (!pl.six) {
-    console.log('  · 本次数据无六维分（样例数据），跳过榜首六维代入校验');
+    console.log('  · 本次数据无五维分（样例数据），跳过榜首五维代入校验');
   } else {
-    ok(!!pl.six, '榜首选手带六维分');
+    ok(!!pl.six, '榜首选手带五维分');
     let s = 0;
     const W2 = M.meta.sixWeights;
     ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'].forEach(function (k) { s += (W2[k] || 0) * (pl.six[k] || 0); });
-    ok(Math.abs(s - pl.six.t) < 0.05, '榜首六维加权求和自洽 (' + s.toFixed(2) + ' vs ' + pl.six.t + ')');
+    ok(Math.abs(s - pl.six.t) < 0.05, '榜首五维加权求和自洽 (' + s.toFixed(2) + ' vs ' + pl.six.t + ')');
   }
   /* 旧七模块必须彻底停用：页面上不再出现 M7 / Elo 对战 */
   ok(hC.indexOf('elo对战') < 0 && hC.indexOf('Elo 峰值') < 0 && hC.indexOf('mc-card') < 0,
@@ -1384,7 +1388,7 @@ ok(!/class="cov-rank">#\d+</.test(hC), '项目排名不再使用「#56」格式'
 
 const hD = tryRender('展开详情', () => P.expandBody(M.ranked[0], base));
 ok(hD.indexOf('exp-v3') >= 0, '展开详情为重构后的三层布局 (v3)');
-ok(hD.indexOf('exp-v3-mod') >= 0, '展开详情含六维贡献条');
+ok(hD.indexOf('exp-v3-mod') >= 0, '展开详情含五维贡献条');
 ok(hD.indexOf('exp-v3-chip') >= 0, '展开详情含成绩速览胶囊');
 /* 本轮需求：下拉详情里姓名与国旗竖向对齐、WCA ID 紧跟姓名；「保持xx年xx月」改名为「最长纪录保持」 */
 ok(hD.indexOf('exp-v3-nameline') >= 0 && hD.indexOf('exp-v3-name') >= 0 &&
@@ -2086,7 +2090,7 @@ console.log('== 默认值：停办项目计入 / 竞速图速率 ==');
   {
     /* ---- 2026-11-04：M2 领奖台必须真的按「单次 / 平均」拆轨 ----
        历史上 sixdim.js 的 --track 完全跳过 M2（事实表没有轨道列），三档 s2 逐人相等，
-       于是「六维筛选 = M2」时顶部成绩口径点了没反应。断言分两层：
+       于是「五维筛选 = M2」时顶部成绩口径点了没反应。断言分两层：
        源码层（CI 8 人样本也适用）+ 交付表层（按 pid 对齐，不能按行号比）。 */
     const sixSrc = fs.readFileSync(path.join(ROOT, 'etl/score/sixdim.js'), 'utf8');
     const sySrc = fs.readFileSync(path.join(ROOT, 'etl/score/sixyear.js'), 'utf8');
@@ -2288,7 +2292,7 @@ console.log('== 时间轴绘制（桩 echarts，验证 setOption 真的被调用
       ok(!!(o1.series && o1.series[0] && (o1.series[0].data || []).length > 0),
         '竞速图首系列有数据点（实得 ' + ((o1.series && o1.series[0] && (o1.series[0].data || []).length) || 0) + '）');
     } else {
-      console.log('  · 本次数据无六维分（样例数据），跳过竞速图数据点断言');
+      console.log('  · 本次数据无五维分（样例数据），跳过竞速图数据点断言');
     }
     ok(b1.innerHTML === '', '竞速图绘制成功，容器里没有失败提示');
 
@@ -2351,13 +2355,13 @@ console.log('== 时间轴绘制（桩 echarts，验证 setOption 真的被调用
   ok(Calc.isoNorm('Taiwan') === 'TW' && Calc.isoNorm('Chinese Taipei') === 'TW',
     '中文 / 英文两种写法都能归一到 TW（不破坏既有选手的国家识别）');
 
-  /* 配色表：六维与项目两套调色板都要存在且互不相同 */
+  /* 配色表：五维与项目两套调色板都要存在且互不相同 */
   const css = fs.readFileSync(path.join(ROOT, 'css/style.css'), 'utf8');
   const mCols = (css.match(/--m[1-6]:#[0-9a-f]{6}/g) || []);
-  ok(mCols.length >= 12, '六维配色在浅/深两个主题都定义了（实得 ' + mCols.length + ' 条）');
+  ok(mCols.length >= 12, '五维配色在浅/深两个主题都定义了（实得 ' + mCols.length + ' 条）');
   ok(/-{2}m3:#ffa838/.test(css) && /-{2}m3:#ffcb93/.test(css), 'M3 浅色 / 深色同色相取深亮两档');
   /* 「偏亮」是被明确要求过的设计方向（2026-10-31：上一版偏灰的橄榄 / 藕紫被判定「太暗」）。
-     浅色主题的六维色对白底只能落在 2–4:1，一旦有人又整体调暗（最低亮度掉到 0.2 以下）
+     浅色主题的五维色对白底只能落在 2–4:1，一旦有人又整体调暗（最低亮度掉到 0.2 以下）
      或者亮到发白（>0.5，白底上就看不见了），这里会挡住。 */
   const SIX = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'].map((k) => P.util.sixHex(k));
   const lumOf = (hx) => {
@@ -2366,13 +2370,13 @@ console.log('== 时间轴绘制（桩 echarts，验证 setOption 真的被调用
   };
   const minLum = Math.min(...SIX.map(lumOf)), maxLum = Math.max(...SIX.map(lumOf));
   ok(minLum >= 0.20 && maxLum <= 0.52,
-    '六维配色保持「偏亮」但可读（亮度 ' + minLum.toFixed(3) + '–' + maxLum.toFixed(3) + '，约 2–4:1 对比档）');
+    '五维配色保持「偏亮」但可读（亮度 ' + minLum.toFixed(3) + '–' + maxLum.toFixed(3) + '，约 2–4:1 对比档）');
   ok(css.indexOf('.fi.fi-tw') >= 0, '中华台北旗帜覆盖规则存在（.fi.fi-tw 权重高于自动生成的 fi-tw）');
   const evPal = P.util.evColor(0) + '|' + P.util.evColor(1) + '|' + P.util.evColor(20);
   ok(/^#[0-9a-f]{6}\|#[0-9a-f]{6}\|#[0-9a-f]{6}$/.test(evPal), '项目配色取色函数返回十六进制（实得 ' + evPal + '）');
   ok(P.util.evColor(0) !== P.util.evColor(1), '相邻两个项目不会拿到同一个颜色');
   const sixHex = P.util.sixHex('m1');
-  ok(/^#[0-9a-f]{6}$/.test(sixHex), '六维色的 canvas 版本是真实色值（实得 ' + sixHex + '）');
+  ok(/^#[0-9a-f]{6}$/.test(sixHex), '五维色的 canvas 版本是真实色值（实得 ' + sixHex + '）');
 
   /* ---- 名字乱码（U+FFFD）回归 ----
      旧代码：openEntry 返回 unzip 子进程的原始 Buffer stdout，管道按 64KB 任意边界切块，
@@ -2534,10 +2538,10 @@ console.log('== 登顶时长 ==');
   }
 }
 
-/* ============ 六维分数细则（参数设置子页面）回归 ============
-   两个历史 bug：① 默认「六维总分」视图表头 9 列、表体 15 列；
+/* ============ 五维分数细则（参数设置子页面）回归 ============
+   两个历史 bug：① 默认「五维总分」视图表头 9 列、表体 15 列；
    ② .bar 绝对定位但 <td> 不是定位上下文，色条堆在表格外。 */
-console.log('== 六维分数细则子页面 ==');
+console.log('== 五维分数细则子页面 ==');
 if (P.sixdimTableHtml) {
   const l = P.sixdimLabels();
   /* M6 是权重 0 的空槽，已从表格列中移除（启用新维时再加回来）。 */
@@ -2568,7 +2572,7 @@ if (P.sixdimTableHtml) {
     DIMS_ALL.forEach(function (d) {
       ok(r.body.indexOf('var(--' + d.toLowerCase() + ')') >= 0, dim + ' 视图的 ' + d + ' 数字用该维主色');
     });
-    ok(r.body.indexOf('var(--accent)') >= 0, dim + ' 视图的六维总分数字用强调色');
+    ok(r.body.indexOf('var(--accent)') >= 0, dim + ' 视图的五维总分数字用强调色');
     /* WCA ID 独立列 + 姓名可点击进选手主页 */
     ok(r.head.indexOf('<th scope="col" class="sd-id tl">WCA ID</th>') >= 0, dim + ' 视图表头有独立的 WCA ID 列');
     ok(/<td class="sd-nm tl"><a class="linkish" href="#\/player\/2009ZEMD01">Feliks<\/a><\/td><td class="sd-id tl">2009ZEMD01<\/td>/.test(r.body),
@@ -2602,10 +2606,10 @@ if (P.sixdimTableHtml) {
   ok(r.matched === 1 && r.rows === 1, '性别筛选生效（女 = 1 人）');
   const r2 = P.sixdimTableHtml(fake, { dim: 'total', g: 'all', q: 'park', page: 1, per: 20 }, l);
   ok(r2.matched === 1, '姓名 / WCA ID 搜索生效');
-  const hPage = tryRender('六维分数细则子页面', () => P.sixdim(Object.assign({}, base)));
+  const hPage = tryRender('五维分数细则子页面', () => P.sixdim(Object.assign({}, base)));
   ok(hPage.indexOf('id="sdRoot"') >= 0, '子页面含懒加载容器 #sdRoot');
   ok(hPage.indexOf('id="sdHead"') >= 0 && hPage.indexOf('id="sdBody"') >= 0, '子页面含表头 / 表体容器');
-  ok(hPage.indexOf('六维实验榜') < 0 && hPage.indexOf('六维分数细则') >= 0, '子页面使用新名称「六维分数细则」');
+  ok(hPage.indexOf('五维实验榜') < 0 && hPage.indexOf('五维分数细则') >= 0, '子页面使用新名称「五维分数细则」');
   /* ===== 细则页数据自洽：Σ w_d·M_d 必须等于 t =====
      2026-11-29 修复：这张表原先写的是各维**原始值**（Feliks 的 M1 是 38.72），
      无法加权、也无法和其他维横向比较，最大偏差 1925.92 分。 */
@@ -2630,8 +2634,8 @@ if (P.sixdimTableHtml) {
     }
   }
   const hDoc = tryRender('参数设置页（二级导航）', () => P.model(Object.assign({}, base)));
-  ok(hDoc.indexOf('#/model/sixdim') >= 0, '参数设置页可进入六维分数细则子页面');
-  ok(t('sd.title') === '六维分数细则', 'i18n 中文名已改为「六维分数细则」');
+  ok(hDoc.indexOf('#/model/sixdim') >= 0, '参数设置页可进入五维分数细则子页面');
+  ok(t('sd.title') === '五维分数细则', 'i18n 中文名已改为「五维分数细则」');
 
   /* ===== 2026-11-30 算例第三版：总览只留加权合成；逐维算例拆到 M1–M6 各章；
      全部 17 现役 + 1 停办逐项展开（不合并「其余 N」）；权重/敏感/口径三章各挂具体计算。
@@ -2990,7 +2994,7 @@ if (P.sixdimTableHtml) {
     /window\.removeEventListener\('mouseup', onUp\)/.test(e7),
     '泳道缩放的 window 监听在重绑前解绑，不再随进出时间轴累积');
   ok(/if \(!root\.isConnected\) return;/.test(s7),
-    '六维细则懒加载不往已脱离文档的旧节点写表');
+    '五维细则懒加载不往已脱离文档的旧节点写表');
 
   /* ⑤ 系统级 reduced-motion + 375px 横向溢出 */
   const rm7 = (css7.match(/@media \(prefers-reduced-motion:reduce\)\s*\{([\s\S]*?)\n\}/) || ['', ''])[1];
@@ -3099,7 +3103,7 @@ if (P.sixdimTableHtml) {
   ok(/function whenIdle\(/.test(boot) &&
     /whenIdle\(function \(\) \{ loadCols\(\); \}, 400\)/.test(boot) &&
     /whenIdle\(function \(\) \{ loadSixEv\(\); \}, 2200\)/.test(boot),
-    '列增量 / 逐项目六维退到首屏渲染之后按优先级排队');
+    '列增量 / 逐项目五维退到首屏渲染之后按优先级排队');
   ok(/function routeNeedsDetail\(/.test(boot) &&
     /whenIdle\(function \(\) \{ loadDetail\(\); \}, 2500\)/.test(boot),
     '明细分片不再插队：选手页/趣味统计立即取，其余空闲再取');
@@ -3156,7 +3160,7 @@ if (P.sixdimTableHtml) {
   ok(/@property --text-3\{[^}]*initial-value:#5c6875\}/.test(css8) &&
     /cssVar\('--text-3', '#5c6875'\)/.test(c8) &&
     /\[k\] \|\| '#5c6875'/.test(core8),
-    '@property 初值 / canvas 兜底 / 六维灰兜底与 :root 同步，切主题不会出现两套灰');
+    '@property 初值 / canvas 兜底 / 五维灰兜底与 :root 同步，切主题不会出现两套灰');
   ok(/\.ms-pop\{[^}]*z-index:80/.test(css8) && /\.ms-toast\{[^}]*z-index:81/.test(css8) &&
     /\.topbar\{[^}]*z-index:60/.test(css8),
     '重大事件浮层 80/81 高于 sticky 顶栏 60（滚动经过顶栏不再被毛玻璃压住）');
@@ -3237,7 +3241,7 @@ if (P.sixdimTableHtml) {
 /* ---------- WCP1 列式定点编码（2026-11-12 第二十七轮） ----------
    把 data.js 核心档从「行式 JSON 数组字面量」换成「列式定点紧凑字面量」，
    零解码循环（展开在 __wcpExpand 内完成，V8 对纯数组字面量走常量快路径）。
-   定点覆盖 m / pk / 六维分列 / sixEv / yearly，yearly 的 14.760000000000002 这类
+   定点覆盖 m / pk / 五维分列 / sixEv / yearly，yearly 的 14.760000000000002 这类
    浮点长尾 token（曾占 core 约 23% 字节）全部变成短整数。
    验证：编码器存在、build.js 真正改用它产 var COLS、往返无损、真核已落地。 */
 console.log('== WCP1 列式定点编码 ==');
@@ -3255,7 +3259,7 @@ console.log('== WCP1 列式定点编码 ==');
   /* 往返无损：用内置 50 人夹具跑 WCP 编码→展开，断言 mismatch=0 */
   const out = child_process.execFileSync(process.execPath,
     ['etl/wcp.js', 'etl/wcp_fixture.json'], { encoding: 'utf8' });
-  ok(/mismatch=0/.test(out), 'WCP 编码→展开逐值无损（含 null / 浮点尾数 / 六维分）');
+  ok(/mismatch=0/.test(out), 'WCP 编码→展开逐值无损（含 null / 浮点尾数 / 五维分）');
   const gm = /gzip\s+[\d.]+MB → [\d.]+MB \((-?\d+\.\d)%\)/.exec(out);
   ok(gm && parseFloat(gm[1]) <= -15,
     'WCP 夹具 gzip 收益 ≥ 15%（实测 ' + (gm ? gm[1] + '%' : '解析失败') + '）');
@@ -3352,7 +3356,7 @@ console.log('== sixEv 分片（首屏再砍 36%）==');
       }
     }
     ok(n > 1000 && bad === 0 && worstRel < 0.01,
-      'ids/vals 无错位：Σ per-event 六维 = 全局维度分（比对 ' + n + ' 人，最大相对偏差 ' + (worstRel * 100).toFixed(3) + '%）');
+      'ids/vals 无错位：Σ per-event 五维 = 全局维度分（比对 ' + n + ' 人，最大相对偏差 ' + (worstRel * 100).toFixed(3) + '%）');
     /* 合并前后的榜单等价性：把分片按 boot 的规则挂回去，按项目筛选的结果必须仍是「有分的人」
        —— 若分片串行错位，333 的命中人数会明显偏离历史值。 */
     let hit333 = 0;

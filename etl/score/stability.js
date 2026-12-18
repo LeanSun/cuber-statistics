@@ -236,6 +236,6 @@ function trimRms(v) {
     for (let i = 1; i < t.length; i++) { const p = t[i].split('\t')[0]; if (p) pool.add(p); }
   } catch (e) { }
   let hit = 0; for (const c of career) if (pool.has(c.pid)) hit++;
-  console.log(`六维池覆盖 ${hit} / ${pool.size} = ${(100 * hit / (pool.size || 1)).toFixed(1)}%`);
+  console.log(`五维池覆盖 ${hit} / ${pool.size} = ${(100 * hit / (pool.size || 1)).toFixed(1)}%`);
   console.log('σ_z 分位 p10/p50/p90 = ' + [0.1, 0.5, 0.9].map((p) => career[Math.floor(career.length * p)].sigma.toFixed(3)).join(' / '));
 })();

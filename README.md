@@ -1,8 +1,8 @@
 # Cuber Statistics · 魔方历史最伟大选手（GOAT）评分系统
 
-基于 **WCA 官方成绩导出** 的 **六维加权评分模型**，回答一个问题：**谁是魔方历史上最伟大的选手？**
+基于 **WCA 官方成绩导出** 的 **五维加权评分模型**，回答一个问题：**谁是魔方历史上最伟大的选手？**
 
-六个维度各回答一个不同的问题，先各自独立算分、按榜首归一，再加权求和：
+五个维度各回答一个不同的问题，先各自独立算分、按榜首归一，再加权求和：
 
 | 维度 | 名称 | 回答什么 | 权重 |
 |---|---|---|---|
@@ -13,7 +13,7 @@
 | M5 | 当前水平 | 严格 Kinch：k = min(100, 100×WR/PB)，17 项一轨 | 6% |
 | M6 | 待定 | 预留空槽，权重 0，暂不计分 | 0% |
 
-总分 `t = Σ_d w_d · s_d`，维度分 `s_d` 映射到站点刻度 `FULL = 1000`（其余五维按榜首归一，M5 用当前水平（Kinch）绝对刻度，整维满分同为 1000）。
+总分 `t = Σ_d w_d · s_d`，维度分 `s_d` 映射到站点刻度 `FULL = 1000`（其余四维按榜首归一，M5 用当前水平（Kinch）绝对刻度，整维满分同为 1000）。
 
 > **名义权重 ≠ 实际贡献**：M5 几乎全员有分，而 M1 上 98% 的选手是 0 分，
 > 因此各维对全站总分的实际贡献与名义权重差别很大（Top100 又与全站不同）。
@@ -36,7 +36,7 @@
 > 早期实现取「sub_id 最大」那行，导致 352 人的现籍取反 —— 例如喻韬 `2012YUTA01`
 > （sub1=Ireland, sub2=China）被当成中国、熊锐明 `2015XION03`（sub1=Canada, sub2=China）
 > 被当成中国，整份档案的国旗 / 地区排名 / 国家实力榜人数全部挂错国家。
-> **国家总分榜同样按历史国籍拆分**（2026-11-02）：六维总分对事实行是线性的，
+> **国家总分榜同样按历史国籍拆分**（2026-11-02）：五维总分对事实行是线性的，
 > 按每条得分「发生年份所代表的国家」分组求和即可精确拆分（Σ 各国 ≡ 个人总分，
 > 实测最大相对偏差 0.0000%），不再把换籍选手的全部得分堆到新国家头上。
 > 时间线由 `etl/score/nat_seg.js` 扫 `results.tsv` 生成（`etl/score/nat_seg.tsv`，
@@ -67,25 +67,25 @@ cuber-statistics/
 │  ├─ boot.js            非阻塞启动器：流式取数 → 按序挂载 → 后台补明细 → 注册 SW
 │  ├─ calc.js            共享评分/聚合层（浏览器与 ETL 共用）：Calc.assemble → window.MOCK
 │  ├─ i18n.js            中英文语言包
-│  ├─ params.js          可配置参数（六维权重）
+│  ├─ params.js          可配置参数（五维权重）
 │  ├─ groups.js          自定义项目分组（localStorage 持久化）
 │  ├─ mock.js            演示数据生成器（仅 ?demo=1 时加载，绝不静默覆盖真实数据）
 │  ├─ data.js            主包：全部可排名选手的紧凑档 + CFG（由 etl/build.js 生成）
 │  ├─ data_detail.js     明细分片：顶尖选手的纪录 / 领奖台明细（首屏后后台补入）
 │  ├─ roster.js          长尾名册（输入搜索时才懒加载）
-│  ├─ sixdim_data.js     六维分数细则数据（子页面按需懒加载）
+│  ├─ sixdim_data.js     五维分数细则数据（子页面按需懒加载）
 │  ├─ icons.js           内联 SVG 图标（WCA 项目图标 + 界面图标）
 │  ├─ charts.js          ECharts 封装（主题取色 / 自适应 / 动画）
 │  ├─ pages-core.js      首页 · 综合总榜
 │  ├─ pages-player.js    选手主页 · 选手 PK
 │  ├─ pages-extra.js     动态可视化 · 趣味统计 · 评分原理说明
-│  ├─ pages-sixdim.js    六维分数细则（参数设置子页面；数据表按需懒加载）
+│  ├─ pages-sixdim.js    五维分数细则（参数设置子页面；数据表按需懒加载）
 │  └─ app.js             路由 / 状态 / 主题 / 语言 / 事件 / 数据模式切换
 ├─ etl/                  WCA 导出 → 清洗 → js/data.js + js/data_detail.js
 │  ├─ build.js           数据主构建（样本/诊断构建 --no-roster 自动回退单文件）
 │  ├─ build_seo.py       由当周数据生成 seo/*.html + sitemap.xml + favicon.ico
 │  ├─ check_static.js    静态体检：i18n 对齐 / 体积预算 / 表头语义 / SEO 产物
-│  └─ score/             六维模型交付链：脚本 + 交付表 + 各维当前定稿文档
+│  └─ score/             五维模型交付链：脚本 + 交付表 + 各维当前定稿文档
 └─ .github/workflows/    CI 冒烟 + 每周 WCA 数据重建
 ```
 
@@ -124,7 +124,7 @@ python3 -m http.server 8751 --bind 127.0.0.1
 数据管道全部在 `etl/` 目录，详见 [`etl/README.md`](etl/README.md)。要点：
 
 ```bash
-# 1. 六维分数（需要先跑一次；产出 etl/score/sixdim_site.tsv，已随仓库入库）
+# 1. 五维分数（需要先跑一次；产出 etl/score/sixdim_site.tsv，已随仓库入库）
 node etl/score/sixdim.js --out etl/score/sixdim_site.tsv
 
 # 2. 用官方 v2 导出构建站点数据（约 364MB tsv.zip，或在已解压目录上运行）
@@ -135,7 +135,7 @@ node etl/build.js --zip WCA_export_v2_*.tsv.zip \
 ```
 
 - 评分/聚合逻辑在 `js/calc.js`，浏览器与 ETL 共用，保证两套数据形状一致。
-- 六维分由 `etl/score/` 下的各维脚本离线算出，`build.js` 读取 `sixdim_site.tsv` 注入 `p.six`；
+- 五维分由 `etl/score/` 下的各维脚本离线算出，`build.js` 读取 `sixdim_site.tsv` 注入 `p.six`；
   **缺失该文件时全站总分为 0**（不会静默回退旧模型）。
 - `--detail-max 2500`：带逐条纪录 / 领奖台明细的选手数；`--slim-max 60000`：写进
   `js/data.js` 的选手数（其余进 `js/roster.js` 懒加载）。
@@ -163,4 +163,4 @@ node etl/build.js --zip WCA_export_v2_*.tsv.zip \
    `https://www.worldcubeassociation.org/api/v0/export/public` 取最新 `tsv_url`，
    下载后重跑 `etl/build.js`，仅将聚合后的 `js/data.js` 提交回仓库。也可在
    Actions 页面手动 `Run workflow` 并指定 `--detail-max` / `--slim-max`。
-5. CI（`.github/workflows/ci.yml`）会校验六维交付表存在、总分自洽且无旧模型回退。
+5. CI（`.github/workflows/ci.yml`）会校验五维交付表存在、总分自洽且无旧模型回退。

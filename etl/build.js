@@ -28,8 +28,8 @@ const Calc = require('../js/calc.js');
 const WCP = require('./wcp.js');
 const ROOT = path.resolve(__dirname, '..');
 
-/* ---------- 六维分数（当前模型，etl/score/sixdim.js 产出）----------
-   站点总分自此 = 六维总分（Σ 维度权重 × 维度分），取代旧的 Σ(单项分×项目权重)。
+/* ---------- 五维分数（当前模型，etl/score/sixdim.js 产出）----------
+   站点总分自此 = 五维总分（Σ 维度权重 × 维度分），取代旧的 Σ(单项分×项目权重)。
    维度分 s_d 满足恒等：Σ_d w_d × s_d = 总分（引擎侧已逐人校验，21,363 人 0 例不符）。
    sixdim_site.tsv 缺失时打印告警并留在旧口径，便于排查而非静默出错。 */
 const SIX_W = { m1: 0.47, m2: 0.28, m3: 0.06, m4: 0.13, m5: 0.06, m6: 0 };
@@ -43,10 +43,10 @@ const SIX = new Map();
     const c = lines[i].split('\t');
     SIX.set(c[0], { m1: +c[1], m2: +c[2], m3: +c[3], m4: +c[4], m5: +c[5], m6: +c[6], t: +c[7] });
   }
-  console.log('六维分数载入:', SIX.size, '人');
+  console.log('五维分数载入:', SIX.size, '人');
 })();
 
-/* ---------- 六维「年度曲线」（sixyear.tsv，etl/score/sixyear.js 产出）----------
+/* ---------- 五维「年度曲线」（sixyear.tsv，etl/score/sixyear.js 产出）----------
    每个维度各自的年度演进（占本人该维最终分的千分比），供图表可视化页的「维度」
    筛选使用 —— 旧实现拿 p.yearly（领奖台 + 纪录次数）当所有维度的进度曲线，
    于是「统治力」在首次参赛前就冒出来、「纪录比」2003 年就有一整屏当代选手。
@@ -67,7 +67,7 @@ const SIXY = new Map();      // pid → { m1:'2009:0,2010:82', ..., m2s, m2a }
     for (let k = 1; k <= YK.length; k++) { if (c[k]) { o[YK[k - 1]] = c[k]; any = true; } }
     if (any) SIXY.set(c[0], o);
   }
-  console.log('六维年度曲线载入:', SIXY.size, '人');
+  console.log('五维年度曲线载入:', SIXY.size, '人');
 })();
 
 /* ---------- 全量总分轻表（sixdim_tail.tsv）----------
@@ -90,7 +90,7 @@ const TAILT = new Map();
   console.log('全量总分轻表载入:', TAILT.size, '人');
 })();
 
-/* ---------- 按项目分解的六维分（项目筛选后重排用）----------
+/* ---------- 按项目分解的五维分（项目筛选后重排用）----------
    同一归一分母，满足 Σ_ev s_d[ev] ≡ s_d、Σ_ev t_ev ≡ t：
    全项目求和可精确复原全站分，单项目/多项目筛选则直接对所选项目求和。
    没有这张表时前端退回「全站分 + 命中折减」，不会静默出错。 */
@@ -103,7 +103,7 @@ const SIXEV = new Map();
   let lines = null;
   if (fs.existsSync(f)) lines = fs.readFileSync(f, 'utf8').trim().split('\n');
   else if (fs.existsSync(gz)) lines = zlib.gunzipSync(fs.readFileSync(gz)).toString('utf8').trim().split('\n');
-  else { console.warn('⚠ 未找到 ' + f + '(.gz) —— 项目筛选将退回全站六维分；请先跑 etl/score/sixdim.js'); return; }
+  else { console.warn('⚠ 未找到 ' + f + '(.gz) —— 项目筛选将退回全站五维分；请先跑 etl/score/sixdim.js'); return; }
   for (let i = 1; i < lines.length; i++) {
     const c = lines[i].split('\t');
     const arr = [+c[2], +c[3], +c[4], +c[5], +c[6], +c[7], +c[8]];
@@ -111,7 +111,7 @@ const SIXEV = new Map();
     if (!m) { m = {}; SIXEV.set(c[0], m); }
     m[c[1]] = arr;
   }
-  console.log('按项目六维分载入:', SIXEV.size, '人 /', (lines.length - 1), '条 选手×项目');
+  console.log('按项目五维分载入:', SIXEV.size, '人 /', (lines.length - 1), '条 选手×项目');
 })();
 
 /* ---------- 「在位时长」（M4 统治力引擎产物）----------
@@ -136,7 +136,7 @@ const M4SEATS = new Map();
    国家榜的「总分」原本是 Σ 选手总分、按**当前国籍**一人只计一次。换籍选手
    （如 2012YUTA01 喻韬：代表爱尔兰刷了 19 条 NR，2024 年后转为中国籍）的全部
    得分会堆到新国家头上，与纪录归属口径不一致。
-   六维引擎已经把每位换籍选手的总分按其代表国精确拆开（Σ 国 ≡ 选手总分，
+   五维引擎已经把每位换籍选手的总分按其代表国精确拆开（Σ 国 ≡ 选手总分，
    实测最大相对偏差 0.0000%），这里只是把它随包下发；前端 calc.js 组装国家榜时
    优先用拆分值，没有拆分记录的人照旧计入当前国籍。 */
 const NATSPLIT = {};
@@ -155,10 +155,10 @@ const NATSPLIT = {};
   console.log('换籍总分拆分载入:', n, '人 /', n ? Object.values(NATSPLIT).reduce((a, o) => a + Object.keys(o).length, 0) : 0, '段');
 })();
 
-/* ---------- 单次 / 平均 两套六维向量（成绩口径切换用）----------
-   与 SIX 同源（六维引擎按 track=single|avg|both 各跑一遍），结构一致 {m1..m6,t}。
+/* ---------- 单次 / 平均 两套五维向量（成绩口径切换用）----------
+   与 SIX 同源（五维引擎按 track=single|avg|both 各跑一遍），结构一致 {m1..m6,t}。
    仅下发「全局」向量，不下发按项目的 sixEv 三份（data.js 已 ~60MB，三倍会严重膨胀）；
-   项目筛选下的六维重排仍用合并 sixEv，单次/平均只切换全局总分档，符合用户诉求。 */
+   项目筛选下的五维重排仍用合并 sixEv，单次/平均只切换全局总分档，符合用户诉求。 */
 function loadSixTrack(fname, tag) {
   const m = new Map();
   const f = path.join(__dirname, 'score', fname);
@@ -168,7 +168,7 @@ function loadSixTrack(fname, tag) {
     const c = lines[i].split('\t');
     m.set(c[0], { m1: +c[1], m2: +c[2], m3: +c[3], m4: +c[4], m5: +c[5], m6: +c[6], t: +c[7] });
   }
-  console.log('六维分数（' + tag + '）载入:', m.size, '人');
+  console.log('五维分数（' + tag + '）载入:', m.size, '人');
   return m;
 }
 const SIX_S = loadSixTrack('sixdim_site_single.tsv', 'single');
@@ -206,10 +206,10 @@ const NO_ROSTER = argv.indexOf('--no-roster') >= 0;
    另写 data_detail.js，由 js/boot.js 在首屏可交互后后台补入。
    样本 / 诊断构建（--no-roster）不产出分片，避免往工作区丢临时大文件。 */
 const DETAIL_OUT = arg('--detail-out', path.join(path.dirname(OUT), 'data_detail.js'));
-/* 列增量分片：首屏用不到的重列（六维年度曲线 / 项目名次 / 原始统计计数）
+/* 列增量分片：首屏用不到的重列（五维年度曲线 / 项目名次 / 原始统计计数）
    从 core 主包抽出来单独写，由 boot.js 在首屏渲染的同时并行取回、按 id 原地合并。 */
 const COLS_OUT = arg('--cols-out', path.join(path.dirname(OUT), 'data_cols.js'));
-/* 逐项目六维分解分片：sixEv 一个人就占 core 载荷的一半（实测 49.5%），
+/* 逐项目五维分解分片：sixEv 一个人就占 core 载荷的一半（实测 49.5%），
    却只有「按项目筛选」时才用得上。抽成 data_sixev.js 后首屏主包直接腰斩，
    用户在榜里选项目时才按需取回（boot.js 空闲时也会预取一份）。 */
 const SIXEV_OUT = arg('--sixev-out', path.join(path.dirname(OUT), 'data_sixev.js'));
@@ -1213,8 +1213,8 @@ function computeModules() {
     p.eloPeak = Math.round(1400 + (m.m7 / 100) * 900);
     p.career = Math.round(Calc.weighted(m) * 10) / 10;
     p.peak = Math.round(Calc.weighted(pk) * 10) / 10;
-    /* 新总分口径（六维）：overall = 六维总分 t = Σ_d w_d × s_d。
-       无六维分的选手（新模型口径下无任何维度得分）记 0 —— 不混用旧 esum，
+    /* 新总分口径（五维）：overall = 五维总分 t = Σ_d w_d × s_d。
+       无五维分的选手（新模型口径下无任何维度得分）记 0 —— 不混用旧 esum，
        否则同一张榜上会出现两套量纲。旧 esum 仍随包下发，仅供对照，不参与排名。 */
     const sd = SIX.get(p.wcaId);
     p.six = sd || null;
@@ -1756,14 +1756,14 @@ function buildEventMilestones() {
     updated: (arg('--date', '') || new Date().toISOString().slice(0, 10)),
     exportVersion: arg('--ver', 'v2.0.2'),
     players: list.length, events: events.size, comps: comps.size,
-    /* sixAll = 六维引擎实际算过分的人数（全量 298,715），sixCovered = 主表里带六个维度分的人数
+    /* sixAll = 五维引擎实际算过分的人数（全量 298,715），sixCovered = 主表里带五个维度分的人数
        （SITE_MAX 截断后的 62,000）。前端文案用 sixAll 说明「全站都评过分」，
        否则「评分体系收录 60,579 位」会让用户误以为另外 24 万人没被统计。 */
     sixAll: TAILT.size,
     wr: totWR, records: totRec, podiums: totPod, nations: Object.keys(NATIONS_RAW).length,
     modMax: MOD_MAX,
     esumMax: ESUM_MAX,
-    /* 六维（当前模型）：权重与维度中文名，供前端贡献表 / 图例使用 */
+    /* 五维（当前模型）：权重与维度中文名，供前端贡献表 / 图例使用 */
     sixWeights: SIX_W,
     /* 槽位重命名：M2 = 赛事成就（旧 M2 领奖台 2/3 + 旧 M3 大赛表现 1/3）、M3 = 稳定性（新）、
        M6 = 预留空槽（权重 0，名称标「待定」）。旧名会让排名表 / 雷达轴显示成已废的维度。 */
@@ -1782,7 +1782,7 @@ function buildEventMilestones() {
     start: p.start, end: p.end, comps: p.comps, mainEvent: p.mainEvent, events: p.events, hue: p.hue,
     m: p.m, pk: p.pk, career: p.career, peak: p.peak, overall: p.overall, esum: p.esum, evRk: p.evRk,
     six: p.six || null, sixEv: p.sixEv || null, sixS: p.sixS || null, sixA: p.sixA || null,
-    /* 六维各自的年度曲线（占本人该维最终分的千分比）。没有就不下发，前端退回旧曲线。 */
+    /* 五维各自的年度曲线（占本人该维最终分的千分比）。没有就不下发，前端退回旧曲线。 */
     sy: SIXY.get(p.id) || null,
     balance: Math.round(Math.log(Math.max(p.career, 0.01) / Math.max(p.peak, 0.01)) * 1000) / 1000,
     wr: p.wr, cr: p.cr, nr: p.nr, nrW: Math.round((p.nrW || 0) * 100) / 100,
@@ -1829,7 +1829,7 @@ function buildEventMilestones() {
        竞速图首屏就要画，yearly 必须随 core 主包下发（旧 71MB 全包本就含它）。yearlyS/yearlyA
        仍留分片（单/均口径次要，core-only 时竞速图按 careerRamp 回退，不空白）。 */ 'yearly'];
   const MODK = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm1s', 'm1a'];
-  /* 按项目六维分紧凑编码：'333:1.2,3.4,0,0,0,0.5,1.9;222:…'
+  /* 按项目五维分紧凑编码：'333:1.2,3.4,0,0,0,0.5,1.9;222:…'
      3 位小数足够（排序与 1 位小数展示都不受影响），比对象数组省约一半字节。 */
   function encSixEv(m) {
     if (!m) return null;
@@ -1850,7 +1850,7 @@ function buildEventMilestones() {
       if (k === 'sixS') return p.sixS ? SIXK.map((mk) => round2(p.sixS[mk])).concat([round2(p.sixS.t)]) : null;
       if (k === 'sixA') return p.sixA ? SIXK.map((mk) => round2(p.sixA[mk])).concat([round2(p.sixA.t)]) : null;
       if (k === 'sixEv') return encSixEv(p.sixEv);
-      /* 六维年度曲线：精简档也带上（明细层很多人不到 2500，全靠精简档承载，
+      /* 五维年度曲线：精简档也带上（明细层很多人不到 2500，全靠精简档承载，
          少了它单维竞速图对这些人是「没有历史」，只能按生涯进度线性长出来）。 */
       if (k === 'sy') return SIXY.get(p.id) || null;
       return p[k];
@@ -1954,7 +1954,7 @@ function buildEventMilestones() {
   };
 
   /* ---------- 首屏最小集 + 后台列增量（2026-11-12） ----------
-     下列字段只有「六维年度曲线 / 趣味统计 / 选手页」等次级页面会读；
+     下列字段只有「五维年度曲线 / 趣味统计 / 选手页」等次级页面会读；
      首屏 home / rank 段（pages-core.js 522–1100）对它们全是 0 引用。
      从 core 主包抽出来单独写 data_cols.js，boot.js 与页面模块并行取回后
      按 id 原地合并 —— 首屏少下载、少解析约 1/4 的 JS 字面量。
@@ -1965,7 +1965,7 @@ function buildEventMilestones() {
     'cities', 'maxEventsPerComp', 'multiEventComp', 'esum'];
   const COLS_DEFAULT = { sy: null, evRk: null, resultRows: 0, attempts: 0, solves: 0,
     dnf: 0, cities: 0, maxEventsPerComp: 0, multiEventComp: 0, esum: 0 };
-  /* 逐项目六维分解（sixEv）单独成片：它一人占 core 载荷 49.5%（实测 5.6MB / 11.2MB），
+  /* 逐项目五维分解（sixEv）单独成片：它一人占 core 载荷 49.5%（实测 5.6MB / 11.2MB），
      却只在「按项目筛选」时才被读到 —— 默认全项目榜、首页、项目数统计都不看它。
      抽走以后 core 从 23.5MB 降到 ~12MB raw（gz 5.1MB → ~2.6MB），首屏快一倍。
      core 内补 sixEv:null 默认值，pages-core 的 HAS_SIXEV 自检会据此退回全站分，
@@ -2052,7 +2052,7 @@ function buildEventMilestones() {
       'window.WCA_DETAIL = ' + JSON.stringify(emitPlayers) + ';\n';
     fs.writeFileSync(DETAIL_OUT, detailHeader, 'utf8');
     log('写出', DETAIL_OUT, '| 明细', emitPlayers.length, '|', (Buffer.byteLength(detailHeader) / 1048576).toFixed(1), 'MB');
-    /* 逐项目六维分解分片：给「按项目筛选」用，首屏不取 */
+    /* 逐项目五维分解分片：给「按项目筛选」用，首屏不取 */
     const sixIdx = SLIM_KEYS.indexOf('sixEv');
     const sixIds = new Array(slimRows.length), sixVals = new Array(slimRows.length);
     for (let i = 0; i < slimRows.length; i++) {
@@ -2060,10 +2060,10 @@ function buildEventMilestones() {
       sixIds[i] = r[idIdx];
       sixVals[i] = r[sixIdx] ? WCP.packSixEv(r[sixIdx], WCP.SCALE.sixEv) : '';
     }
-    const sixevHeader = '/* AUTO-GENERATED by etl/build.js — 逐项目六维分解分片（js/boot.js 按需 / 空闲取回，按 id 合并）。请勿手动编辑。 */\n' +
+    const sixevHeader = '/* AUTO-GENERATED by etl/build.js — 逐项目五维分解分片（js/boot.js 按需 / 空闲取回，按 id 合并）。请勿手动编辑。 */\n' +
       'window.WCA_SIXEV = {scale:' + WCP.SCALE.sixEv + ',ids:' + JSON.stringify(sixIds) + ',vals:' + JSON.stringify(sixVals) + '};\n';
     fs.writeFileSync(SIXEV_OUT, sixevHeader, 'utf8');
-    log('写出', SIXEV_OUT, '| 逐项目六维', sixVals.length, '行 |', (Buffer.byteLength(sixevHeader) / 1048576).toFixed(1), 'MB');
+    log('写出', SIXEV_OUT, '| 逐项目五维', sixVals.length, '行 |', (Buffer.byteLength(sixevHeader) / 1048576).toFixed(1), 'MB');
   }
   /* 逐人单项成绩分片（全项目雷达 Kinch 用，榜外选手靠它有分）。
      样本 / 诊断构建默认不产（--no-roster 的约定：不往工作区丢文件），

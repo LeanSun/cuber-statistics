@@ -202,7 +202,7 @@
       p.m[k] = round(clamp(p['_' + k] * scaleC[k], 0, 100), 2);
       p.pk[k] = round(clamp(p['_p' + k[1]] * scaleP[k], 0, 100), 2);
     });
-    /* 六维分（演示数据也走当前模型的唯一口径 t = Σ w_d · s_d） */
+    /* 五维分（演示数据也走当前模型的唯一口径 t = Σ w_d · s_d） */
     p.six = {};
     var tt = 0;
     Object.keys(SIXW).forEach(function (k) {

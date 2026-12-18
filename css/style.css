@@ -24,7 +24,7 @@
   --shadow-lg:0 10px 34px rgba(16,24,40,.12);
   --r-sm:7px; --r-md:11px; --r-lg:15px;
   --topbar-h:58px;
-  /* 六维配色（浅色主题）：OKLCH 手工标定，色相 + 明度双维度错开
+  /* 五维配色（浅色主题）：OKLCH 手工标定，色相 + 明度双维度错开
      —— m1 玫粉 L.68 / m2 红 L.63 / m3 金 L.80 / m4 绿 L.68 / m5 蓝 L.62 / m6 紫 L.64。
      相邻两维既有色相差又有明度差，Lab ΔE 44–90（~20 就够区分了），拼在一起不会被读成一维；
      整体比上一版明显提亮（上一版偏「土」的橄榄/藕紫已去掉），对白底 1.9–3.9:1、
@@ -35,7 +35,7 @@
   /* 渐变直接引用 --m1…--m6（而不是各写一遍硬编码色值）：这样主题切换时
      渐变会跟着插值后的变量逐帧重绘，标题渐变是「流动」过去的，不会整块跳色。 */
   --grad:linear-gradient(100deg,var(--m1) 0%,var(--m2) 20%,var(--m3) 40%,var(--m4) 60%,var(--m5) 80%,var(--m6) 100%);
-  /* 名次徽章：金 / 银 / 铜（与六维配色解耦，改六维不会把冠军徽章染绿） */
+  /* 名次徽章：金 / 银 / 铜（与五维配色解耦，改五维不会把冠军徽章染绿） */
   --gold:#e0a20b; --silver:#b6bfcc; --bronze:#c07845;
   --font:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",Roboto,Helvetica,Arial,sans-serif;
   --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
@@ -61,7 +61,7 @@
   --ok-soft:#122a20;
   --shadow:0 1px 2px rgba(0,0,0,.3), 0 8px 22px rgba(0,0,0,.28);
   --shadow-lg:0 14px 40px rgba(0,0,0,.42);
-  /* 六维配色（深色主题）：同一套色相统一提亮到 OKLCH L≈0.72–0.90，
+  /* 五维配色（深色主题）：同一套色相统一提亮到 OKLCH L≈0.72–0.90，
      对 #151b24 对比度 6.7–12.7:1；色相顺序与浅色主题完全一致，
      切换主题只是「同一组颜色换了亮度」，不是换一套颜色。 */
   --m1:#ff7bbf; --m2:#fe676a; --m3:#ffcb93; --m4:#4acc79;
@@ -600,11 +600,11 @@ details.card[open] .sum-caret{transform:rotate(90deg)}
    进而让整段在切换时横向抖动；位置（水平 / 垂直）在两种视图下恒定。 */
 #tlViewSeg{flex-wrap:nowrap}
 #tlViewSeg button{flex:1 1 0;min-width:104px;justify-content:center}
-/* ★ 2026-11-02 第二轮：视图段（带图标）与六维段（纯文字）整段高度实测差 1px，
+/* ★ 2026-11-02 第二轮：视图段（带图标）与五维段（纯文字）整段高度实测差 1px，
    而 .tl-top 是 align-items:flex-end —— 差 1px 就让上方两个 .flabel（「图表切换」/
-   「六维筛选」）错开 1px。这里统一最小高度，两段等高，两个标签严格同线。 */
+   「五维筛选」）错开 1px。这里统一最小高度，两段等高，两个标签严格同线。 */
 .tl-top .seg{min-height:36px;align-items:center}
-/* 失效态：六维筛选选中某一维时「筛选方式」不再起作用，置灰并禁用点击 */
+/* 失效态：五维筛选选中某一维时「筛选方式」不再起作用，置灰并禁用点击 */
 .seg.is-off{opacity:.45;pointer-events:none}
 .tabs{display:flex;gap:2px;border-bottom:1px solid var(--border);margin-bottom:14px;overflow-x:auto;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
@@ -1005,9 +1005,8 @@ tr:hover .pname .linkish,tr:hover .pname .pname-txt{
 .pk-hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:16px}
 .pk-hero-card{position:relative;border:1px solid var(--border);border-radius:var(--r-lg);padding:14px 16px;background:var(--bg-elev);border-top:3px solid var(--pkc,var(--accent));box-shadow:var(--shadow)}
 .pk-hero-head{display:flex;gap:12px;align-items:center}
-.pk-hero-av{flex:none}
-.pk-hero-id{min-width:0}
-.pk-hero-id h3{font-size:16px;line-height:1.2;word-break:break-word}
+.pk-hero-id{min-width:0;flex:1}
+.pk-hero-id h3{font-size:22px;line-height:1.2;word-break:break-word;font-weight:750}
 .pk-hero-id .row{gap:6px;margin-top:4px}
 .pk-hero-score{margin-left:auto;text-align:right;flex:none}
 .pk-hero-score b{display:block;font-size:27px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
@@ -1085,7 +1084,7 @@ tr:hover .pname .linkish,tr:hover .pname .pname-txt{
 .tl-top{position:relative;align-items:flex-end;gap:12px 12px;flex-wrap:nowrap}
 /* ★ 2026-11-06：筛选行强制单行。
    上一版把「时间跳跃」放在这一行并用两枚 spacer 夹住居中，但在 1422px 窗口下
-   「图表切换 + 六维筛选」固定 755px + 药丸 170px + 长姓名徽标 343px 会超过行宽，
+   「图表切换 + 五维筛选」固定 755px + 药丸 170px + 长姓名徽标 343px 会超过行宽，
    徽标被挤到第二行（用户截图）。现在时间跳跃回到播放托盘，这一行只留两组按钮 +
    最右徽标：flex-wrap:nowrap 禁换行，徽标 flex:0 1 auto + min-width:0 允许收缩
    （姓名已有跑马灯，不会被压成空），留白由 margin-left:auto 吸收。 */
@@ -1329,7 +1328,7 @@ tr:hover .pname .linkish,tr:hover .pname .pname-txt{
 .md-params .prow{grid-template-columns:1fr 96px}
 .md-sec.flash{animation:flash 1.4s ease}
 
-/* ---- 六维总览下方的算分实例（2026-11-29）----
+/* ---- 五维总览下方的算分实例（2026-11-29）----
    三段递进（单项目 → 维度 → 总分），表格用站点通用 .data.mini，
    算式条用等宽字体 + 左侧强调色竖线，读起来像「手算过程」。 */
 .md-ex{margin-top:16px;padding:15px 17px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--bg-soft)}
@@ -1420,11 +1419,11 @@ tr:hover .pname .linkish,tr:hover .pname .pname-txt{
 }
 @keyframes flash{0%,100%{box-shadow:var(--shadow)}20%{box-shadow:0 0 0 3px var(--accent-soft),var(--shadow-lg)}}
 
-/* ============ 六维分数细则（参数设置子页面） ============
+/* ============ 五维分数细则（参数设置子页面） ============
    2026-11-04 由独立实验页迁入。★ 三条结构性修复：
    ① 表头与表体由同一份 colsFor(dim) 生成，列数恒等，不再出现 15 列 vs 9 列错位；
    ② 分数条整块删除（用户 2026-11-04 晚要求）：每格只留数字，数字本身用该维度的主色，
-      M1 玫粉 / M2 红 / M3 金 / M4 绿 / M5 蓝 / M6 紫，六维总分用强调色；
+      M1 玫粉 / M2 红 / M3 金 / M4 绿 / M5 蓝 / M6 紫，五维总分用强调色；
    ③ 表头不再有「吃掉剩余宽度」的条列，列宽按内容自适应，整表更紧凑。 */
 .sd-subtabs{display:flex;gap:4px;margin:0 0 16px;border-bottom:1px solid var(--border);overflow-x:auto;scrollbar-width:none}
 .sd-subtabs::-webkit-scrollbar{display:none}
@@ -1467,7 +1466,7 @@ table.sd-table tbody td{padding:7px 11px}
 .sd-id{width:104px;font-family:var(--mono);font-size:11.5px;color:var(--text-3);white-space:nowrap}
 .sd-nm a{color:var(--text)}
 .sd-nm a:hover{color:var(--accent);text-decoration:none}
-/* ★ 单维分数统一加粗（2026-11-05 用户要求）：六维分数细则里每位选手的
+/* ★ 单维分数统一加粗（2026-11-05 用户要求）：五维分数细则里每位选手的
    M1–M6 分数全部 700 字重，当前排序列再加重到 800 + 放大字号保持层级。
    颜色由 HTML 内联给出（var(--m1..m6) / var(--accent)），这里只管排版 ——
    等宽数字、右对齐，翻页时同位列的数字位数对齐成一条直线。 */
@@ -1641,7 +1640,7 @@ td.tl:hover .fi, .region-cell:hover .fi{transform:scale(1.22)}
 .ms-del:hover{color:#ff5c6c}
 
 /* ============ 参数设置页（2026-11-04 晚第十三轮重排） ============
-   页面顺序：六维权重 → 外观与交互 → 模型说明（左目录 + 右详情）→ 模块配色。
+   页面顺序：五维权重 → 外观与交互 → 模型说明（左目录 + 右详情）→ 模块配色。
    所有卡片共用 .pz-card：统一的标题行（图标 + 标题 + 说明 + 右侧徽标）、
    统一的虚线底栏（按钮都沉底，不再散落在卡片各处）。 */
 .pz-card{padding:18px 20px;margin-bottom:16px}
@@ -1738,7 +1737,7 @@ td.tl:hover .fi, .region-cell:hover .fi{transform:scale(1.22)}
 .exp-v3-meta .m-country .fi{width:17px;height:12px;border-radius:2px;flex:none;
   box-shadow:0 0 0 1px color-mix(in srgb,var(--border) 70%,transparent)}
 .exp-v3-meta .m-country .m-cname{padding:0;border:0;background:none;color:inherit}
-/* 六维贡献列头：这里只占位对齐网格，不再画一条空的灰色柱子 */
+/* 五维贡献列头：这里只占位对齐网格，不再画一条空的灰色柱子 */
 .exp-v3-mod .track-slot{height:9px}
 /* WCA ID 胶囊：与下方国籍 / 性别胶囊同一套尺寸（字号 12px、内边距 1px 9px、
    line-height 1.6），只是换成等宽字体并加宽字距；宽度由 ID 长度自适应。 */
@@ -1754,7 +1753,7 @@ td.tl:hover .fi, .region-cell:hover .fi{transform:scale(1.22)}
 .exp-v3-score .k{font-size:11px;color:var(--text-3)}
 .exp-v3-score .v{font-size:19px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.15}
 .exp-v3-score .v.grad{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
-/* 中部：六维贡献条 */
+/* 中部：五维贡献条 */
 .exp-v3-mods{display:flex;flex-direction:column;gap:5px;padding:12px 16px;
   border-radius:14px;background:var(--bg-soft);border:1px solid var(--border)}
 .exp-v3-mods-h{display:flex;justify-content:space-between;align-items:baseline;
@@ -1918,7 +1917,7 @@ button.exp-v3-wca.pid-copy:hover{color:var(--accent)}
   font-size:12.5px;padding:10px 12px}
 .tip-body{max-width:min(300px,calc(100vw - 28px));white-space:normal;line-height:1.5}
 
-/* 六维雷达放大 */
+/* 五维雷达放大 */
 .cmp-radar-wrap{max-width:720px;margin:0 auto}
 .cmp-radar-wrap .pk-radar-wrap{max-width:720px}
 .pk-radar-wrap{max-width:640px;margin:0 auto}
@@ -2282,7 +2281,7 @@ button.exp-v3-wca.pid-copy:hover{color:var(--accent)}
    姓名 / 国旗 / 起止日期改由鼠标移到色块上时跟随光标的 tooltip 显示。 */
 
 
-/* ============ 参数设置页：六维占比（2026-11-05 卡片式，无滑杆） ============
+/* ============ 参数设置页：五维占比（2026-11-05 卡片式，无滑杆） ============
    顶部一条堆叠总览条 + 3×2 卡片网格。每张卡：色点 · 名称 · 徽标 / − 数字 + / 细进度条。
    整块高度约为原「六条横向滑杆」的一半，且没有任何可拖拽区域（触屏不会误滚）。 */
 .wdot{width:10px;height:10px;border-radius:50%;flex:none;box-shadow:0 0 0 1px rgba(0,0,0,.12) inset}
@@ -2377,7 +2376,7 @@ html[lang="en"] .boot-card .en-only{display:inline}
 .boot-warm .boot-msg::before{content:'';display:inline-block;width:6px;height:6px;margin-right:8px;border-radius:50%;background:var(--m2,#4acc79);vertical-align:middle}
 @media (prefers-reduced-motion:reduce){.boot-cube i,.boot-track.busy .boot-fill{animation:none}}
 
-/* 六维细则快照过期提示（与每周更新的榜单对比） */
+/* 五维细则快照过期提示（与每周更新的榜单对比） */
 .sd-stale{border-color:var(--m1,#ff7bbf);color:var(--m1,#ff7bbf)}
 
 /* ============ 2026-12-10：命令面板 / 收藏 / 分享 / 移动端卡片 ============ */
@@ -2406,7 +2405,7 @@ html[lang="en"] .boot-card .en-only{display:inline}
   .data.rank-table tbody td:last-child{grid-column:1/-1}
 }
 
-/* ============ 选手页首屏：左压缩信息 / 右六维雷达（2026-12-13） ============ */
+/* ============ 选手页首屏：左压缩信息 / 右五维雷达（2026-12-13） ============ */
 .player-hero{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:14px;
   align-items:stretch;margin-bottom:14px;height:500px;
   /* ⚠ 行高必须显式给成 1fr：不写的话隐式行按内容高度算，

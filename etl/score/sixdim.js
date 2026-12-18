@@ -1,9 +1,9 @@
 'use strict';
 /* =============================================================================
- * sixdim.js · 六维统一查询引擎（M1-F2 / M2-F1 / M3-F1 / M4-F1 / M5快照 / M6-F2）
+ * sixdim.js · 五维统一查询引擎（M1-F2 / M2-F1 / M3-F1 / M4-F1 / M5快照 / M6-F2）
  * -----------------------------------------------------------------------------
  * 功能（对应用户 2026-10-25 的六条要求）：
- *   ① 六维每维可按 单次/平均/双轨 筛选              → --track single|avg|both
+ *   ① 五维每维可按 单次/平均/双轨 筛选              → --track single|avg|both
  *      （M2 自 2026-11-04 起按「决赛轮用 best / average 重排前三」拆轨，见 m2_tracks.js）
  *   ② 所有维度可按单项目筛选                      → --ev 333|all
  *   ③ 总分 = 各项目小计 × 项目系数 后累加          → EV_WEIGHT_V2 统一项目系数
@@ -12,11 +12,11 @@
  *            M5 = 位置维，取 year ≤ asOf 的**最近年末快照**（不跨年求和）
  *   ⑤ 单维度独立排名（耦合以上全部筛选）           → --dim M1 等
  *   ⑥ 性别筛选                                    → --gender m|f|all
- *   ⑦ 六维累加 = 乘维度系数：M1 .42 / M2 .20 / M3 .10 / M4 .14 / M5 .06 / M6 .08
+ *   ⑦ 五维累加 = 乘维度系数：M1 .42 / M2 .20 / M3 .10 / M4 .14 / M5 .06 / M6 .08
  *      （2026-11-05 起默认；旧值 .45/.15/.20/.15/.01/.04 已废止）
  *
  * 归一化：每个 (维度 × 项目) 在**当前筛选范围**内以榜首为 1（leader=1），
- *   消除六维量纲差（15,506 vs 77 差 200 倍的问题在合成层解决）。
+ *   消除五维量纲差（15,506 vs 77 差 200 倍的问题在合成层解决）。
  * 合成：  comp_e(pid) = EV_W(e) × Σ_d w_d × rel_d(pid, e)
  *         total(pid)  = Σ_e comp_e(pid) × FULL / Σ_{选中维} w_d  → 全维时榜首≈FULL
  *
@@ -38,12 +38,12 @@
  *                   ※ M6 取 c[10]=final_norm（时代平权版）；c[7]=capped_gain 为旧口径，勿用 ※
  *
  * 另读一张「换籍时间线」nat_seg.tsv（← nat_seg.js），仅用于把国家总分按历史国籍拆分：
- *   每条事实行按「发生年份所代表的国家」归集，合计层逐国求和（六维总分对事实行线性，
+ *   每条事实行按「发生年份所代表的国家」归集，合计层逐国求和（五维总分对事实行线性，
  *   所以 Σ_国 ≡ 个人总分，不做任何比例分摊），结果写 sixdim_nat.tsv 供 build.js 读。
  *   ⚠ WCA 导出更新后必须重跑 nat_seg.js，否则新换籍选手会被按当前国籍全额计入。
  *
  * 用法示例：
- *   node sixdim.js                                              # 六维全量总分榜
+ *   node sixdim.js                                              # 五维全量总分榜
  *   node sixdim.js --asof 2010 --top 15                         # 至2010年的世界第一人
  *   node sixdim.js --ev 333 --track avg --asof 2020             # 至2020三阶平均
  *   node sixdim.js --dim M1 --track single                      # M1 单次轨独立排名
@@ -68,7 +68,7 @@ for (let i = 2; i < process.argv.length; i++) {
 const OPT = {
   dims: (argv.dims ? String(argv.dims).toUpperCase().split(',') : ['M1', 'M2', 'M3', 'M4', 'M5', 'M6']),
   ev: argv.ev && argv.ev !== 'all' ? String(argv.ev) : null,
-  track: argv.track ? String(argv.track) : 'both',            // single | avg | both（六维全部生效）
+  track: argv.track ? String(argv.track) : 'both',            // single | avg | both（五维全部生效）
   gender: argv.gender ? String(argv.gender).toLowerCase() : 'all',  // m | f | all
   asof: argv.asof ? +argv.asof : 2026,
   top: argv.top ? +argv.top : 20,
@@ -87,7 +87,7 @@ const OPT = {
      且 s5 的量纲与其余维不同。默认值属产品决策，调前先核算各维实际覆盖率。
    ⚠ 改这里必须同步 etl/build.js SIX_W、js/params.js DEFAULTS 及前端全部兜底，
      再跑 rebuild_sixdim.js 重建交付表 —— 否则 ETL 预置的 p.six.t 与页面按当前
-     权重实时重算的总分对不上（榜单 / 选手页 / 六维细则会出现两套分数）。 */
+     权重实时重算的总分对不上（榜单 / 选手页 / 五维细则会出现两套分数）。 */
 /* ★ 2026-12-14 模型重构：槽位名仍是 M1…M6（表结构、前端键名不变），语义已换。
      M1 纪录持有 = 旧 M1 .84 + 旧 M6 .16   —— 同一叙事（纪录持有/推进）
      M2 赛事成就 = 旧 M2 2/3 + 旧 M3 1/3   —— 同一叙事（名次/领奖台），
@@ -109,7 +109,7 @@ const DIMS = {
 /* 旧事实表的六个组件（合成前的原始维）；与上面的槽位共用 M1…M6 字样，别混用 */
 const COMPONENTS = ['M1', 'M2', 'M3', 'M4', 'M5', 'M6'];
 const BETA = 0.2241;                    // M2 普通赛折算（M2-F1 冻结常量）
-/* 刻度：单项目「六维全满」= FULL 分（原 100，2026-10-26 用户要求 ×10 → 1000）。
+/* 刻度：单项目「五维全满」= FULL 分（原 100，2026-10-26 用户要求 ×10 → 1000）。
    只影响显示量级，不影响排序与结构（纯线性换算）。 */
 const FULL = 1000;
 /* 站点三张交付表（sixdim_site / sixdim_by_event / js/sixdim_data.js）只保留总分前 N 名。
@@ -119,7 +119,7 @@ const FULL = 1000;
 const SITE_MAX = 62000;
 /* ★ 2026-11-02：截断必须把**所有纪录持有者**捞回来。
    build.js 会把「有纪录但排不进前 6 万」的选手补进 data.js 明细层（时间轴要能点开他们），
-   而六维主表若只按总分截前 62,000，这些人在站点上 p.six = null →
+   而五维主表若只按总分截前 62,000，这些人在站点上 p.six = null →
    总分显示 0、雷达空白、历史地位排名里查无此人，可纪录时间轴里明明有他。
    典型：2007YUAR01 Aron Yu（2007 年中国首个三盲 NR）、2007YUGU01 Guanyang Yu。
    全集取 **data.js 里有 records 的选手**（4,952 人；M1_facts 只有 4,890 —— 差的那几十人
@@ -516,7 +516,7 @@ function dimRanking(dim) {
 /* ── 输出 ── */
 const F = (v, n = 2) => Number(v).toFixed(n);
 const tag = `dims=${selDims.join('+')} ev=${OPT.ev || '全部'} track=${OPT.track} gender=${OPT.gender} asof=${OPT.asof}`;
-console.log(`\n=== 六维总分 · ${tag} ===`);
+console.log(`\n=== 五维总分 · ${tag} ===`);
 console.log(`权重: ${selDims.map((d) => `${d}(${DIMS[d].cn}) ${DIMS[d].w}`).join(' / ')}`);
 console.log(`人数 ${rowsOut.length}`);
 console.log('\n#  选手                          性别  项目数 | ' + selDims.map((d) => d.padStart(6)).join(' ') + ' |   总分');
@@ -546,7 +546,7 @@ if (OPT.csv) {
   fs.writeFileSync(path.join(D, `${OPT.csv}.tsv`), out.join('\n') + '\n', 'utf8');
   console.log(`\n→ 已写 ${OPT.csv}.tsv（全量 ${rowsOut.length} 行）`);
 }
-/* ── 六维分数细则页面数据（仅在无筛选的全量口径下写出，避免覆盖成局部快照）──
+/* ── 五维分数细则页面数据（仅在无筛选的全量口径下写出，避免覆盖成局部快照）──
    track=both     → sixdim_site.tsv / sixdim_by_event.tsv（主交付，build.js 直接依赖）
    track=single/avg → sixdim_site_single.tsv / sixdim_by_event_single.tsv（成绩口径拆分用） */
 const DIM_KEYS = Object.keys(DIMS);
@@ -585,7 +585,7 @@ if (OPT.csv && noFilter) {
     fs.writeFileSync(path.join(D, 'sixdim_tail.tsv'), tailT.join('\n') + '\n', 'utf8');
     console.log(`→ 已写 etl/score/sixdim_tail.tsv（全量 ${rowsOut.length} 行，供长尾名册补总分）`);
   }
-  /* ── 按项目分解的六维分（站点「项目筛选后按六维总分排序」用）──
+  /* ── 按项目分解的五维分（站点「项目筛选后按五维总分排序」用）──
      s_d[ev] = (v_d,ev / max_d,ev) × evW(ev) × FULL / wSum，与 sixdim_site.tsv 同一归一分母，
      因此 Σ_ev s_d[ev] ≡ s_d、Σ_d w_d·s_d[ev] ≡ t_ev，全项目求和可精确复原全站分。 */
   const byEv = ['pid\tev\ts1\ts2\ts3\ts4\ts5\ts6\tt'];
@@ -607,7 +607,7 @@ if (OPT.csv && noFilter) {
 
   /* ── 国家总分的历史拆分（sixdim_nat.tsv）──────────────────────────
      国家榜的「总分」= Σ 选手总分。但换籍选手不是只属于一个国家：他在 A 国刷的分
-     应算 A，换籍后的分才算 B（与纪录归属同一条原则）。六维总分对事实行是**线性**的
+     应算 A，换籍后的分才算 B（与纪录归属同一条原则）。五维总分对事实行是**线性**的
      （comp = w_d · v/mx · evW · FULL/Σw，逐行相加），所以按事实行的归属国分组求和
      就能得到精确拆分，不需要按年份拍脑袋分摊 —— Σ_国 t ≡ 该选手总分。
      只写 both 口径；没换籍的人不出现（占比 99.9%，写了纯属浪费）。 */
@@ -680,7 +680,7 @@ if (OPT.csv && noFilter) {
       rows: compact,
     };
     fs.writeFileSync(path.join(__dirname, '..', '..', 'js', 'sixdim_data.js'),
-      '/* 自动生成：etl/score/sixdim.js → 六维分数细则数据。勿手改。 */\nwindow.SIXDIM = ' + JSON.stringify(page) + ';\n', 'utf8');
+      '/* 自动生成：etl/score/sixdim.js → 五维分数细则数据。勿手改。 */\nwindow.SIXDIM = ' + JSON.stringify(page) + ';\n', 'utf8');
     console.log(`→ 已写 js/sixdim_data.js（${compact.length} 人，实验榜页面数据）`);
   }
 }

@@ -383,7 +383,7 @@ async function main() {
   L.push('## 0 一句话');
   L.push('');
   L.push('**你刷新纪录的那一刻，把人类前沿推远了多少——且按同时代难度归一。** 早期低垂果实不再虚高，后期指甲盖级硬核推进不再清零。');
-  L.push(`OLD(无时代折算) 总量 ${F(totalOld)} → NEW(时代平权) 总量 ${F(totalNew)}（六维归一按 max 计，绝对刻度不影响合成）。`);
+  L.push(`OLD(无时代折算) 总量 ${F(totalOld)} → NEW(时代平权) 总量 ${F(totalNew)}（五维归一按 max 计，绝对刻度不影响合成）。`);
   L.push('');
   L.push('## 1 口径');
   L.push('');

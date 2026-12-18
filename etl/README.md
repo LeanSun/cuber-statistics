@@ -1,9 +1,9 @@
 # ETL · WCA 官方导出 → `js/data.js`
 
-本目录把 **WCA 官方成绩导出（v2.0.2，snake_case）** 解析、注入六维分数，
+本目录把 **WCA 官方成绩导出（v2.0.2，snake_case）** 解析、注入五维分数，
 并产出与 `js/mock.js` 完全兼容的 `window.MOCK` 对象，写入 `js/data.js`。
 
-六维分数由 `etl/score/` 下的各维脚本离线算出，统一引擎为 `etl/score/sixdim.js`，
+五维分数由 `etl/score/` 下的各维脚本离线算出，统一引擎为 `etl/score/sixdim.js`，
 最终交付表是 `etl/score/sixdim_site.tsv`（已随仓库入库）：
 `pid / s1…s6 / t`，`build.js` 直接读取并写入每位选手的 `p.six`。
 **该文件缺失时全站总分为 0，不会静默回退旧模型。**
@@ -20,7 +20,7 @@ node etl/build.js --dir /path/to/extracted --out js/data.js
 # 从官方 tsv.zip 生成（脚本内部用 unzip -p 流式读取，无需解压）
 node etl/build.js --zip WCA_export_v2_*.tsv.zip --out js/data.js
 
-# 六维分数（产出 etl/score/sixdim_site.tsv，build.js 依赖）
+# 五维分数（产出 etl/score/sixdim_site.tsv，build.js 依赖）
 node etl/score/sixdim.js --out etl/score/sixdim_site.tsv
 
 # 控制 data.js 体积：带明细的选手数 / 写进 data.js 的选手数
@@ -32,13 +32,13 @@ node etl/build.js --dir ./sample --out /tmp/data.js --date 2026-10-18 --ver v2.0
 
 零依赖（仅用 Node 内置 + 系统 `unzip`）。`js/calc.js` 是被浏览器与 ETL 共享的评分/聚合层。
 
-## 六维数据流（当前模型）
+## 五维数据流（当前模型）
 
 0. `etl/score/`（离线，模型真源）：
    `m1_hold.js` + `m6_lead.js` 合成 纪录持有 · `m2m3_balance.js` + `m3_record_bonus.js` 合成 赛事成就 ·
    `stability.js` 稳定性 · `m4_dominance.js` 统治力 · `m5_facts.js` 当前水平（Kinch） · M6 待定（预留空槽，权重 0）；
    `sixdim.js` 统一查询引擎负责轨道 / 项目 / as-of / 性别筛选与加权合成，
-   产出 `sixdim_site.tsv`（站点用）与 `js/sixdim_data.js`（六维分数细则子页面用）。
+   产出 `sixdim_site.tsv`（站点用）与 `js/sixdim_data.js`（五维分数细则子页面用）。
    各维当前口径定稿见 `etl/score/` 下保留的 8 份文档；历史方案、封存记录与诊断文档
    已清理，需要追溯推导链时查 Git 历史。
 
@@ -51,7 +51,7 @@ node etl/build.js --dir ./sample --out /tmp/data.js --date 2026-10-18 --ver v2.0
    纪录（WR/CR/NR）与领奖台（决赛 pos 1–3，按赛事类型分 WC/CC/NC/OP 等级），
    同时维护全局 WR 演变（`wrSingleG`/`wrAvgG`）与单项目里程碑（`msGlobal`）。
 3. `computeModules`：历史遗留的七模块字段 `p.m` / `p.pk` 仍会写出（仅存档兼容，
-   **不参与任何评分**）；总分 `p.overall` 一律取 `p.six.t`，没有六维分的选手记 0。
+   **不参与任何评分**）；总分 `p.overall` 一律取 `p.six.t`，没有五维分的选手记 0。
    补领奖台的 `field/factors/R`、records **全量保留** / podiums≤10、mainEvent、
    wcGold/ccGold/ncGold、events 排序、hue。
 4. `buildLanes` / `buildEventMilestones`：输出 WR 泳道与单项目里程碑映射。
@@ -82,7 +82,7 @@ var COLS = [[列0 的 N 个值], [列1 的 N 个值], …];   // 同类值相邻
 没有引入任何额外的解码循环（这正是放弃 base64 + 二进制方案的原因：它 gzip 只省
 19.3%，解析却慢 2.56x）。
 
-自测（编码→展开→逐值比对，含 null / 浮点尾数 / 六维分）：
+自测（编码→展开→逐值比对，含 null / 浮点尾数 / 五维分）：
 
 ```bash
 node etl/wcp.js etl/wcp_fixture.json    # 期望 mismatch=0，yearly 最大偏差 ≤1e-9
@@ -128,7 +128,7 @@ node etl/build.js --dir etl/sample --out /tmp/data.js   # 跑通完整管道
 |---|---|---|---|
 | `js/data.js` | 首屏必需列（id/name/country/events/six/m/pk/wr/cr/nr/yearly…） | HTML 解析阶段就发请求 | 3.31 MB |
 | `js/data_cols.js` | 次级页面专用 10 列（sy/evRk/resultRows/…） | 首屏渲染后 0.4s | 1.77 MB |
-| `js/data_sixev.js` | 逐项目六维分解（按项目筛选才用） | 首屏后 2.2s 预取 / 点项目图标时立即 | 1.61 MB |
+| `js/data_sixev.js` | 逐项目五维分解（按项目筛选才用） | 首屏后 2.2s 预取 / 点项目图标时立即 | 1.61 MB |
 | `js/data_detail.js` | 5830 位顶尖选手的纪录 / 领奖台明细 | 选手页、趣味统计立即，其余空闲 | 5.20 MB |
 
 约定：

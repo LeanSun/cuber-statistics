@@ -302,7 +302,7 @@
            深色主题下是浅灰，旧图盖在新图上淡出 630ms 时会走一段「由亮变暗 /
            由隐到显」的渐变，正是用户反馈的「年份虚线还在闪烁、分数数字还在闪烁」。
            擦掉后这些像素直接露出下面的新图 —— 静态外观完全不变，也没有颜色渐变。
-           条、六维色块、国旗这些高饱和像素保留，颜色在两主题间的细微提亮仍然「化开」。
+           条、五维色块、国旗这些高饱和像素保留，颜色在两主题间的细微提亮仍然「化开」。
            两张图几何完全一致，擦掉的部分由新图补上，不会出现空洞。 */
         try {
           const im = cx.getImageData(0, 0, w, h), d = im.data;
@@ -875,7 +875,7 @@
     h += '</div></div>';
 
     /* ---------- 成绩口径：总计 / 单次 / 平均 ----------
-       总榜 / 图表可视化切换六维轨（p.sixS / p.sixA）；趣味统计页按轨重算纪录类
+       总榜 / 图表可视化切换五维轨（p.sixS / p.sixA）；趣味统计页按轨重算纪录类
        指标（calc.statsTrack）。三页都是「切口径 → 数值变、人数不变」。 */
     h += '<div class="fgroup"><span class="flabel">' + esc(t('rank.type')) + '</span><div class="fctl">';
     [['all', 'rank.type.all'], ['single', 'rank.type.single'], ['avg', 'rank.type.avg']].forEach(function (x) {
@@ -908,18 +908,18 @@
   function updateSummary(route) {
     const el = document.getElementById('fgSummary');
     if (!el) return;
-    /* 透明化计数：WCA 注册人数 / 六维评分覆盖人数 / 本页可翻页人数，三个口径分开摆。
-       注意 rated 与 listed 不是一回事：六维引擎对全量选手都算过分（约 29.9 万），
+    /* 透明化计数：WCA 注册人数 / 五维评分覆盖人数 / 本页可翻页人数，三个口径分开摆。
+       注意 rated 与 listed 不是一回事：五维引擎对全量选手都算过分（约 29.9 万），
        但 data.js 只为体积下发前 6 万名（--slim-max），榜单只能翻这部分。
        以前两者混用，页面写「评分体系收录 6 万」，看起来像另外 24 万人压根没被统计。 */
     const total = (M.meta && M.meta.players) || M.ranked.length;   // WCA 全量注册
-    const rated = (M.meta && M.meta.sixAll) || M.ranked.length;    // 六维引擎实际算过分（全量）
+    const rated = (M.meta && M.meta.sixAll) || M.ranked.length;    // 五维引擎实际算过分（全量）
     const listed = M.ranked.length;                                // data.js 下发、榜单可翻页
     const allEvents = Object.keys(M.EV || {});
     const evAll = (state.evSel && state.evSel.length) ? state.evSel.length >= allEvents.length : true;
     const noFilt = !state.geo && (!state.gender || state.gender === 'all') && !state.y0 && !state.y1
       && evAll && (!state.group || state.group === 'all') && !state.retired
-      /* 六维单独筛选也算「筛过」：它的分母是「该维度有分的人」，不是全库 */
+      /* 五维单独筛选也算「筛过」：它的分母是「该维度有分的人」，不是全库 */
       && !state.dimSel && !state.dimOnly;
     let matched = listed;
     if (route === 'rank' || route === 'timeline') matched = noFilt ? listed : P.filtered(state).length;
@@ -976,7 +976,7 @@
     const r = parseHash();
     const route = r.seg[0] || 'home';
     const prev = lastRoute;
-    /* 离开选手页 → 六维雷达的「按项目 / 区域筛选」恢复全部（用户要求） */
+    /* 离开选手页 → 五维雷达的「按项目 / 区域筛选」恢复全部（用户要求） */
     if (route !== 'player' && P.radarReset) { P.radarReset(); if (P.rankRadarReset) P.rankRadarReset(); }
     /* 离开 PK 页 → PK 两张雷达的筛选也恢复默认 */
     if (route !== 'pk' && P.pkRadarReset) P.pkRadarReset();
@@ -996,7 +996,7 @@
     else if (route === 'pk') html = P.pk(state);
     else if (route === 'timeline') html = P.timeline(state);
     else if (route === 'topics') html = P.topics(state);
-    /* 「六维分数细则」是参数设置页的子页面：#/model/sixdim。
+    /* 「五维分数细则」是参数设置页的子页面：#/model/sixdim。
        沿用 model 路由的好处是导航高亮、参数页口径都保持不变。 */
     else if (route === 'model') html = (r.seg[1] === 'sixdim' && P.sixdim) ? P.sixdim(state) : P.model(state);
     else html = P.home();
@@ -1516,9 +1516,9 @@
          这里不再有 .pz-seg[data-pref] / #prefReset 的绑定。主题仍由顶栏 ☀/☾ 控制，
          Prefs 的 density / motion / perPage 保留默认值（cozy / full / 20）。 ---- */
 
-      /* ---- 六维占比（2026-11-05 第十四轮去掉滑杆，改为卡片 + 步进器）----
+      /* ---- 五维占比（2026-11-05 第十四轮去掉滑杆，改为卡片 + 步进器）----
          控件：数字框（直接输入，0.1%）与 −/+ 按钮（一次 1%），外加一条只读进度条。
-         改任一维时其余五维**按原比例**分摊剩下的权重，六维合计恒为 100%。 */
+         改任一维时其余四维**按原比例**分摊剩下的权重，五维合计恒为 100%。 */
       const WK = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'];
       const wNum = function (k) { return document.querySelector('.wc-num[data-wdim="' + k + '"]'); };
       const syncWdim = function (src) {
@@ -1605,7 +1605,7 @@
       });
       /* 国家配色已按用户要求整块删除（2026-11-04 晚），这里不再有 [data-ccmod] 绑定。
          国家取色仍由 pages-extra.js 的 countryColor() 按国码稳定自动生成。 */
-      /* 六维分数细则子页面：容器内自行判断，没有 #sdRoot 时立即返回，
+      /* 五维分数细则子页面：容器内自行判断，没有 #sdRoot 时立即返回，
          7MB 数据表只在真正进入该子页面时才动态加载。 */
       if (P.sixdimMount) P.sixdimMount();
     }
@@ -1815,7 +1815,7 @@
   function msSampleFill() { }
 
   /* ---------- 全局事件委托 ---------- */
-  /* ⚠ 这里少一个选择器，对应的按钮就「点了没反应」——2026-10-27 的六维筛选按钮
+  /* ⚠ 这里少一个选择器，对应的按钮就「点了没反应」——2026-10-27 的五维筛选按钮
      正是因为漏了 [data-dim]/[data-tldim]，事件委托根本收不到点击，才表现为「加了按钮但没功能」。 */
     const DELEGATE = '[data-sort],[data-page],[data-expand],[data-prow],[data-tab],[data-type],[data-stack],[data-dim],[data-dimonly],[data-tldim],[data-pkadd],[data-pkrm],[data-pktrayrm],[data-pktrayclear],[data-toggle],[data-expandall],[data-goto],[data-group],[data-gender],[data-retired],[data-tlmode],[data-tlview],[data-tlstep],[data-tlmetric],[data-tllane],[data-topic],[data-topicboard],[data-other],[data-nation],[data-scope],[data-continent],[data-evpick],[data-evtab],[data-evtoggle],[data-evall],[data-evnone],[data-evsave],[data-gload],[data-gdel],[data-reclevel],[data-rectype],[data-podtier],[data-mdanchor],[data-mdsec],[data-msimport],[data-msreset],[data-msdel],[data-msedit],[data-msunhide],[data-msjump],[data-copy],[data-share],[data-cohort],[data-radarev],[data-radarscope],[data-radarpre],[data-radarmulti],[data-rrtrack],[data-rrscope],[data-rrgroup],[data-rrretired]';
 
@@ -1913,7 +1913,7 @@
       state.tab = el.getAttribute('data-tab'); state.page = 1; state.sortKey = 'score'; state.sortDir = 'desc';
       render(); return;
     }
-    /* 六维单独筛选（总榜）：选某一维后榜单按该维度分重排 */
+    /* 五维单独筛选（总榜）：选某一维后榜单按该维度分重排 */
     if (el.hasAttribute('data-dim')) {
       state.dimSel = el.getAttribute('data-dim') || ''; state.page = 1; state.sortKey = 'score'; state.sortDir = 'desc';
       /* 换维度时复位「只看有分」，避免上一维的收窄被误带到新的维度上 */
@@ -1929,7 +1929,7 @@
       state.recType = el.getAttribute('data-type'); state.page = 1;
       render(true); return;
     }
-    /* 总榜柱状图堆叠方式：按项目（各项目六维小计）/ 按维度（六维加权贡献） */
+    /* 总榜柱状图堆叠方式：按项目（各项目五维小计）/ 按维度（五维加权贡献） */
     if (el.hasAttribute('data-stack')) {
       state.stackMode = el.getAttribute('data-stack');
       render(); return;

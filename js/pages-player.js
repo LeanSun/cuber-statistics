@@ -29,21 +29,21 @@
     });
   }
   const esc = U.esc;
-  /* sixW / sixK：六维权重与维度分的统一入口。
+  /* sixW / sixK：五维权重与维度分的统一入口。
      sixK 此前在整个代码库里**从未定义**（只有调用），sixW 也没被解构进来，
      于是 PK 页一渲染就抛 ReferenceError —— 这里一并补齐。 */
   const { avatar, flag, playerLink, modName, contribs, ecBox, scoreOf, infoTip, evName, contName, regionName, countryName, strength, sixW, sixHex } = P.util;
   function tt(zh, en) { return t.isEn() ? en : zh; }
   /* 性别归一化（兼容 'Male'/'Female'/'m'/'f' 等真实导出写法） */
   function genderOf(g) { if (!g) return ''; g = String(g).charAt(0).toUpperCase(); return g === 'F' ? 'F' : 'M'; }
-  /* 六维维度分统一入口（旧代码里 sixK 从未定义，PK 页一进来就抛 ReferenceError） */
+  /* 五维维度分统一入口（旧代码里 sixK 从未定义，PK 页一进来就抛 ReferenceError） */
   function sixK(p, k) { const v = p && p.six; return v ? (v[k] || 0) : 0; }
-  /* ── 六维雷达的逐轴满分（2026-12-13 定稿） ─────────────────────────
+  /* ── 五维雷达的逐轴满分（2026-12-13 定稿） ─────────────────────────
      维度分 s_d 是「Σ_项目 (v/max × 项目权重 × 1000)」，是**跨项目累加**值，
      可以远大于 1000（Feliks 的 M3 是 2699.7），所以不能用统一的 1000 当满分。
-     ★ 用户要求：外环（六边形满分）= 该维度**第 10 名**的分数，
+     ★ 用户要求：外环（五边形满分）= 该维度**第 10 名**的分数，
        前十名选手允许「适当超满分」——按真实比例画到外环之外（参考截图里蓝色
-       多边形溢出灰色六边形的效果），由 charts.js 的 capAt 限制在画布可容纳范围。
+       多边形溢出灰色五边形的效果），由 charts.js 的 capAt 限制在画布可容纳范围。
        · 各维第 10 名差异很大（M1 357 / M2 972 / M3 526 / M4 318 / M5 597 / M6 351），
          逐轴给满分可让六轴尺度统一到「前十门槛」这一可比的基准上；
        · 用维护长度 10 的降序小顶数组求第 10 名，O(n×10)，避免 6 万人数 6 次全排序；
@@ -71,11 +71,11 @@
     return out;
   }
 
-  /* ── 六维雷达的筛选（2026-12-13 新增）──────────────────────────────
+  /* ── 五维雷达的筛选（2026-12-13 新增）──────────────────────────────
      用户要求：雷达图可以按项目单选 / 多选、按「世界 / 本洲 / 本国」限定参照范围，
      选定后**外环（满分）= 该范围、该口径下的第 10 名分数**。
-       · evs 为空 = 全部项目 → 直接用生涯六维分 p.six（与改动前完全一致）；
-       · evs 非空 = 把所选项目的逐项目六维分 p.sixEv[ev] 逐维相加（同尺，见 build.js
+       · evs 为空 = 全部项目 → 直接用生涯五维分 p.six（与改动前完全一致）；
+       · evs 非空 = 把所选项目的逐项目五维分 p.sixEv[ev] 逐维相加（同尺，见 build.js
          的 WCA_SIXEV scale=1000 解码，值与 p.six 完全同单位）；
        · 选手自己没有 sixEv 分解时忽略项目筛选（退回生涯分），满分也退回全项目口径，
          否则「分子是生涯分、分母是单项目满分」根本没法比；
@@ -112,7 +112,7 @@
     /* p.sixEv 整个缺失（分片没到 / 老数据）→ null：调用方退回生涯分，分子分母同口径。
        有 sixEv 但所选项目里一个都没参加 → **返回全 0**（不是 null、也不是生涯分）：
        以前这里返回 null，于是「筛到没参加过的项目」时分子悄悄退回生涯分，
-       图形仍显示满格六边形，与「外环＝该项目第 10 名」的分母完全对不上。 */
+       图形仍显示满格五边形，与「外环＝该项目第 10 名」的分母完全对不上。 */
     if (!se) return null;
     const out = [0, 0, 0, 0, 0, 0];
     const active = radarActiveSet();
@@ -415,7 +415,7 @@
      项目 —— 停办项目可一键关掉，只剩 17 个现役项），并可按
      单次 / 平均 / 总计 与 世界 / 本洲 / 本国 切换。
 
-     ★ 分数 = Kinch 计分（2026-12-13 用户要求，与六维 M5 同一套公式）
+     ★ 分数 = Kinch 计分（2026-12-13 用户要求，与五维 M5 同一套公式）
            k = 100 × 纪录成绩 / 个人成绩      （0–100，纪录持有者 = 100）
        分子里的「纪录」随区域口径走：
          · 世界 → 该项目的世界纪录（= 榜上最好成绩）
@@ -436,7 +436,7 @@
        12 点 —— 从三阶起「二阶、四阶、五阶…」顺时针读；右侧名次表仍是自然顺序。
 
      ★ 三档口径的选轨规则：完全照抄 etl/score/m5_facts.js 的 Kinch 官方规则，
-       保证这张图与六维 M5 处处一致。
+       保证这张图与五维 M5 处处一致。
          · 多盲 / 四盲 / 五盲：只有单次榜 → 单次
          · 三盲 / 最少步：单次与平均取 k 较大者
          · 其余项目：平均（平均缺项时退回单次）
@@ -465,7 +465,7 @@
   function rrAxisName(e) {
     return t.isEn() ? (EV_SHORT_EN[e.id] || e.en || e.id) : (e.zh || e.id);
   }
-  /* 全项目雷达的项目分组：复用 calc.js 的 PRESET_GROUPS（与筛选条、六维雷达同一套
+  /* 全项目雷达的项目分组：复用 calc.js 的 PRESET_GROUPS（与筛选条、五维雷达同一套
      定义），只取三个现役组 —— 「全部」由本组第一颗按钮承担，「已停办」由旁边的
      retired 开关单独控制（分组里选 speed/blind/other 时它天然不起作用）。 */
   function rrGroups() {
@@ -754,8 +754,8 @@
       (allZero ? '<p class="tiny muted rr-hint">' + esc(t('player.evRadar.empty')) + '</p>' : '');
   }
   /* 切换单次 / 平均 / 总计、世界 / 洲 / 国、含不含停办：600ms 匀速补间
-     （与六维雷达同一节奏）。满分恒为 100、值恒 ≤ 满分，所以直接线性插值
-     就是视觉匀速，不需要六维那套「显示比例」换算。 */
+     （与五维雷达同一节奏）。满分恒为 100、值恒 ≤ 满分，所以直接线性插值
+     就是视觉匀速，不需要五维那套「显示比例」换算。 */
   function rrPaint(p, anim) {
     const card = document.querySelector('.rank-radar');
     if (!card || !p || !window.Charts) return;
@@ -859,9 +859,9 @@
   }
   function notation(sym) { return '\\(' + sym + '\\)'; }
 
-  /* ---------- 按项目的六维分（选手页「各项目贡献」用）----------
+  /* ---------- 按项目的五维分（选手页「各项目贡献」用）----------
      口径与总榜一致：s_d[ev] 由 ETL 的 sixdim_by_event.tsv 下发，
-     Σ_ev s_d[ev] ≡ 全站维度分，故「各项目六维小计」之和 = 该选手总分。
+     Σ_ev s_d[ev] ≡ 全站维度分，故「各项目五维小计」之和 = 该选手总分。
      旧的 evRows（单项分 = 100 × 世界名次^-γ）属已停用的 esum 口径，已删除。 */
   /* 项目配色统一走 P.util.evColorOf（与总榜同一套调色板），本文件不再自带一份 ——
      之前这里另有一套 12 色，同一个项目在选手页和总榜会显示成两种颜色。 */
@@ -926,9 +926,9 @@
     const tot = cs.reduce(function (a, c) { return a + c.v; }, 0) || 1;
     const rk = M.ranksOf(p);
     const st = M.stats(p);
-    /* 六维雷达上移到首屏右侧：提前取数，避免到页面末尾才构造 */
+    /* 五维雷达上移到首屏右侧：提前取数，避免到页面末尾才构造 */
     const cmp = P.playerCompare ? P.playerCompare(p) : null;
-    /* 雷达的「按项目筛选」依赖逐项目六维分片（data_sixev.js）：
+    /* 雷达的「按项目筛选」依赖逐项目五维分片（data_sixev.js）：
        进入选手页就主动取一次，否则要等 boot 的空闲预取（约 2.2s）才可用。 */
     if (window.GOAT && window.GOAT.loadSixEv) { try { window.GOAT.loadSixEv(); } catch (e) { } }
 
@@ -1039,7 +1039,7 @@
     h += '</div></div>';
     h += '</div>';
 
-    /* 首屏右侧：六维雷达。个人信息压缩在左、雷达在右，进入选手页即可看到，无需下滑。
+    /* 首屏右侧：五维雷达。个人信息压缩在左、雷达在右，进入选手页即可看到，无需下滑。
        标题行右侧带「世界 / 本洲 / 本国」三个参照范围 chip，左侧是项目多选图标：
        选定后雷达的数据与逐轴满分一起切到该口径（见 radarSpec / radarAxisMax）。 */
     h += '<div class="card reveal player-hero-radar" data-pid="' + esc(p.id) + '">';
@@ -1079,7 +1079,7 @@
       '<p class="tiny muted" style="margin-bottom:12px">' + esc(t('player.coverage.d', { n: 5000 })) + '</p>' +
       coverage(p) + '</div>';
 
-    /* 六维加权贡献（当前模型唯一口径）：t = Σ_d w_d · s_d */
+    /* 五维加权贡献（当前模型唯一口径）：t = Σ_d w_d · s_d */
     h += '<div class="card reveal"><div class="card-head"><h2>' + esc(t('player.modSix')) + '</h2>' +
       '<span class="tiny muted">' + esc(t('player.weight')) + ' Σ=1</span></div>';
     /* 各模块计算过程：把每个模块的代入过程完整写出来 */
@@ -1152,7 +1152,7 @@
     return h;
   };
 
-  /* 六维雷达对比：只画本选手个人六维分（每轴已是「该维度榜首=100」的归一分，即与满分对比） */
+  /* 五维雷达对比：只画本选手个人五维分（每轴已是「该维度榜首=100」的归一分，即与满分对比） */
   P.playerCompare = function (p) {
     const aV = contribs(p, 'career').map(function (c) { return c.raw; });
     const series = [{ name: p.name, color: 'hsl(' + p.hue + ',58%,50%)', values: radPick(aV) }];
@@ -1436,7 +1436,7 @@
      ──────────────────────────────────────────────────────────────────
      与选手页共用**同一套计算函数**（radarDims / radarAxisMax / rrData /
      rrChipsHTML 都已支持传入筛选状态 F），但使用独立的筛选状态：
-       · 六维雷达：PK_RADAR_F（项目 / 区域 / 多选）
+       · 五维雷达：PK_RADAR_F（项目 / 区域 / 多选）
        · 全项目雷达：PK_RR_F（总计·单次·平均 / 世界·洲·国 / 分组 / 停办）
      这样在 PK 页切筛选不会污染选手页的筛选，反之亦然。
      区域口径按「对比组里第一位选手」的国家 / 洲取参照（PK 卡片上会注明），
@@ -1456,7 +1456,7 @@
     const ids = ((card && card.getAttribute('data-pids')) || '').split(',').filter(Boolean);
     return ids.map(function (id) { return M.ranked.filter(function (x) { return x.id === id; })[0]; }).filter(Boolean);
   }
-  /* —— 六维：多人共用一个逐轴满分（参照选手 = 对比组第一位）—— */
+  /* —— 五维：多人共用一个逐轴满分（参照选手 = 对比组第一位）—— */
   function pkRadarSpec(ps, colors) {
     const ref = ps[0];
     const rows = ps.map(function (p, i) {
@@ -1670,14 +1670,14 @@
     ps.forEach(function (p, i) { h += pkHeroCard(p, colors[i]); });
     h += '</div>';
 
-    /* 逐项目六维分片 + 逐人 PB 分片：两张雷达的项目筛选 / 榜外有分都依赖它们 */
+    /* 逐项目五维分片 + 逐人 PB 分片：两张雷达的项目筛选 / 榜外有分都依赖它们 */
     if (window.GOAT && window.GOAT.loadSixEv) { try { window.GOAT.loadSixEv(); } catch (e) { } }
     rrEnsurePB();
 
     /* 图表区：统一两列网格，整齐简洁 */
     h += '<div class="pk-charts">';
 
-    /* —— 六维雷达：与选手页同一套筛选（项目 / 区域 / 分组 / 多选），多人共用外环 —— */
+    /* —— 五维雷达：与选手页同一套筛选（项目 / 区域 / 分组 / 多选），多人共用外环 —— */
     const pkSpec = pkRadarSpec(ps, colors);
     h += '<div class="card reveal pk-radar6" data-pids="' + esc(ps.map(function (p) { return p.id; }).join(',')) + '">';
     h += '<div class="card-head"><h2>' + esc(t('pk.radar')) + '</h2>' +
@@ -1703,7 +1703,7 @@
       pkRRListHTML(ps) + '</div>';
     h += '<p class="tiny muted pk-radar-note">' + esc(t('pk.radar.scopeNote')) + '</p></div>';
 
-    /* —— 维度优势对比：六维加权贡献，谁在哪一维领先 —— */
+    /* —— 维度优势对比：五维加权贡献，谁在哪一维领先 —— */
     h += pkDimCompare(ps, colors);
 
     /* —— 项目优势地图：共同参赛项目上，谁更强 —— */
@@ -1723,7 +1723,7 @@
     return h;
   };
 
-  /* 维度优势对比：六维加权贡献（维度分 × 权重）逐维对比。
+  /* 维度优势对比：五维加权贡献（维度分 × 权重）逐维对比。
      2 人用镜像 diverging（一眼看出谁在哪一维领先），3–4 人用并列 grouped 柱。 */
   function pkDimCompare(ps, colors) {
     let h = '<div class="card reveal"><div class="card-head"><h2>' + esc(t('pk.dims')) + '</h2>' + infoTip(t('pk.dims.d')) + '</div>';
@@ -1745,7 +1745,7 @@
     return h;
   }
 
-  /* 项目优势地图：取所有选手都参赛的项目（sixEv 交集），用每个项目六维小计 t 比较实力。
+  /* 项目优势地图：取所有选手都参赛的项目（sixEv 交集），用每个项目五维小计 t 比较实力。
      这样无论两人项目重叠多寡，都能给出「谁在哪个项目更强」的真实对位。 */
   function pkEventCompare(ps, colors) {
     let shared = null;
@@ -1856,7 +1856,7 @@
   function pkHeroCard(p, color) {
     const sc = scoreOf(p);
     let h = '<div class="pk-hero-card reveal" style="--pkc:' + color + '">';
-    h += '<div class="pk-hero-head"><div class="pk-hero-av">' + avatar(p, 'lg') + '</div>' +
+    h += '<div class="pk-hero-head">' +
       '<div class="pk-hero-id"><h3>' + esc(p.nameZh || p.name) + '</h3>' +
       '<div class="row" style="gap:6px;margin-top:3px">' + flag(p.country) + '<span class="tiny muted">' + esc(countryName(p.country)) + '</span>' +
       '<span class="tiny muted">' + (p.gender === 'F' ? t('f.gender.f') : t('f.gender.m')) + '</span></div></div>' +

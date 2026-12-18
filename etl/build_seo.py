@@ -58,7 +58,7 @@ def read_data():
         #   var COLS = [[列0 的 N 个值], …];
         #   (__wcpExpand)(PLAYERS, COLS, KEYS, N, DETAIL_N);
         # 行序即总分降序（与旧 SLIM 一致），取前 20 行；six 列已定点化 ×100，
-        # 下标 6 是六维小计 t，除以 100 还原。
+        # 下标 6 是五维小计 t，除以 100 还原。
         j = s.find('var COLS = ')
         cols, _ = dec.raw_decode(s, j + len('var COLS = '))
         k = s.rfind(')(PLAYERS, COLS, ')
@@ -227,14 +227,14 @@ def main():
         '<tr><td class="num">%d</td><td>%s</td><td>%s</td><td class="num">%s</td></tr>' % (
             i + 1, esc(name), esc(country), ('%.2f' % float(score)) if score else '—')
         for i, (name, country, score) in enumerate(rows[:20]))
-    top_table = ('<h2>综合总榜前 20 名（六维加权总分）</h2>'
+    top_table = ('<h2>综合总榜前 20 名（五维加权总分）</h2>'
                  '<table><thead><tr><th scope="col" class="num">#</th>'
                  '<th scope="col">选手</th><th scope="col">国家/地区</th>'
                  '<th scope="col" class="num">总分</th></tr></thead><tbody>'
                  + top_rows + '</tbody></table>')
 
     rank_body = top_table + (
-        '<h2>排名口径</h2><p>总分 = Σ(维度分 × 维度权重)，六个维度分别是纪录持有、赛事成就、'
+        '<h2>排名口径</h2><p>总分 = Σ(维度分 × 维度权重)，五个维度分别是纪录持有、赛事成就、'
         '稳定性、统治力、当前水平（Kinch）与待定（预留空槽，权重 0）。各维度在筛选范围内按榜首归一，'
         '维度内部先按项目小计 × 项目系数累加，项目系数采用与参赛人数无关的 rank 比例档。</p>'
         '<p>榜单收录全部 %s 位 WCA 注册选手中的可排名部分，搜索可查到全部注册者。'
@@ -244,11 +244,11 @@ def main():
         '<li><b>%s %s（%s）</b> × %.2f</li>' % (k, zh, en, weights.get(k, 0))
         for k, zh, en in SIX_LABEL)
     model_body = (
-        '<h2>六维加权模型</h2><ul>' + weight_list + '</ul>'
+        '<h2>五维加权模型</h2><ul>' + weight_list + '</ul>'
         '<p>M5 当前水平（Kinch）采用严格 Kinch 公式：k = min(100, 100 × WR / PB)，17 个现役项目一轨计算，'
         '缺项记 0；参考站 <a href="https://wca.cuber.pro/" rel="noopener">wca.cuber.pro</a>。</p>'
         '<p>M1 纪录持有 = 持有时间（0.84）与突破幅度（0.16）合成；M2 赛事成就 = 锦标赛领奖台（2/3）与大赛纪录（1/3）合成；'
-        'M3 稳定性 = 末轮官方平均相对本人近期基线的波动（向总体中位收缩）；M4 统治力为方案 F；M6 待定为预留空槽。六维分数细则页提供逐人、逐维的分数查询。</p>'
+        'M3 稳定性 = 末轮官方平均相对本人近期基线的波动（向总体中位收缩）；M4 统治力为方案 F；M6 待定为预留空槽。五维分数细则页提供逐人、逐维的分数查询。</p>'
         '<p>数据来源：WCA 官方导出 %s（%s）。</p>' % (esc(updated), esc(version)))
 
     timeline_body = (
@@ -270,16 +270,16 @@ def main():
 
     pages = [
         ('rank', '魔方历史地位排名 · 综合总榜',
-         '基于 WCA 官方成绩，用六维加权模型给全部注册选手评分的历史 GOAT 总榜，可筛选、可 PK。',
+         '基于 WCA 官方成绩，用五维加权模型给全部注册选手评分的历史 GOAT 总榜，可筛选、可 PK。',
          rank_body, '#/rank'),
         ('timeline', '纪录演变与分数曲线',
-         'WCA 世界纪录演变时间轴、六维分数演进曲线、逐维竞速图与登顶徽标。',
+         'WCA 世界纪录演变时间轴、五维分数演进曲线、逐维竞速图与登顶徽标。',
          timeline_body, '#/timeline'),
         ('topics', '趣味统计 · 纪录、参赛与奖牌榜单',
          '纪录保持、国家榜、反事实统计、年度前十等基于 WCA 官方成绩的趣味统计榜单。',
          topics_body, '#/topics'),
-        ('model', '六维评分模型与参数设置',
-         'Cube GOAT 六维加权评分模型 M1–M6 的定义、权重与计算口径说明。',
+        ('model', '五维评分模型与参数设置',
+         'Cube GOAT 五维加权评分模型 M1–M6 的定义、权重与计算口径说明。',
          model_body, '#/model'),
     ]
     for slug, title, desc, body, spa in pages:
@@ -304,11 +304,11 @@ def main():
         body = ('<h2>历史地位</h2><table><thead><tr><th scope="col">指标</th><th scope="col">数值</th></tr></thead><tbody>'
                 '<tr><td>世界排名</td><td class="num">%d</td></tr>'
                 '<tr><td>国家 / 地区</td><td>%s</td></tr>'
-                '<tr><td>六维加权总分</td><td class="num">%s</td></tr></tbody></table>'
+                '<tr><td>五维加权总分</td><td class="num">%s</td></tr></tbody></table>'
                 '<p>该选手的逐维分数、纪录链、领奖台与项目分布在交互版中查看。</p>' % (i + 1, esc(c), '%.2f' % sc))
         with open(os.path.join(player_dir, pid + '.html'), 'w', encoding='utf-8') as f:
             f.write(vig(None, '%s · 魔方历史地位' % n,
-                        '%s（%s）六维加权总分 %.2f，世界第 %d。' % (n, c, sc, i + 1),
+                        '%s（%s）五维加权总分 %.2f，世界第 %d。' % (n, c, sc, i + 1),
                         body, '#/player/' + pid))
 
     # ---- 国家落地页（榜首所在国家，按 Top500 出现频次取前 40） ----
@@ -361,7 +361,7 @@ def main():
                 + rows_e + '</tbody></table>')
         with open(os.path.join(event_dir, ev + '.html'), 'w', encoding='utf-8') as f:
             f.write(vig(None, '%s · 项目历史榜' % ev,
-                        '%s 项目的历史最强选手与六维评分口径。' % ev,
+                        '%s 项目的历史最强选手与五维评分口径。' % ev,
                         body, '#/rank?g=' + ev))
 
     # ---- 变更日志 + RSS（每周数据更新的机器可读入口） ----

@@ -46,7 +46,7 @@
 
   /* 与 sw.js 的 DATA_VER 保持一致：主动写缓存时复用同一个 Cache Storage
      （2026-12-14：数据结构变了 → DATA_VER 升到 v4（v3 曾把部署间隙的旧 data.js 写进新缓存名，
-      用户端一直看到旧六维分与 M6 轴），这里必须同步，
+      用户端一直看到旧五维分与 M6 轴），这里必须同步，
       否则 boot 会把新数据写进旧缓存名、而旧缓存正被 SW 在 activate 时清掉） */
   var DATA_CACHE = 'goat-data-v4';
   var DATA_URL = BASE + 'js/data.js';
@@ -54,7 +54,7 @@
      静态资源全部带 ?v=，绕开浏览器 HTTP 缓存与旧 SW 缓存，避免「代码已上线、
      用户端还是旧雷达（6 轴 / mundefined.name / 旧分数）」。数据文件不加，
      否则每次发版都会把几十 MB 数据包重新下一遍。 */
-  var VER = '20261218d';
+  var VER = '20261218e';
   var DATA_FILE_RE = /\/(data|data_cols|data_detail|data_sixev|data_pb|roster|sixdim_data)\.js$/;
   function verUrl(src) {
     return BASE + src + (DATA_FILE_RE.test(src) || src.indexOf('?') >= 0 ? '' : '?v=' + VER);
@@ -272,7 +272,7 @@
   window.GOAT.attachCols = attachCols;
   window.GOAT.attachDetail = attachDetail;
 
-  /* ---------- 逐项目六维分片：默认榜用不到，按项目筛选时才需要 ---------- */
+  /* ---------- 逐项目五维分片：默认榜用不到，按项目筛选时才需要 ---------- */
   function attachSixEv(D) {
     var M = window.MOCK;
     if (!M || !M.ranked || !D || !D.ids) return;
@@ -511,7 +511,7 @@
       if (d0 && T && T('boot.snapshot')) setNote(T('boot.snapshot').replace('{d}', d0));
     } catch (e) { }
     say(T('boot.init'));
-    /* 首屏只等 core 主包。列增量 / 逐项目六维 / 明细三片全部退到首屏渲染之后：
+    /* 首屏只等 core 主包。列增量 / 逐项目五维 / 明细三片全部退到首屏渲染之后：
        以前它们和 5 个页面模块抢同一条带宽，慢网下等于把首屏往后推 2~3 秒。 */
     return loadModules(['pages-core.js', 'pages-player.js', 'pages-extra.js', 'pages-sixdim.js', 'app.js'])
       .then(function () {
@@ -522,7 +522,7 @@
         if (window.__WCA_DETAIL_READY && window.GOAT.render) {
           try { window.GOAT.render(); } catch (e) { }
         }
-        /* 画面已经能用了，剩下的按优先级排队：列增量 → 逐项目六维 → 明细 */
+        /* 画面已经能用了，剩下的按优先级排队：列增量 → 逐项目五维 → 明细 */
         whenIdle(function () { loadCols(); }, 400);
         whenIdle(function () { loadSixEv(); }, 2200);
         scheduleDetail();

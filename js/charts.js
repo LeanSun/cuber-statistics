@@ -216,11 +216,11 @@
     }
     if (!inst) return null;
     const notMerge = opts.notMerge !== false; /* 默认整图替换；仅当显式 notMerge:false 时做增量合并 */
-    /* 六维雷达入场生长：builder 把 series data 预置为全 0、真实值挂在 __growData 上。
+    /* 五维雷达入场生长：builder 把 series data 预置为全 0、真实值挂在 __growData 上。
        ⚠ 不能只靠 ECharts 的 setOption 补间：radar 在 data 更新时只给 symbol 做补间，
-         line / area 会直接跳到终值，看起来就是「只有点在扩散、六边形没扩散」。
+         line / area 会直接跳到终值，看起来就是「只有点在扩散、五边形没扩散」。
        这里改为 rAF 逐帧插值整个 series data 并关掉 ECharts 自身动画，
-       每帧都重新画出完整的线 + 面 + 点，六边形从中心整体展开。
+       每帧都重新画出完整的线 + 面 + 点，五边形从中心整体展开。
        进度按 growKey 记在 window.__ecGrowState 里，DOM 重建时沿用同一 t0 续播。 */
     const grow = option.__growData;
     const growMs = option.__growMs || 1900;
@@ -228,7 +228,7 @@
     if (grow) { delete option.__growData; delete option.__growMs; delete option.__growKey; }
 
     /* ⚠ 关键：setOption 之前必须先把序列压成「当前动画进度」的值。
-       旧实现直接把真实值交给 setOption，浏览器会先合成一帧完整六边形，
+       旧实现直接把真实值交给 setOption，浏览器会先合成一帧完整五边形，
        rAF 才开始插值 → 视觉上就是「闪现一下又缩回去长大」。
        动画进度用全局状态表（growKey → 起始时刻）记录，而不是「播过/没播过」的布尔：
        首屏数据分片合并会 GOAT.render(true) 重建 DOM，新元素拿不到 el.__ecGrown，
@@ -243,7 +243,7 @@
       if (!gs) { gs = GS[gk] = { t0: clock.now(), done: false }; }
     }
     const easeIO = function (p) {
-      /* cubicInOut：起步与收尾都慢，扩散过程更均匀、更容易看清六边形长大 */
+      /* cubicInOut：起步与收尾都慢，扩散过程更均匀、更容易看清五边形长大 */
       return p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
     };
     const atProgress = function (e) {
@@ -402,7 +402,7 @@
     const rows = data && data.rows ? data.rows : data;
     const indicators = data && data.indicators ? data.indicators : opts.indicators || [];
     /* 逐轴满分：opts.max 可以是数字（所有轴同一个满分），也可以是数组（每轴各一个）。
-       六维维度分是「Σ_项目 归一分」，天然可以远大于 1000（Feliks 的 M3 = 5640），
+       五维维度分是「Σ_项目 归一分」，天然可以远大于 1000（Feliks 的 M3 = 5640），
        所以再用同一个 1000 当满分会让图形整个冲出图表 —— 满分必须逐轴给。 */
     const maxArr = Array.isArray(opts.max) ? opts.max : null;
     const maxOne = maxArr ? 0 : (opts.max || 100);
@@ -469,14 +469,14 @@
         }
       }, base().tooltip),
       /* 图例默认显示（PK 页多人对比需要）；单人页面传 legend:false 关掉——
-         只有一个选手名时图例纯属冗余，还会占掉底部一圈空间，让六边形无法做大。 */
+         只有一个选手名时图例纯属冗余，还会占掉底部一圈空间，让五边形无法做大。 */
       legend: {
         show: opts.legend !== false, bottom: 0,
         textStyle: { color: T.text2, fontSize: 11.5 }, itemWidth: 12, itemHeight: 8,
         data: rows.map(function (r) { return r.name; })
       },
       radar: {
-        /* 有图例时中心略上移给图例让位；无图例则居中，六边形可用满整个容器。
+        /* 有图例时中心略上移给图例让位；无图例则居中，五边形可用满整个容器。
            选手页首屏雷达传 center 把圆心下移：桌面画布紧贴上方项目图标条，
            超满分顶点 + 顶部轴名会顶到图标栏，下移后完整落在画布内。 */
         center: opts.center || (opts.legend === false ? ['50%', '50%'] : ['50%', '48%']),
@@ -484,7 +484,7 @@
         /* 圆形底图（21 轴的全项目排名雷达用）：21 轴的多边形会被切成一圈细碎折线，
            圆形的分环更清楚，也更容易看出「某一项凹得很深」。默认仍是多边形。 */
         shape: opts.shape || 'polygon',
-        /* 分环数：六维用默认 5 环；21 轴排名雷达只有 0–100 一档尺度，4 环更干净 */
+        /* 分环数：五维用默认 5 环；21 轴排名雷达只有 0–100 一档尺度，4 环更干净 */
         splitNumber: opts.splitNumber || 5,
         /* 起始角（度）。ECharts 默认 90 = 12 点、indicator 逆时针铺开；
            全项目雷达要靠它把「反序后的数组」旋转成顺时针读法（见 pages-player 的
@@ -524,13 +524,13 @@
       };
     }
 
-    /* 选手页首屏雷达：首次进入时六边形从中心（全 0）整体展开到当前分数。
+    /* 选手页首屏雷达：首次进入时五边形从中心（全 0）整体展开到当前分数。
        只在显式 opts.grow 且单序列时启用；真实 data 挂 __growData，
        render() 用 rAF 逐帧插值（见上方说明）。多序列（PK 页）不启用。
        ⚠ 必须关掉 ECharts 自身动画：它只会补间 symbol，line/area 依旧瞬间跳变，
          与逐帧插值叠加还会出现拖影。 */
     if (opts.grow && rows.length === 1 && mk.length) {
-      /* 初始值 = 六轴全 0（六边形收在中心） */
+      /* 初始值 = 六轴全 0（五边形收在中心） */
       option.__growData = mk;
       option.__growMs = opts.growDuration || 1900;
       option.__growKey = opts.growKey || '';

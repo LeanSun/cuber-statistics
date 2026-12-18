@@ -1,10 +1,10 @@
 /* ============================================================
-   pages-sixdim.js — 六维分数细则（参数设置页的子页面）
+   pages-sixdim.js — 五维分数细则（参数设置页的子页面）
    ------------------------------------------------------------
    由原独立实验页 sixdim.html 迁移而来（旧页已于 2026-11-04 晚删除），首批修复两处结构性 bug：
 
    ① 表头与表内容不对齐：旧 render() 里 `cells += DIMS.filter(...)` 是**无条件**
-      执行的，导致「六维总分」视图下每行有 15 列、表头只有 9 列（多出重复的
+      执行的，导致「五维总分」视图下每行有 15 列、表头只有 9 列（多出重复的
       6 个维度列），列错位一整屏。现在表头与表体统一由 colsFor(dim) 生成，
       列数与列序恒等，任何维度下都是 9 列。
 
@@ -38,7 +38,7 @@
   function L() {
     const en = t && t.isEn && t.isEn();
     return en ? {
-      title: 'Six-dimension score breakdown',
+      title: 'Five-dimension score breakdown',
       sub: 'Per-player scores for M1–M5 and the weighted total (M6 is a reserved empty slot). Switch a dimension to re-sort, filter by gender, or search by name / WCA ID.',
       tabDoc: 'Model & parameters', tabThis: 'Score breakdown',
       total: 'Total', all: 'All', male: 'Male', female: 'Female',
@@ -46,7 +46,7 @@
       empty: 'No matching players',
       count: '{n} matched',
       range: 'Rows {a}–{b} of {n}', rowLabel: 'Player',
-      loading: 'Loading six-dimension scores (about 7 MB)…',
+      loading: 'Loading five-dimension scores (about 7 MB)…',
       fail: 'Could not load the score data. Please check your connection and refresh.',
       rank: '#', player: 'Player', totalCol: 'Weighted total', idCol: 'WCA ID',
       snapshot: 'Snapshot {d} · {n} players',
@@ -57,24 +57,24 @@
       noteStatic: 'This is a static full-scope snapshot. Gender filtering and search run in the browser; event / track / as-of cuts require a rerun of the unified engine (etl/score/sixdim.js) and are not available here. Data is embedded in js/sixdim_data.js and is independent of the live leaderboard.',
       chipsTotal: 'Weighted total'
     } : {
-      title: '六维分数细则',
+      title: '五维分数细则',
       sub: '逐人查看 M1–M5 各维得分与加权总分（M6 为预留空槽，暂不计分）。可切换维度排序、按性别筛选、按姓名或 WCA ID 搜索。',
-      tabDoc: '参数设置', tabThis: '六维分数细则',
-      total: '六维总分', all: '全部', male: '男', female: '女',
+      tabDoc: '参数设置', tabThis: '五维分数细则',
+      total: '五维总分', all: '全部', male: '男', female: '女',
       search: '搜索选手姓名 / WCA ID…',
       empty: '无匹配选手',
       count: '{n} 人符合',
       range: '第 {a}–{b} 人 / 共 {n} 人', rowLabel: '选手',
-      loading: '正在加载六维分数数据（约 7 MB）…',
+      loading: '正在加载五维分数数据（约 7 MB）…',
       fail: '分数数据加载失败，请检查网络后刷新重试。',
-      rank: '#', player: '选手', totalCol: '六维总分', idCol: 'WCA ID',
+      rank: '#', player: '选手', totalCol: '五维总分', idCol: 'WCA ID',
       snapshot: '数据快照 {d} · {n} 名选手',
       snapshotStale: '榜单数据比本快照新 {d} 天，排名请以榜单为准',
       weights: '权重',
       noteTitle: '口径说明',
-      noteBody: '六维总分 = Σ 维度分（同筛选范围内按榜首 = 1 归一）× 维度权重，各维度内部先按项目小计 × 项目系数累加。权重：M1 纪录持有 .47 / M2 赛事成就 .28 / M3 稳定性 .06 / M4 统治力 .13 / M5 当前水平 .06 / M6 待定 0。',
+      noteBody: '五维总分 = Σ 维度分（同筛选范围内按榜首 = 1 归一）× 维度权重，各维度内部先按项目小计 × 项目系数累加。权重：M1 纪录持有 .47 / M2 赛事成就 .28 / M3 稳定性 .06 / M4 统治力 .13 / M5 当前水平 .06 / M6 待定 0。',
       noteStatic: '本页为全量口径的静态快照：性别筛选与搜索在页面内完成；项目 / 轨道 / as-of 时间截取需经统一引擎（etl/score/sixdim.js）重算，暂不进本页。数据由 js/sixdim_data.js 内嵌，与站点正式榜单相互独立、互不影响。',
-      chipsTotal: '六维总分'
+      chipsTotal: '五维总分'
     };
   }
 
@@ -110,7 +110,7 @@
     return cols;
   }
 
-  /* 某一列数字的颜色：六维各用自己的主色，六维总分用强调色 */
+  /* 某一列数字的颜色：五维各用自己的主色，五维总分用强调色 */
   function colorOf(key) {
     if (key === 't') return 'var(--accent)';
     return COLOR[key] || 'var(--text)';

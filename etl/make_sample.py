@@ -14,8 +14,8 @@
 CI 里没有这份导出包，故 CI 直接复用本脚本提交进仓库的 etl/sample/*.tsv，
 不再在流水线里重跑本脚本。
 
-注意：被抽取的选手必须落在 etl/score/sixdim_site.tsv（六维交付表）里，
-否则冒烟测试的「六维」路径会因取不到 six 分而走样例分支、断言失效。
+注意：被抽取的选手必须落在 etl/score/sixdim_site.tsv（五维交付表）里，
+否则冒烟测试的「五维」路径会因取不到 six 分而走样例分支、断言失效。
 下面这组 ID 均已确认在 sixdim_site.tsv 内，且项目覆盖齐全
 （333/222/444/333mbf/333mbo 等），性别也含女子选手。
 """
@@ -27,7 +27,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'etl', 'sample')
 os.makedirs(OUT, exist_ok=True)
 
-# ---- 真实 WCA ID（均已在 sixdim_site.tsv 六维交付表内）----
+# ---- 真实 WCA ID（均已在 sixdim_site.tsv 五维交付表内）----
 TARGETS = [
     '2009ZEMD01',  # Feliks Zemdegs
     '2012PARK03',  # Max Park

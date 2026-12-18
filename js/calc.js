@@ -34,25 +34,25 @@
     return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   }
   var U = { esc: esc, round: round, fmt: fmt, num: num, hue: hue, initials: initials };
-  /* 六维刻度：单项目「六维全满」= SIX_FULL 分。
+  /* 五维刻度：单项目「五维全满」= SIX_FULL 分。
      与 ETL 侧 etl/score/sixdim.js 的 FULL 必须一致（2026-10-26 由 100 → 1000）。
      雷达 / PK 的轴上限、维度分说明都读这里，改一处即可全站同步。 */
   var SIX_FULL = 1000;
   U.sixFull = SIX_FULL;
 
-  /* ---------------- 模块与权重（当前模型 = 六维） ----------------
+  /* ---------------- 模块与权重（当前模型 = 五维） ----------------
      旧七模块（M1 纪录 / M2 锦标赛 / M3 公开赛 / M4 统治力 / M5 广度 / M6 厚度 / M7 Elo）
      已整体停用：不再参与总分、不再参与排序、不再作为任何页面的评分依据。 */
   var MODKEYS = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'];
   var WEIGHTS = { m1: 0.47, m2: 0.28, m3: 0.06, m4: 0.13, m5: 0.06, m6: 0 };
   function sixOf(p) { return (p && p.six) ? p.six : null; }
-  /* 六维总分。p.six 缺失时**不要直接归零**：
+  /* 五维总分。p.six 缺失时**不要直接归零**：
      data.js 的 --slim-max 只打包前 6 万人，其余选手（含被「纪录持有者补入明细层」
-     拉进来的长尾纪录保持者）没有六维向量，ETL 已用 sixdim_tail.tsv 给他们写好
+     拉进来的长尾纪录保持者）没有五维向量，ETL 已用 sixdim_tail.tsv 给他们写好
      p.overall。旧实现无条件写 0，于是这些人在总榜上凭空消失 ——
      纪录时间轴里看得到他，历史地位排名里却查无此人。 */
   function sixTotal(p) { var s = sixOf(p); if (s && s.t != null) return s.t; return (p && p.overall) ? +p.overall : 0; }
-  /* 兼容旧签名：weighted(mods) 仍按六维权重求和，供历史调用点使用 */
+  /* 兼容旧签名：weighted(mods) 仍按五维权重求和，供历史调用点使用 */
   function weighted(m) {
     var s = 0;
     for (var i = 0; i < MODKEYS.length; i++) { var k = MODKEYS[i]; s += (WEIGHTS[k] || 0) * ((m && m[k]) || 0); }
@@ -463,7 +463,7 @@
   var evStatCtx = null;
 
   /* 成绩口径（2026-11-05 第十五轮）：趣味统计页也接入了顶部筛选条的
-     「总计 / 单次 / 平均」。另两页切轨是换六维向量，这里没有六维总分，
+     「总计 / 单次 / 平均」。另两页切轨是换五维向量，这里没有五维总分，
      但 records 明细里每条纪录都带 type（single / avg），所以纪录类指标
      可以按轨重算 —— 切「单次」时「WR 突破次数」只数单次轨的 WR。
      其余三类指标（参赛量 / 奖牌 / 效率）本身不按轨拆分，沿用原口径。
@@ -636,10 +636,10 @@
 
     players.forEach(function (p) {
       p.m = p.m || {}; p.pk = p.pk || {};
-      /* 唯一口径：六维加权总分 t = Σ_d(维度权重 × 维度分)，ETL 预置 p.six。
+      /* 唯一口径：五维加权总分 t = Σ_d(维度权重 × 维度分)，ETL 预置 p.six。
          旧模型的 career / peak 两档（七模块加权）已停用，这里统一取同一个总分，
          保证「生涯 / 巅峰」这类历史调用点不再读到旧量纲的数字。
-         没有六维分的选手记 0 —— 不回退旧 esum，否则同一张榜会出现两套量纲。 */
+         没有五维分的选手记 0 —— 不回退旧 esum，否则同一张榜会出现两套量纲。 */
       p.career = round(sixTotal(p), 2);
       p.peak = round(sixTotal(p), 2);
       p.overall = round(sixTotal(p), 2);
@@ -677,7 +677,7 @@
        换籍选手（cfg.natSplit 里有记录的，全站约 300 人）不把全额记给当前国籍，
        而是按「代表国 × 得分发生年份」拆开：在爱尔兰刷的分算爱尔兰，转为中国籍
        之后拿到的分才算中国 —— 与纪录归属同一条原则。
-       拆分值由 etl/score/sixdim.js 做六维**线性分解**得出（Σ_国 ≡ 个人总分，
+       拆分值由 etl/score/sixdim.js 做五维**线性分解**得出（Σ_国 ≡ 个人总分，
        实测最大相对偏差 0.0000%）；这里再乘一个缩放系数，把拆分对齐到上面
        四舍五入后的 p.overall，保证「各国总分之和 ≡ 全站选手总分之和」不漂移。
        没有拆分记录的人（99.9%）照旧计入当前国籍。

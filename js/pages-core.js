@@ -3,12 +3,12 @@
    ============================================================ */
 (function () {
   const t = window.I18N, U = window.U, M = window.MOCK, Ic = window.Icons, Pm = window.Params;
-  /* 当前模型 = 六维（2026-12-14 重构）：M1 纪录持有（旧 M1+M6）/ M2 赛事成就（旧 M2+M3）/
+  /* 当前模型 = 五维（2026-12-14 重构）：M1 纪录持有（旧 M1+M6）/ M2 赛事成就（旧 M2+M3）/
      M3 稳定性（新）/ M4 统治力 / M5 当前水平 / M6 待定（空槽，权重 0）。
      旧七模块（含 M7 Elo）仅作描述性统计保留，不参与总分。 */
   const MOD = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'];
   const MODC = { m1: 'var(--m1)', m2: 'var(--m2)', m3: 'var(--m3)', m4: 'var(--m4)', m5: 'var(--m5)', m6: 'var(--m6)' };
-  /* 六维色的「可计算」十六进制版本。ECharts 是画在 canvas 上的，不认识 CSS 变量
+  /* 五维色的「可计算」十六进制版本。ECharts 是画在 canvas 上的，不认识 CSS 变量
      （传 'var(--m1)' 进去只会被忽略、退回默认调色板），于是图表和 DOM 就变成两套配色。
      这里按当前主题给出真实色值，与 css/style.css 的 --m1…--m6 一一对应。 */
   const SIX_HEX = {
@@ -20,7 +20,7 @@
   function sixHex(k) { return (themeDark() ? SIX_HEX.dark : SIX_HEX.light)[k] || '#5c6875'; }
   const SIXW = { m1: 0.47, m2: 0.28, m3: 0.06, m4: 0.13, m5: 0.06, m6: 0 };
   function sixWeights() { return sixW(); }
-  /* 六维权重：优先取「评分原理说明 / 参数设置」页的用户自定义值（已归一化 Σ=1），
+  /* 五维权重：优先取「评分原理说明 / 参数设置」页的用户自定义值（已归一化 Σ=1），
      没有自定义时回落到 ETL 下发的 meta.sixWeights。二者默认取值一致，
      所以没有调过参数时结果与旧行为完全相同。 */
   function sixW() {
@@ -78,10 +78,10 @@
   function evName(e) { return t.isEn() ? e.en : e.zh; }
   function contName(c) { const o = M.continents[c]; return o ? (t.isEn() ? o.en : o.zh) : (c || '—'); }
   function regionName(r) { const o = M.regions[r]; return o ? (t.isEn() ? o.en : o.zh) : (r || '—'); }
-  /* 实力条（0.02~1）：改由六维的 M4 统治力维驱动（榜首=1），不再用旧 Elo 峰值。 */
+  /* 实力条（0.02~1）：改由五维的 M4 统治力维驱动（榜首=1），不再用旧 Elo 峰值。 */
   function strength(p) { return Math.max(0.02, Math.min(1, (p.six ? (p.six.m4 || 0) : 0) / 100)); }
   /* 成绩口径：总计 / 单次 / 平均 —— 模块明细里只替换 M1 纪录分；
-     六维向量（含 M5 当前水平）由下方 sixVec 按 p.sixS / p.sixA 整体切换。 */
+     五维向量（含 M5 当前水平）由下方 sixVec 按 p.sixS / p.sixA 整体切换。 */
   function modsOf(p, tab, rt) {
     const mods = tab === 'peak' ? p.pk : p.m;
     if (rt !== 'single' && rt !== 'avg') return mods;
@@ -92,13 +92,13 @@
     c.m1 = mods[k];
     return c;
   }
-  /* 当前模型只有一个口径：六维加权总分 t = Σ_d(维度权重 × 维度分)，由 ETL 预置 p.six。
+  /* 当前模型只有一个口径：五维加权总分 t = Σ_d(维度权重 × 维度分)，由 ETL 预置 p.six。
      旧模型的「生涯 / 巅峰 / 综合」三档拆分随七模块一并停用，
-     这里三个键返回同一个六维总分，保证任何调用方都不会再取到旧口径数字。
-     没有六维分的选手一律记 0（不回退旧 esum，避免同一张榜出现两套量纲）。 */
+     这里三个键返回同一个五维总分，保证任何调用方都不会再取到旧口径数字。
+     没有五维分的选手一律记 0（不回退旧 esum，避免同一张榜出现两套量纲）。 */
   /* 总分按**当前权重**实时重算（t = Σ_d w_d·s_d），而不是读 ETL 预置的 p.six.t ——
-     否则「参数设置」页改了六维占比，榜单并不会跟着变。 */
-  /* 按成绩口径取正确的六维向量：
+     否则「参数设置」页改了五维占比，榜单并不会跟着变。 */
+  /* 按成绩口径取正确的五维向量：
        rt==='single' → 单次档 p.sixS（ETL 用 sixdim.js --track single 跑出）
        rt==='avg'    → 平均档 p.sixA
        其它（'all'/空/未传）→ 合并档 p.six
@@ -121,17 +121,17 @@
     const t = sixT(p, rt);
     return { career: t, peak: t, overall: t, balance: 0 };
   }
-  /* ── 六维按项目分解（项目筛选后重排的真源）─────────────────────────
-     ETL 侧 sixdim_by_event.tsv 给出每位选手在**每个项目上**的六维分 s_d[ev]，
+  /* ── 五维按项目分解（项目筛选后重排的真源）─────────────────────────
+     ETL 侧 sixdim_by_event.tsv 给出每位选手在**每个项目上**的五维分 s_d[ev]，
      与全站分同一归一分母，因此 Σ_ev s_d[ev] ≡ s_d、Σ_ev t_ev ≡ t：
        · 单项目筛选 → 直接取该项目那一组；
        · 多项目筛选 → 对所选项目逐维求和；
        · 不选项目     → 与全站 p.six 完全一致。
      旧版在项目筛选下改用 esum（Σ 100×世界名次^-γ×项目权重，只看当前成绩），
-     与六维总分不是同一把尺子，这里整体替换。 */
+     与五维总分不是同一把尺子，这里整体替换。 */
   const SIXD = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'];
   const SIXW_DEF = { m1: 0.47, m2: 0.28, m3: 0.06, m4: 0.13, m5: 0.06, m6: 0 };
-  /* 这份数据是否带按项目分解的六维分（老 data.js 没有 → 退回全站分，不静默出错） */
+  /* 这份数据是否带按项目分解的五维分（老 data.js 没有 → 退回全站分，不静默出错） */
   let HAS_SIXEV = null;
   function hasSixEv() {
     if (HAS_SIXEV === null) {
@@ -140,7 +140,7 @@
     }
     return HAS_SIXEV;
   }
-  /* 选手在项目集合 ids 内的六维分：返回 { s:[6], t, hit, parts:[{ev,t}] }；
+  /* 选手在项目集合 ids 内的五维分：返回 { s:[6], t, hit, parts:[{ev,t}] }；
      无 sixEv 或 ids 为空时返回 null（调用方据此退回全站分）。
      rt = 成绩口径：'single' / 'avg' 时会换成单次 / 平均档的逐项目分。
      ETL 已按 track 生成 sixdim_by_event_single|avg.tsv，但 build.js 只下发合并档
@@ -157,7 +157,7 @@
      真实前 1000 只有 564 人进榜内前 1000。
      现改为：切到单次/平均时按需拉 etl/score/sixev_{single,avg}.tsvz（约 3.2 / 3.0MB），
      ⚠ 扩展名必须是 .tsvz 且 URL 不能带 ?v=（.gz 会被浏览器当下载资源，fetch 拿到 204 空响应），
-     用 DecompressionStream 解压后按 (pid, ev) 直接取精确六维分；首屏零成本。
+     用 DecompressionStream 解压后按 (pid, ev) 直接取精确五维分；首屏零成本。
      未就绪 / 不支持解压时仍退回旧近似，加载完成自动重渲染。 */
   const SIXEV = { single: null, avg: null };
   const SIXEV_ST = { single: 0, avg: 0 };   /* 0 未开始 / 1 加载中 / 2 就绪 / -1 失败 */
@@ -266,7 +266,7 @@
     TRACK_R[key] = r;
     return r;
   }
-  /* 某选手在指定口径下的六维原始分数组（[m1..m6]）。
+  /* 某选手在指定口径下的五维原始分数组（[m1..m6]）。
      有 sixS / sixA 时用精确档；只有合并档时按 trackRatio 缩放。 */
   function dimVec(p, rt) {
     const v = sixVec(p, rt);
@@ -280,9 +280,9 @@
     return out;
   }
 
-  /* 六维贡献明细：raw=维度分、w=权重、v=加权贡献。
+  /* 五维贡献明细：raw=维度分、w=权重、v=加权贡献。
      vec 传入时用它覆盖维度分（项目筛选后只统计所选项目的那部分），
-     使展开行里的「六维贡献」与榜单上的排序数字始终是同一把尺子。 */
+     使展开行里的「五维贡献」与榜单上的排序数字始终是同一把尺子。 */
   function contribs(p, tab, rt, vec) {
     const w = sixWeights();
     const src = vec || sixVec(p, rt) || null;
@@ -294,7 +294,7 @@
       return { k: k, name: (M.meta && M.meta.sixNames && M.meta.sixNames[k]) || modName(k), raw: raw, w: w[k], v: w[k] * raw, color: sixHex(k) };
     });
   }
-  /* 行内迷你堆叠条（六维加权贡献） */
+  /* 行内迷你堆叠条（五维加权贡献） */
   function miniStack(p, tab, rt) {
     const cs = contribs(p, tab, rt);
     const tot = cs.reduce(function (a, c) { return a + c.v; }, 0) || 1;
@@ -315,7 +315,7 @@
   const WCA_IX = {}; WCA_ORDER.forEach(function (id, i) { WCA_IX[id] = i; });
   function evOrderOf(id) { return (WCA_IX[id] != null) ? WCA_IX[id] : 999; }
   /* ── 展开行「原始分」口径的满格分母 ────────────────────────────────
-     用户要求：下拉明细里的六维贡献 / 项目贡献不再显示「维度分 × 权重」，
+     用户要求：下拉明细里的五维贡献 / 项目贡献不再显示「维度分 × 权重」，
      而是显示**原始分**，且每一维 / 每个项目的满格＝该维 / 该项目历史最高分选手的分数。
      两个分母都是「原始量」，与当前权重无关，所以可以安全缓存（改权重不需要失效）。 */
   const MAXC = {};
@@ -350,7 +350,7 @@
   }
 
   /* ── 柱状图内部堆叠条：两种口径，由工具栏「堆叠方式」开关自由切换 ──────
-     · ev  —— 按项目：色块＝各项目的六维小计 t_ev ÷ 合计（Σ 各段 = 榜上总分）
+     · ev  —— 按项目：色块＝各项目的五维小计 t_ev ÷ 合计（Σ 各段 = 榜上总分）
      · dim —— 按维度：色块＝各维度的加权贡献 w_d·s_d ÷ 合计（Σ 各段 = 榜上总分）
      两种口径的宽度合计都正好等于条长所代表的分数，永远与排序同一把尺子；
      旧的 100×世界名次^-γ×项目权重（esum）口径已停用。 */
@@ -366,11 +366,11 @@
   function tipAttr(lines) {
     return ' data-tip="' + esc(lines.join('\n')) + '" data-tip-follow="1"';
   }
-  /* 按维度堆叠：色块＝六个维度的加权贡献占比 */
+  /* 按维度堆叠：色块＝五个维度的加权贡献占比 */
   function dimStackHtml(row, rt) {
     const w = sixW();
     const p = row.p;
-    /* row.six 是「所选项目范围内」的逐维求和（项目筛选生效时），否则按成绩口径取对应档的六维向量；
+    /* row.six 是「所选项目范围内」的逐维求和（项目筛选生效时），否则按成绩口径取对应档的五维向量；
        rt 为 single/avg 时用 p.sixS/p.sixA（缺该档时按全局比例缩放），保证堆叠条与排序同一把尺子。 */
     const vec = row.six || dimVec(p, rt);
     if (!vec) return '';
@@ -392,8 +392,8 @@
           ]) + '></span>';
       }).join('') + '</div>';
   }
-  /* 单维堆叠：工具栏「六维筛选」选中某一维后，柱状图不再画六段，
-     而是整条一个颜色（＝该维度的分数），否则视觉上仍是「六维堆叠」。 */
+  /* 单维堆叠：工具栏「五维筛选」选中某一维后，柱状图不再画六段，
+     而是整条一个颜色（＝该维度的分数），否则视觉上仍是「五维堆叠」。 */
   function singleDimHtml(row, dim) {
     const v = row.score || 0;
     if (!(v > 0)) return '';
@@ -403,13 +403,13 @@
       tipAttr([nm, t('seg.singleLine', { v: U.fmt(v, 2) })]) + '></span></div>';
   }
 
-  /* 按项目堆叠：色块＝各项目六维小计 t_ev 的占比；
+  /* 按项目堆叠：色块＝各项目五维小计 t_ev 的占比；
      ids 为空表示不收窄（该选手全部有分的项目）。 */
   function evStackHtml(row, ids, rt) {
     const p = row.p, se = p.sixEv;
     if (!se) {
-      /* 老 data.js 没有按项目分解的六维分：退回旧的逐项目名次（esum 口径），
-         至少不出现空条；再不行就退回六维贡献条。 */
+      /* 老 data.js 没有按项目分解的五维分：退回旧的逐项目名次（esum 口径），
+         至少不出现空条；再不行就退回五维贡献条。 */
       if (!p.evRk) return miniStack(p, null, null);
       const g = (M.meta && M.meta.evGamma) || 0.35;
       const items = [];
@@ -432,7 +432,7 @@
             tipAttr([evName(ev), t('seg.evLine', { v: U.fmt(x.v, 2) }), t('seg.pct', { p: U.fmt(x.v / tot0 * 100, 1) })]) + '></span>';
         }).join('') + '</div>';
     }
-    /* 逐项目六维小计：row.evParts 已按当前口径（含单次/平均缩放）算好；
+    /* 逐项目五维小计：row.evParts 已按当前口径（含单次/平均缩放）算好；
        没有项目筛选时用 sixIn 对全部有分项目现算一次，保证与总分同尺。 */
     let all;
     if (row.evParts) all = row.evParts.slice();
@@ -688,7 +688,7 @@
   /* 项目口径：只有**显式选择**（多选事件 / 单个项目 / 预设分组 / 自定义分组）
      才按所选项目重新计分；默认的「不显示停办项目」只收窄选手池，不改变总分口径——
      否则总榜算的是「剔除停办项目后的分」，选手页显示的却是含停办项目的 p.six，两处对不上。
-     返回值 null 表示不收窄（用全站六维总分）。 */
+     返回值 null 表示不收窄（用全站五维总分）。 */
   function evScopeIds(state) {
     let sel = null;
     if (state.evSel && state.evSel.length) sel = state.evSel.slice();
@@ -740,13 +740,13 @@
     const evs = sev ? [] : modeEvents(state);
     const bd = sev ? eventBoard(sev) : null;
     const bdM = evs.length >= 2 ? evs.map(function (ev) { return { ev: ev, b: eventBoard(ev), w: evWeight(ev) }; }) : null;
-    /* 项目口径：显式选了项目就只统计这些项目上的六维分，名次与条尾数字随之重排。 */
+    /* 项目口径：显式选了项目就只统计这些项目上的五维分，名次与条尾数字随之重排。 */
     const scope = evScopeIds(state);
     const useEv = !!scope && hasSixEv();
     /* 单次 / 平均 + 项目筛选：逐项目精确档是懒加载的，这里顺带触发一次（幂等）。
        未就绪时下面的 sixIn 会退回「全局比例近似」，加载完成后 ensureSixEv 会重渲染。 */
     if (useEv && (rt === 'single' || rt === 'avg')) ensureSixEv(rt);
-    /* 六维单独筛选：state.dimSel 取 m1..m6 之一时，榜上分数改用该维度的维度分 s_d，
+    /* 五维单独筛选：state.dimSel 取 m1..m6 之一时，榜上分数改用该维度的维度分 s_d，
        等于「只看这一维」的单维排行榜（与项目筛选叠加时取所选项目范围内的该维分）。 */
     const dimSel = (state.dimSel && MOD.indexOf(state.dimSel) >= 0) ? state.dimSel : '';
     const dimIx = dimSel ? SIXD.indexOf(dimSel) : -1;    rows = rows.map(function (p) {
@@ -759,7 +759,7 @@
         vec = inEv ? inEv.s : null;
       }
       if (dimSel) {
-        /* inEv.s 是数组形式的六维向量，sixVec() 返回的是 {m1..m6} 对象 —— 取值方式不同，必须分开处理。
+        /* inEv.s 是数组形式的五维向量，sixVec() 返回的是 {m1..m6} 对象 —— 取值方式不同，必须分开处理。
            （此前误把对象当数组用 dimIx 下标取值，结果恒为 undefined，单维榜整页空掉。） */
         if (inEv) score = (dimIx >= 0 ? (inEv.s[dimIx] || 0) : 0);
         else {
@@ -781,7 +781,7 @@
         row.evHit = hit;
         row.evSum = sw > 0 ? sv / sw : 0;
       }
-      /* 排序键：row.score ＝ 所选项目范围内的六维总分（未收窄时＝全站六维总分），
+      /* 排序键：row.score ＝ 所选项目范围内的五维总分（未收窄时＝全站五维总分），
          单项目 / 多项目 / 全部项目共用同一把尺子，名次与条尾数字永远一致。 */
       return row;
     });
@@ -790,7 +790,7 @@
        项目筛选也跟着失效（333 场景实测从 21154 涨回 21174 / 11030）。
        成员 = 在所选项目集合里至少命中一个（row.evHit > 0）；
        分数 = 之后按维度或总分算出来的数值，可以为 0。 */
-    /* 成员判定：在所选项目集合里至少命中一个，且该项目范围内确实有六维分。
+    /* 成员判定：在所选项目集合里至少命中一个，且该项目范围内确实有五维分。
        与「本次排序用的是哪一维」彻底解耦 —— 换维度不再改人数（旧写法把两件事
        揉进同一条 `score > 0`，切维度时人数会跟着跳动）。 */
     if (useEv) rows = rows.filter(function (r) { return r.evHit > 0 && r.evTot > 0; });
@@ -823,7 +823,7 @@
       case 'country': return p.country;
       case 'gender': return p.gender;
         default:
-          /* 单维排名取六维维度分；项目筛选生效时用「所选项目范围内」的维度分
+          /* 单维排名取五维维度分；项目筛选生效时用「所选项目范围内」的维度分
              （row.six 由 sixIn 逐维求和得到），保证与榜单总分同一口径。 */
           if (MOD.indexOf(k) >= 0) {
             const ix = SIXD.indexOf(k);
@@ -848,7 +848,7 @@
   }
 
   P.rank = function (state) {
-    /* 逐项目六维分片（data_sixev.js）默认榜不下载；一旦用户按项目筛选而它还没到，
+    /* 逐项目五维分片（data_sixev.js）默认榜不下载；一旦用户按项目筛选而它还没到，
        就地触发一次（取回后 boot.js 会 markSixEv + 重绘，滚动位置保留）。 */
     if (!hasSixEv() && window.GOAT && window.GOAT.loadSixEv &&
       ((state.evSel && state.evSel.length) || (state.group && state.group !== 'all'))) {
@@ -877,7 +877,7 @@
       h += '<span class="tag acc ev-tag">' + esc(label) + ' · ' + esc(t('rank.evMode')) + '</span>';
       h += '<span class="tiny muted">' + esc(t('rank.evNote', { ev: label })) + '</span>';
     } else {
-      /* 2026-10-27 用户要求：六维模型下只剩一个总分口径，「总分」按钮与它后面那句
+      /* 2026-10-27 用户要求：五维模型下只剩一个总分口径，「总分」按钮与它后面那句
          「综合两者，几何平均惩罚偏科」的旧口径说明一并删除，工具栏直接从「柱状图堆叠方式」开始。 */
       if (RANK_TABS.length > 1) {
         h += '<div class="seg" id="tabSeg">';
@@ -887,12 +887,12 @@
         h += '</div>';
       }
     }
-    /* 柱状图堆叠方式开关：按项目（各项目六维小计相加）/ 按维度（六维加权贡献相加）。
+    /* 柱状图堆叠方式开关：按项目（各项目五维小计相加）/ 按维度（五维加权贡献相加）。
        两者只是「把总分拆成几段的切法」不同，段宽合计都等于该行总分。 */
     const scopeIds = evScopeIds(state);
     const useEv = !!scopeIds && hasSixEv();
     const stackMode = stackModeOf(state, evMode, multiMode);
-    /* 六维单独筛选：选中某一维后柱状图整条改为该维度单色，此时「筛选方式」这个开关没有意义，
+    /* 五维单独筛选：选中某一维后柱状图整条改为该维度单色，此时「筛选方式」这个开关没有意义，
        置灰（is-off）避免误以为还能切。 */
     const dimCur = (state.dimSel && MOD.indexOf(state.dimSel) >= 0) ? state.dimSel : '';
     h += '<span class="tiny muted">' + esc(t('rank.stackLabel')) + '</span>';
@@ -900,7 +900,7 @@
     h += '<button data-stack="ev" class="' + (stackMode === 'ev' ? 'on' : '') + '" aria-pressed="' + (stackMode === 'ev' ? 'true' : 'false') + '">' + esc(t('rank.stackEv')) + '</button>';
     h += '<button data-stack="dim" class="' + (stackMode === 'dim' ? 'on' : '') + '" aria-pressed="' + (stackMode === 'dim' ? 'true' : 'false') + '">' + esc(t('rank.stackDim')) + '</button>';
     h += '</div>';
-    /* 六维单独筛选：全部 / M1…M6 —— 选中某一维后，榜单只按该维度分排序（单维排行榜）。 */
+    /* 五维单独筛选：全部 / M1…M6 —— 选中某一维后，榜单只按该维度分排序（单维排行榜）。 */
     h += '<span class="tiny muted">' + esc(t('rank.dimLabel')) + '</span>';
     h += '<div class="seg dim-seg" id="dimSeg" role="group" aria-label="' + esc(t('rank.dimLabel')) + '" title="' + esc(t('rank.dimTip')) + '">';
     h += '<button data-dim="" class="' + (!dimCur ? 'on' : '') + '">' + esc(t('f.all')) + '</button>';
@@ -952,7 +952,7 @@
       h += '<div class="note-box reveal">' + Ic.glyph('info') + '<div>' + esc(t('rank.ruleNote')) + '</div></div>';
     }
     if (stackMode === 'dim') {
-      /* 维度图例：色块＝六维加权贡献（段宽合计 = 该行总分） */
+      /* 维度图例：色块＝五维加权贡献（段宽合计 = 该行总分） */
       h += '<div class="ev-legend reveal">';
       const lgKeys = dimCur ? [dimCur] : SIXD;
       lgKeys.forEach(function (k) {
@@ -1007,8 +1007,8 @@
       h += '<td class="tl gcol">' + genderBadge(p) + '</td>';
       h += '<td class="tl"><span class="region-cell">' + flag(p.country) + '<span class="rname">' + esc(countryName(p.country)) + '</span></span></td>';
       /* 柱状图：条长＝分数占榜首比例；内部堆叠条按工具栏「堆叠方式」开关二选一──
-         · ev  —— 各项目的六维小计相加（段宽 = t_ev ÷ 合计）
-         · dim —— 六维加权贡献相加（段宽 = w_d·s_d ÷ 合计）
+         · ev  —— 各项目的五维小计相加（段宽 = t_ev ÷ 合计）
+         · dim —— 五维加权贡献相加（段宽 = w_d·s_d ÷ 合计）
          段宽合计都等于条长所代表的分数，与排序/条尾数字永远同一把尺子。
          单项目模式下「按项目」必然只有一段（整条单色），所以默认走「按维度」，
          这样只看一个项目时也能看清是 M1…M6 哪几维在撑着这个分数。 */
@@ -1022,7 +1022,7 @@
            0 分与「没有这项成就」在成就型维度里是两回事，写 0.00 会被读成算错了。 */
         '<span class="bar-total' + (dimCur && !(score > 0) ? ' na' : '') + '">' +
           (dimCur && !(score > 0) ? '—' : U.fmt(score, 2)) + '</span>' +
-        /* 世界名次只作参考（排序按六维分），放在 tooltip 里避免又被读成排序依据 */
+        /* 世界名次只作参考（排序按五维分），放在 tooltip 里避免又被读成排序依据 */
         (evMode && row.be ? '<span class="ev-rank" title="' + esc(t('rank.evRankTip')) + '">No.' + row.be.r + '</span>' : '') +
         (multiMode ? '<span class="ev-hitnote">' + row.evHit + '/' + evsShown.length + '</span>' : '') +
         '</div></td>';
@@ -1057,12 +1057,12 @@
     return h;
   };
 
-  /* 展开行：身份 + 六维总分 + 六维贡献（带条形）+ 成绩速览
+  /* 展开行：身份 + 五维总分 + 五维贡献（带条形）+ 成绩速览
      布局重构为「上：身份与总分条／中：模块贡献（横向条，最直观）／下：成绩速览」三层，
      取代旧版左右两栏里数字堆叠的排布。 */
   P.expandBody = function (p, state) {
     const rt = (state && state.recType) || 'all';
-    /* 项目筛选生效时，展开行也要显示「所选项目范围内」的六维分，
+    /* 项目筛选生效时，展开行也要显示「所选项目范围内」的五维分，
        否则榜上数字与展开明细对不上（旧版这里恒显示全站分）。 */
     const evPool = (state && hasSixEv()) ? evScopeIds(state) : null;
     const inEv = evPool ? sixIn(p, evPool, rt) : null;
@@ -1099,7 +1099,7 @@
       '</div>' +
       '</div></div>';
     h += '<div class="exp-v3-scores">';
-    /* 只展示一个口径：六维加权总分（旧模型的生涯 / 巅峰拆分已停用）。
+    /* 只展示一个口径：五维加权总分（旧模型的生涯 / 巅峰拆分已停用）。
        项目筛选生效时显示所选项目范围内的总分，与榜单名次一致。 */
     h += '<div class="exp-v3-score lead"><span class="k">' + esc(inEv ? t('rank.evScore') : t('rank.tab.overall')) + '</span>' +
       '<span class="v grad">' + U.fmt(inEv ? inEv.t : sc.overall, 2) + '</span></div>';
@@ -1107,7 +1107,7 @@
       '<span class="v">No.' + worldNo + '</span></div>';
     h += '</div></div>';
 
-    /* ── 中部：贡献明细（横向条）── 工具栏选「按项目」时切到「项目贡献」，否则「六维贡献」 ──
+    /* ── 中部：贡献明细（横向条）── 工具栏选「按项目」时切到「项目贡献」，否则「五维贡献」 ──
        口径（2026-10-29 用户要求）：**显示原始分，不乘权重**；
        条形满格 = 该维度 / 该项目的历史最高分（即该维 / 该项目最高分选手的分数）。 */
     const evModeStack = !!(p.sixEv && stackModeOf(state || {}, '', !!(evPool && evPool.length >= 2)) === 'ev');
@@ -1154,7 +1154,7 @@
         '<span class="raw" title="' + esc(t('expCol.rawD')) + '">' + esc(t('player.raw')) + '</span>' +
         '<span class="pc" title="' + esc(t('expCol.pcD')) + '">' + esc(t('player.pct')) + '</span></div>';
       /* 条长 = 该维原始分 ÷ 该维历史最高分（满格＝世界第一的水平）；
-         旁边「占比」= 该维原始分 ÷ 六维原始分合计，回答的是「这套分数里哪维占大头」。 */
+         旁边「占比」= 该维原始分 ÷ 五维原始分合计，回答的是「这套分数里哪维占大头」。 */
       csDesc.forEach(function (c) {
         const raw = c.raw || 0;
         const pct = raw / rawDen * 100;

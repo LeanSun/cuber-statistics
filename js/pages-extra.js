@@ -260,7 +260,7 @@
     const sl = tlSlider(step, fy);
     const rate = loadRate();
     /* 时间跳跃（天/秒）：2026-11-06 起回到播放控件行，紧挨播放按钮。
-       上一轮曾挪到筛选行居中，但那一行的「图表切换 + 六维筛选」固定占 755px，
+       上一轮曾挪到筛选行居中，但那一行的「图表切换 + 五维筛选」固定占 755px，
        右侧登顶徽标遇到长姓名可到 343px，再加这枚 170px 药丸在 1422px 窗口下
        必然把徽标挤到第二行（用户截图复现）。它本来就只影响播放速度，
        放回播放托盘既避免换行，语义上也更顺：播放 · 每秒推进多少天 · 轨道 · 日期。 */
@@ -284,14 +284,14 @@
     h += '<div class="card reveal">';
     h += '<div class="row tl-top">';
     /* ★ 2026-11-02 第二轮（用户要求）：视图切换按钮上方补一个可见标签「图表切换」，
-       与右侧「六维筛选」那张 .flabel 水平对齐。以前这里是个 visibility:hidden 的占位符
+       与右侧「五维筛选」那张 .flabel 水平对齐。以前这里是个 visibility:hidden 的占位符
        （只为把两种视图的行高撑成一样），现在它有真名字了，对齐与等高两件事一起解决。 */
     h += '<div class="fgroup"><span class="flabel">' + esc(t('tl.viewLabel')) + '</span><div class="seg" id="tlViewSeg">';
     VIEWS.forEach(function (v) {
       h += '<button data-tlview="' + v[0] + '" class="' + (view === v[0] ? 'on' : '') + '">' + Ic.glyph(v[2]) + ' ' + esc(t(v[1])) + '</button>';
     });
     h += '</div></div>';
-    /* 六维单独筛选（仅竞速图）：总分 / M1…M6。选中某一维后，竞速图按该维度分比拼。 */
+    /* 五维单独筛选（仅竞速图）：总分 / M1…M6。选中某一维后，竞速图按该维度分比拼。 */
     if (view === 'race') {
       const WDIM = MOD.filter(function (k) {
         const w = (P.util && P.util.sixW) ? P.util.sixW() : null;
@@ -307,7 +307,7 @@
       h += '</div></div>';
     }
     /* 2026-11-06：时间跳跃已从这一行移走（见下面的 .tl-ctl）。
-       筛选行只留「图表切换 / 六维筛选」两组按钮 + 最右侧登顶徽标，
+       筛选行只留「图表切换 / 五维筛选」两组按钮 + 最右侧登顶徽标，
        .tl-top 强制 nowrap，徽标可收缩（姓名走跑马灯）而不是被挤到第二行。 */
     /* 登顶时长徽标（2026-11-01 用户要求，第五轮再挪到**整行最右端**）：常驻显示。
        内容是「某选手登顶（当前榜单第一）已持续多久」，随筛选范围（世界 / 亚洲 / 中国 …，
@@ -924,7 +924,7 @@
   }
 
   /* 分数竞速图：未选项目时用「生涯累计 × 截至当日比例」逐年缩放（末帧＝总榜综合能力分）；
-     选中项目时改按「所选项目的六维总分」(p.sixEv) 求和排序，见下方 snapshot()。
+     选中项目时改按「所选项目的五维总分」(p.sixEv) 求和排序，见下方 snapshot()。
      旧的 evYearlyOf（按项目按年纪录/金牌，分母缺失且忽略 ev 参数）会让单项目分数算错，
      已删除。 */
 
@@ -957,7 +957,7 @@
     return y;
   }
 
-  /* 所选项目范围内的六维总分（与榜单 `sixIn()` 同一把尺子：t = Σ_d w_d · s_d）。
+  /* 所选项目范围内的五维总分（与榜单 `sixIn()` 同一把尺子：t = Σ_d w_d · s_d）。
      ★ 单次 / 平均口径：ETL 只下发了**全局**的 sixS / sixA，没有按项目的单均分解
        （data.js 已 ~60MB，再翻倍会严重膨胀）。这里的做法是「按项目份额缩放」：
          s_d(口径, 项目范围) = s_d(口径, 全局) × [ s_d(合并, 项目范围) ÷ s_d(合并, 全局) ]
@@ -965,7 +965,7 @@
   const SIXD_RACE = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'];
   /* 所选项目的**逐维求和**（不合成、不含权重）—— 这是与时间无关的常量，
      按「项目组合」缓存在选手对象上。原来每帧每人都在这里 forEach 一遍 evList、
-     还每次都去问一次六维权重，多选项目时（17 个项目）单单这一步就要几十毫秒。
+     还每次都去问一次五维权重，多选项目时（17 个项目）单单这一步就要几十毫秒。
      权重改为每帧现乘（6 次乘法），所以参数页改占比依然实时生效，不会读到旧缓存。 */
   function evScopeVec(p, evList, ckKey) {
     const ck = ckKey || ('__evs6_' + evList.join('+'));
@@ -1092,9 +1092,9 @@
     return prev + v * frac;
   }
 
-  /* ================= 六维各自的年度曲线（ETL 下发 p.sy[dim]） =================
+  /* ================= 五维各自的年度曲线（ETL 下发 p.sy[dim]） =================
      p.sy[dim] = "2009:0,2010:82,2011:302,…"，值是「占本人该维最终分的千分比」。
-     来源是六维引擎自己的事实现表（M1 纪录持有 / M2 赛事成就 / M3 稳定性 /
+     来源是五维引擎自己的事实现表（M1 纪录持有 / M2 赛事成就 / M3 稳定性 /
      M4 统治力 / M5 当前水平 / M6 待定），所以每一维的起始年、人员构成、
      增长节奏都跟着这一维的事实走 —— 不再拿「领奖台 + 纪录次数」的通用年度曲线去套。
      缺这条曲线（旧数据包 / 该维没有事实）时返回 null，调用方退回旧算法。 */
@@ -1174,9 +1174,9 @@
      ★ 范围判定（region / country / gender / evs）不再放在这里 —— 由 poolFor 预先筛好，
        调用方各自遍历 val.pool，等价但每帧省掉一次全量 inScope。 */
   function mkScorer(mode, smooth, region, country, evs, gender, rtype, dim) {
-    /* 选中项目（单项目 / 多项目）时，整张图切换成「所选项目的六维能力分排名」，与上方筛选项目实时联动：
-         分数取每个所选项目的六维总分（p.sixEv 已含 per-event 六维分 a[6]=t_ev）求和，
-         与「历史地位排名」单 / 多项目筛选共用同一把六维尺子（不再依赖缺失的逐项目按年统计）。
+    /* 选中项目（单项目 / 多项目）时，整张图切换成「所选项目的五维能力分排名」，与上方筛选项目实时联动：
+         分数取每个所选项目的五维总分（p.sixEv 已含 per-event 五维分 a[6]=t_ev）求和，
+         与「历史地位排名」单 / 多项目筛选共用同一把五维尺子（不再依赖缺失的逐项目按年统计）。
          不选项目时仍用全项目历史地位分（生涯累计 × 年度比例）。 */
     const evList = (evs && evs.length) ? evs : null;
     const key = rtype === 'single' ? 'yearlyS' : (rtype === 'avg' ? 'yearlyA' : 'yearly');
@@ -1191,16 +1191,16 @@
       ckEvY = '__evy' + rtype + '_' + combo;
       ckEvSer = '__sere' + rtype + '_' + combo;
     }
-    /* 六维权重每帧只取一次（原来在 evScopeT 里每人取一次） */
+    /* 五维权重每帧只取一次（原来在 evScopeT 里每人取一次） */
     const W6 = (P.util && P.util.sixW) ? P.util.sixW() : { m1: 0.47, m2: 0.28, m3: 0.06, m4: 0.13, m5: 0.06, m6: 0 };
     /* 归一化分母的截止年：旧值硬编码 2026，配合 seriesCum 的年末锚点
        （f=2026.0 = 截至 2025 年末），2026 全年增量被排除在分母之外，
        播放中 ratio 提前封顶。改为「快照年 + 1」（f=2027.0 = 截至 2026 年末）。 */
     const END_Y = (parseInt((M.meta && M.meta.updated) || '', 10) || 2026) + 1;
-    /* 六维单独筛选：直接用该维度的维度分作为基准分，再乘同一条年度进度曲线，
+    /* 五维单独筛选：直接用该维度的维度分作为基准分，再乘同一条年度进度曲线，
        这样「只看 M3」的竞速图里条形只按稳定性这一维比拼。 */
     const dimMode = (dim && ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'].indexOf(dim) >= 0);
-    /* 该口径下的六维分（单次 / 平均 / 合并） */
+    /* 该口径下的五维分（单次 / 平均 / 合并） */
     function sixOfTrack(p) {
       return rtype === 'single' ? (p.sixS || p.six) : (rtype === 'avg' ? (p.sixA || p.six) : p.six);
     }
@@ -1215,16 +1215,16 @@
     }
     function valueOf(p, fy) {
       if (evList) {
-        /* 多项目（含单项目）：把所选项目的六维分逐维求和，再用当前权重合成，
+        /* 多项目（含单项目）：把所选项目的五维分逐维求和，再用当前权重合成，
            与榜单「项目筛选」完全同一把尺子（不再直接读 ETL 预置的 a[6]，
-           否则在参数设置页改了六维占比，竞速图不会跟着变）。
+           否则在参数设置页改了五维占比，竞速图不会跟着变）。
            ★ rtype（单次 / 平均）此前在这里被完全忽略 —— 项目模式只认合并档，
              所以「单次 / 平均」筛选看着像失效；现在由 evScopeT 按口径取值。 */
         /* ★ 该项目（组合）里还没有他的任何成绩 → 这一帧不该有这个人。
            以前这段缺失，导致早期年份里出现后来才进这个项目的选手（例如 2007 年前的中国三盲）。 */
         const firstY = evFirstYear(p, evList, ckFirst);
         if (firstY != null && Math.floor(fy) < firstY) return 0;
-        /* ★ 项目 + 维度同时选中时，只比这一维（以前会忽略维度、拿六维加权和去比） */
+        /* ★ 项目 + 维度同时选中时，只比这一维（以前会忽略维度、拿五维加权和去比） */
         if (dimMode) {
           const vec = evScopeVec(p, evList, ckVec);
           if (!vec) return 0;
@@ -2148,7 +2148,7 @@
     return w;
   }
   /* 由 drawTimeline 每帧调用：更新徽标文案（只有天数变化时才写 DOM）。
-     2026-11-01 用户要求徽标常驻（六维筛选同一行），所以「还没算完 / 当前时刻没有榜首」时
+     2026-11-01 用户要求徽标常驻（五维筛选同一行），所以「还没算完 / 当前时刻没有榜首」时
      不再 hidden（会让整行布局跳一下），而是留在原地显示占位「—」并把状态写到 data-st，
      由 CSS 做半透明 / 呼吸效果。 */
   P.tlCrownPaint = function (box, fy) {
@@ -2495,7 +2495,7 @@
       h += '<p class="tiny muted" style="margin-bottom:14px">' + esc(t('top.king.d')) + '</p>';
       h += '<div class="grid grid-3 king-grid">';
       M.events.filter(function (e) { return !e.retired; }).forEach(function (e) {
-        /* 项目第一人 = 该项目六维分（sixEv[e][6]）最高者。
+        /* 项目第一人 = 该项目五维分（sixEv[e][6]）最高者。
            旧代码取 pool.filter(...)[0]，pool 按总分排，Feliks 总分第一且参加所有项目，
            于是每个项目都显示他 —— 这是 bug。sixEv 未就绪时退回按该项目 WR 数排。 */
         const cands = pool.filter(function (p) { return (p.events || []).indexOf(e.id) >= 0; });
@@ -2675,8 +2675,8 @@
     return h;
   }
 
-  /* 权重敏感性：扫描 M1（纪录持有）权重，其余五维按原比例等比缩放保持 Σ=1，
-     直接用六维维度分本地重算总分（不再依赖旧 β 参数）。 */
+  /* 权重敏感性：扫描 M1（纪录持有）权重，其余四维按原比例等比缩放保持 Σ=1，
+     直接用五维维度分本地重算总分（不再依赖旧 β 参数）。 */
   function sensitivity(state) {
     let h = '<div class="card reveal"><div class="card-head"><h2>' + esc(t('top.sens')) + '</h2>' + infoTip(t('top.sens.d')) + '</div>';
     /* 用「参数设置」页的当前权重做敏感性扫描（而不是写死的默认值） */
@@ -2712,25 +2712,25 @@
 
   /* ================= 评分原理说明 ================= */
   const MD = [
-    {"id":"overview","h":["六维模型总览","Six-dimension model overview"],"g":null,"ex":"sum","summary":true,"simple":[["本模型用六个维度评价 WCA 选手的历史竞技成就：M1 纪录持有（持有时间 + 突破幅度）、M2 赛事成就（领奖台 + 大赛纪录）、M3 稳定性、M4 统治力、M5 当前水平；M6 待定（预留空槽），权重暂为 0。默认权重依次为 47%、28%、6%、13%、6%、0%。","The model scores WCA players along six dimensions: M1 record holding (holding time 0.84 plus breakthrough margin 0.16), M2 achievements (podiums 2/3 plus records set at majors 1/3), M3 stability, M4 dominance, M5 Kinch; M6 Reserved (an empty slot) with weight 0. Default weights are 47%, 28%, 6%, 13%, 6% and 0%."],["每个维度先在项目内部按该项目榜首归一、逐项目累加，得到维度原始分；再按权重线性合成总分。维度之间不做二次归一，所以各维量级不同，数值只在同一维度内可比。","Inside a dimension every event is normalised against that event’s leader and summed; the six dimension scores are then combined linearly by weight. There is no second-level normalisation between dimensions, so their scales differ and numbers are comparable only within one dimension."]],"f":["$$t=\\sum_{d=1}^{6}w_{d}\\,s_{d},\\qquad \\sum_{d=1}^{6}w_{d}=1$$"],"fn":[["\\(t\\)：综合总分，\\(w_d\\)：第 \\(d\\) 个维度的权重，\\(s_d\\)：第 \\(d\\) 个维度的原始累加分。","\\(t\\): composite total, \\(w_d\\): weight of dimension \\(d\\), \\(s_d\\): the dimension’s accumulated score."]],"detail":[{"h":["（1）六个维度的分工","(1) What each dimension covers"],"p":["M1 与 M2 回答「得到过什么」：纪录（守得久 / 推得远）与名次（站上台 / 在大赛破纪录）。M4 回答「领先多少、领先多久」。M5 是当前水平的绝对刻度。M3 是唯一不依赖荣誉的维度：它只看你自己的成绩稳不稳。M6 暂空。","M1 and M2 answer what a player has achieved: records (held long, pushed far) and placings (podiums, records at majors). M4 measures the margin and duration of leadership. M5 is an absolute gauge of current level. M3 is the only dimension that needs no honours — it only asks how steady the player’s own results are. M6 is empty for now."]},{"h":["（2）为什么是合并而不是继续加维","(2) Why merge instead of adding dimensions"],"p":["旧模型把「纪录持有」与「突破幅度」分列（42% / 8%）、把「领奖台」与「大赛表现」分列（20% / 10%）。实测后两类各自高度同源：破纪录幅度只有 281 人有分，大赛表现又几乎被领奖台覆盖，独轴只会制造大片零分。合并后按原比例折算（0.84 : 0.16 与 2/3 : 1/3），信息不丢，空轴减少。","The old model split record ownership from breakthrough margin (42% / 8%) and podiums from championship performance (20% / 10%). Both pairs proved near-duplicates: only 281 players ever scored on breakthrough margin, and championship performance was largely a shadow of podiums, so each axis on its own produced mass zeros. Merging keeps the original ratios (0.84 : 0.16 and 2/3 : 1/3) without losing information."]},{"h":["（3）归一基准与跨榜不可比","(3) Baselines and cross-board comparison"],"p":["六维都在当前筛选范围内按「该项目榜首」归一，所以总榜、单项目榜、女子榜、任意截止年份各有各的基准，数值不能跨榜比较，只比同一榜里的顺序。M5 是例外：它用 Kinch 绝对刻度，不随筛选范围变化。","All six dimensions normalise against the current event leader, so the overall board, an event board, the women’s board and any as-of cut each have their own baseline. Compare order inside one board, not raw numbers across boards. M5 is the exception: it uses the absolute Kinch scale."]},{"h":["（4）数据来源","(4) Data source"],"p":["性别、项目、成绩口径（单次 / 平均 / 合计）和截止年份都直接改各维的原始输入，而不是在总分上做截断。数据来自 WCA 官方导出的 2026-10-15 快照。","Gender, event, result track (single, average, combined) and the as-of year change the raw inputs of each dimension rather than truncating a finished total. The source is the official WCA export dated 2026-10-15."]}]},
-    {"id":"m1","h":["M1 · 纪录持有（权重 47%）","M1 · Record holding (47%)"],"g":"m1","ex":1,"simple":[["评价选手在世界纪录、洲际纪录及国家纪录上的历史贡献。前半是持有时间：一段连续持有按「天数 × 纪录级别价 × 竞争密度 × 时代系数 × 项目系数」累加，同一段内反复刷新不重复计分。后半是突破幅度：每次刷新世界纪录所推进的相对成绩，按该项目历史典型幅度与五年纪元标准化后累加。两部分按 0.84 : 0.16 合成。","This dimension covers a player’s contribution to world, continental and national records. The first part is holding time: each continuous run adds days × tier price × field density × era factor × event coefficient, and repeated refreshes inside one run add nothing. The second part is breakthrough margin: how far each world record pushed the event, standardised by the event’s typical gain and its five-year era. The two parts combine at 0.84 : 0.16."],["前半衡量「守得久」，后半衡量「推得远」。它们原先是两个独立维度（42% 与 8%），因为同属纪录叙事、且后半覆盖极窄（仅 281 人有分），合并为一维后按原权重比例折算。","The first part rewards holding long, the second pushing far. They were two separate dimensions (42% and 8%); both belong to the record story and the second covered only 281 players, so they merge with the original ratio preserved."]],"f":["$$s_{1}=0.84\\,s_{\\mathrm{hold}}+0.16\\,s_{\\mathrm{break}}$$","$$s_{\\mathrm{hold}}=\\sum_{\\mathrm{run}}\\frac{\\min(T,\\,30\\,\\mathrm{yr})}{365}\\,V_L\\,\\rho_s\\,f_L\\,w_e,\\qquad V_L=\\begin{cases}1.0 & \\mathrm{WR}\\\\0.4 & \\mathrm{CR}\\\\0.15 & \\mathrm{NR}\\end{cases}$$","$$s_{\\mathrm{break}}=\\sum_i\\min\\left(\\frac{\\mathrm{rawNorm}_i}{\\mathrm{eraMedian}},\\,5\\right),\\qquad \\mathrm{rawNorm}_i=\\frac{\\min\\left(\\ln\\frac{v_{\\mathrm{prev}}}{v_{\\mathrm{next}}},\\,0.5\\right)}{\\mathrm{ref}_i}$$"],"fn":[["\\(T=\\tau_{\\mathrm{end}}-\\tau_{\\mathrm{start}}\\)：单次连续持有的天数，单段最多按 30 年计算。","\\(T=\\tau_{\\mathrm{end}}-\\tau_{\\mathrm{start}}\\): days in one holding run, capped at 30 years."],["\\(V_L\\)：纪录级别价，WR / CR / NR 分别为 1.0 / 0.4 / 0.15。","\\(V_L\\): tier price, 1.0 / 0.4 / 0.15 for WR / CR / NR."],["\\(\\rho_s\\)：该范围、该年份的竞争密度；\\(f_L\\)：纪录级别的时代折算系数；\\(w_e\\)：项目系数（\\(10/\\mathrm{rank}_e\\)）。","\\(\\rho_s\\): field density for that scope and year; \\(f_L\\): era factor for the tier; \\(w_e\\): event weight, \\(10/\\mathrm{rank}_e\\)."],["\\(\\tau_{\\mathrm{end}}\\)：纪录被其他选手**严格超越**的日期（被追平不结束）；未被超越时取快照截止日期。","\\(\\tau_{\\mathrm{end}}\\): the date someone posted a strictly better result (a tie does not end the run), or the snapshot date if it still stands."],["\\(v_{\\mathrm{prev}}\\)、\\(v_{\\mathrm{next}}\\)：刷新前后的成绩；\\(\\mathrm{ref}_i\\)：该项目此前刷新增益的滚动中位数；\\(\\mathrm{eraMedian}\\)：所在五年纪元的增益中位数。","\\(v_{\\mathrm{prev}}\\), \\(v_{\\mathrm{next}}\\): results before and after the break; \\(\\mathrm{ref}_i\\): rolling median of earlier gains in that event; \\(\\mathrm{eraMedian}\\): median gain of the five-year era."]],"detail":[{"h":["（1）合并比例从哪来","(1) Where the ratio comes from"],"p":["旧模型的六维权重是 42 : 20 : 10 : 14 : 6 : 8。把旧 M1（42）与旧 M6（8）并为一维后，两者合计 50，内部比例自然是 \\(42/50=0.84\\) 与 \\(8/50=0.16\\)。新维度权重 47% 是合并后重新分配的结果，不再与旧值逐位对应。","The old weights were 42 : 20 : 10 : 14 : 6 : 8. Merging old M1 (42) with old M6 (8) gives a subtotal of 50, hence \\(42/50=0.84\\) and \\(8/50=0.16\\) inside the dimension. The new outer weight of 47% is a fresh allocation and no longer maps one-to-one onto the old numbers."]},{"h":["（2）持有区间的划分","(2) Defining a holding run"],"p":["以项目、成绩轨道、纪录级别及所属地域共同确定一条独立纪录序列。按纪录产生时间排序，连续由同一选手持有的纪录归为一个区间：起点是该选手首次取得纪录的日期，终点是下一位选手首次**超越**该成绩的日期；尚未被超越则以数据快照日期为终点。","A ladder is defined by event, track, tier and territory. Sorted by date, consecutive submissions by one player form a run: it starts at that player’s first submission and ends when someone posts a strictly better result, or at the snapshot date if nobody has."]},{"h":["（3）追平即并列持有，段内刷新不重复计分","(3) Ties share the record; refreshes add nothing"],"p":["追平纪录同样视为取得纪录：被追平不截断原持有者的计时，并列双方各自计时，只有严格更优才结束区间。同一选手在连续持有期间多次刷新自身纪录属于同一区间，不额外增加时间分。纪录被打断后再次夺回，才建立新区间。","Tying a record also counts as taking it: a tie does not stop the previous holder’s clock — co-holders are timed in parallel and only a strictly better result ends the run. Multiple refreshes by the same holder belong to one run and add no time. Winning the record back after losing it starts a new run."]},{"h":["（4）级别价、竞争密度与时代折算","(4) Tier price, field density and era"],"p":["世界纪录按全球范围统计，洲际按所属洲，国家按所属国家。竞争密度按对应范围与年份分别计算，使新增数据不会改写既有年份的基准。时代折算采用对数函数 \\(f=\\frac{\\ln(1+N)}{\\ln(1+N_{\\mathrm{base}})}\\)，\\(N\\) 为该年活跃选手数。同一次提交只按取得的最高级别计分：同时刷新 WR / CR / NR 只算 WR。","World records count globally, continental by continent and national by country. Density is computed per scope and year so new data never rewrites old baselines. The era factor is \\(f=\\frac{\\ln(1+N)}{\\ln(1+N_{\\mathrm{base}})}\\), with \\(N\\) the active players that year. One submission scores only its highest tier: a result that is WR, CR and NR at once counts as WR."]},{"h":["（5）突破幅度的标准化与两级截顶","(5) Standardising the margin, two caps"],"p":["不同项目的提升空间差异极大，原始对数增益不能直接比较。先用该项目此前刷新增益的滚动中位数做基准，再用五年纪元的增益中位数平权。两级上限：原始对数增益截到 0.5，标准化后的单次突破截到 5，避免一次异常成绩主导维度。自我刷新同样计分，不按参赛人数折算。","Events differ hugely in headroom, so raw log gains are not comparable. Each gain is first divided by the rolling median of earlier gains in that event, then by the era median. Two caps apply: the raw log gain at 0.5 and the standardised single break at 5, so one anomaly cannot dominate. Self-refreshes count too, with no field-size discount."]},{"h":["（6）归属与停办项","(6) Attribution and retired events"],"p":["国家纪录归属于刷新时登记的代表国，而不是今天的国籍；换籍选手的旧纪录仍归原属国，国家榜按同一规则汇总，所以国家分与选手分严格一致。停办项目按 rank 190 档再乘 0.85 定价，魔板对 M1 的贡献因此只有 0.01 分 —— 项目死了就刷不动。","A national record belongs to the country registered at the time, not today’s nationality; country boards use the same rule so country totals match player totals exactly. Retired events are priced at rank band 190 with an extra 0.85 factor, so Magic contributes 0.01 points to M1 — a dead event cannot be farmed."]}]},
+    {"id":"overview","h":["五维模型总览","Five-dimension model overview"],"g":null,"ex":"sum","summary":true,"simple":[["本模型用五个维度评价 WCA 选手的历史竞技成就：M1 纪录持有（持有时间 + 突破幅度）、M2 赛事成就（领奖台 + 大赛纪录）、M3 稳定性、M4 统治力、M5 当前水平；M6 待定（预留空槽），权重暂为 0。默认权重依次为 47%、28%、6%、13%、6%、0%。","The model scores WCA players along five dimensions: M1 record holding (holding time 0.84 plus breakthrough margin 0.16), M2 achievements (podiums 2/3 plus records set at majors 1/3), M3 stability, M4 dominance, M5 Kinch; M6 Reserved (an empty slot) with weight 0. Default weights are 47%, 28%, 6%, 13%, 6% and 0%."],["每个维度先在项目内部按该项目榜首归一、逐项目累加，得到维度原始分；再按权重线性合成总分。维度之间不做二次归一，所以各维量级不同，数值只在同一维度内可比。","Inside a dimension every event is normalised against that event’s leader and summed; the five dimension scores are then combined linearly by weight. There is no second-level normalisation between dimensions, so their scales differ and numbers are comparable only within one dimension."]],"f":["$$t=\\sum_{d=1}^{6}w_{d}\\,s_{d},\\qquad \\sum_{d=1}^{6}w_{d}=1$$"],"fn":[["\\(t\\)：综合总分，\\(w_d\\)：第 \\(d\\) 个维度的权重，\\(s_d\\)：第 \\(d\\) 个维度的原始累加分。","\\(t\\): composite total, \\(w_d\\): weight of dimension \\(d\\), \\(s_d\\): the dimension’s accumulated score."]],"detail":[{"h":["（1）五个维度的分工","(1) What each dimension covers"],"p":["M1 与 M2 回答「得到过什么」：纪录（守得久 / 推得远）与名次（站上台 / 在大赛破纪录）。M4 回答「领先多少、领先多久」。M5 是当前水平的绝对刻度。M3 是唯一不依赖荣誉的维度：它只看你自己的成绩稳不稳。M6 暂空。","M1 and M2 answer what a player has achieved: records (held long, pushed far) and placings (podiums, records at majors). M4 measures the margin and duration of leadership. M5 is an absolute gauge of current level. M3 is the only dimension that needs no honours — it only asks how steady the player’s own results are. M6 is empty for now."]},{"h":["（2）为什么是合并而不是继续加维","(2) Why merge instead of adding dimensions"],"p":["旧模型把「纪录持有」与「突破幅度」分列（42% / 8%）、把「领奖台」与「大赛表现」分列（20% / 10%）。实测后两类各自高度同源：破纪录幅度只有 281 人有分，大赛表现又几乎被领奖台覆盖，独轴只会制造大片零分。合并后按原比例折算（0.84 : 0.16 与 2/3 : 1/3），信息不丢，空轴减少。","The old model split record ownership from breakthrough margin (42% / 8%) and podiums from championship performance (20% / 10%). Both pairs proved near-duplicates: only 281 players ever scored on breakthrough margin, and championship performance was largely a shadow of podiums, so each axis on its own produced mass zeros. Merging keeps the original ratios (0.84 : 0.16 and 2/3 : 1/3) without losing information."]},{"h":["（3）归一基准与跨榜不可比","(3) Baselines and cross-board comparison"],"p":["五维都在当前筛选范围内按「该项目榜首」归一，所以总榜、单项目榜、女子榜、任意截止年份各有各的基准，数值不能跨榜比较，只比同一榜里的顺序。M5 是例外：它用 Kinch 绝对刻度，不随筛选范围变化。","All five dimensions normalise against the current event leader, so the overall board, an event board, the women’s board and any as-of cut each have their own baseline. Compare order inside one board, not raw numbers across boards. M5 is the exception: it uses the absolute Kinch scale."]},{"h":["（4）数据来源","(4) Data source"],"p":["性别、项目、成绩口径（单次 / 平均 / 合计）和截止年份都直接改各维的原始输入，而不是在总分上做截断。数据来自 WCA 官方导出的 2026-10-15 快照。","Gender, event, result track (single, average, combined) and the as-of year change the raw inputs of each dimension rather than truncating a finished total. The source is the official WCA export dated 2026-10-15."]}]},
+    {"id":"m1","h":["M1 · 纪录持有（权重 47%）","M1 · Record holding (47%)"],"g":"m1","ex":1,"simple":[["评价选手在世界纪录、洲际纪录及国家纪录上的历史贡献。前半是持有时间：一段连续持有按「天数 × 纪录级别价 × 竞争密度 × 时代系数 × 项目系数」累加，同一段内反复刷新不重复计分。后半是突破幅度：每次刷新世界纪录所推进的相对成绩，按该项目历史典型幅度与五年纪元标准化后累加。两部分按 0.84 : 0.16 合成。","This dimension covers a player’s contribution to world, continental and national records. The first part is holding time: each continuous run adds days × tier price × field density × era factor × event coefficient, and repeated refreshes inside one run add nothing. The second part is breakthrough margin: how far each world record pushed the event, standardised by the event’s typical gain and its five-year era. The two parts combine at 0.84 : 0.16."],["前半衡量「守得久」，后半衡量「推得远」。它们原先是两个独立维度（42% 与 8%），因为同属纪录叙事、且后半覆盖极窄（仅 281 人有分），合并为一维后按原权重比例折算。","The first part rewards holding long, the second pushing far. They were two separate dimensions (42% and 8%); both belong to the record story and the second covered only 281 players, so they merge with the original ratio preserved."]],"f":["$$s_{1}=0.84\\,s_{\\mathrm{hold}}+0.16\\,s_{\\mathrm{break}}$$","$$s_{\\mathrm{hold}}=\\sum_{\\mathrm{run}}\\frac{\\min(T,\\,30\\,\\mathrm{yr})}{365}\\,V_L\\,\\rho_s\\,f_L\\,w_e,\\qquad V_L=\\begin{cases}1.0 & \\mathrm{WR}\\\\0.4 & \\mathrm{CR}\\\\0.15 & \\mathrm{NR}\\end{cases}$$","$$s_{\\mathrm{break}}=\\sum_i\\min\\left(\\frac{\\mathrm{rawNorm}_i}{\\mathrm{eraMedian}},\\,5\\right),\\qquad \\mathrm{rawNorm}_i=\\frac{\\min\\left(\\ln\\frac{v_{\\mathrm{prev}}}{v_{\\mathrm{next}}},\\,0.5\\right)}{\\mathrm{ref}_i}$$"],"fn":[["\\(T=\\tau_{\\mathrm{end}}-\\tau_{\\mathrm{start}}\\)：单次连续持有的天数，单段最多按 30 年计算。","\\(T=\\tau_{\\mathrm{end}}-\\tau_{\\mathrm{start}}\\): days in one holding run, capped at 30 years."],["\\(V_L\\)：纪录级别价，WR / CR / NR 分别为 1.0 / 0.4 / 0.15。","\\(V_L\\): tier price, 1.0 / 0.4 / 0.15 for WR / CR / NR."],["\\(\\rho_s\\)：该范围、该年份的竞争密度；\\(f_L\\)：纪录级别的时代折算系数；\\(w_e\\)：项目系数（\\(10/\\mathrm{rank}_e\\)）。","\\(\\rho_s\\): field density for that scope and year; \\(f_L\\): era factor for the tier; \\(w_e\\): event weight, \\(10/\\mathrm{rank}_e\\)."],["\\(\\tau_{\\mathrm{end}}\\)：纪录被其他选手**严格超越**的日期（被追平不结束）；未被超越时取快照截止日期。","\\(\\tau_{\\mathrm{end}}\\): the date someone posted a strictly better result (a tie does not end the run), or the snapshot date if it still stands."],["\\(v_{\\mathrm{prev}}\\)、\\(v_{\\mathrm{next}}\\)：刷新前后的成绩；\\(\\mathrm{ref}_i\\)：该项目此前刷新增益的滚动中位数；\\(\\mathrm{eraMedian}\\)：所在五年纪元的增益中位数。","\\(v_{\\mathrm{prev}}\\), \\(v_{\\mathrm{next}}\\): results before and after the break; \\(\\mathrm{ref}_i\\): rolling median of earlier gains in that event; \\(\\mathrm{eraMedian}\\): median gain of the five-year era."]],"detail":[{"h":["（1）合并比例从哪来","(1) Where the ratio comes from"],"p":["旧模型的五维权重是 42 : 20 : 10 : 14 : 6 : 8。把旧 M1（42）与旧 M6（8）并为一维后，两者合计 50，内部比例自然是 \\(42/50=0.84\\) 与 \\(8/50=0.16\\)。新维度权重 47% 是合并后重新分配的结果，不再与旧值逐位对应。","The old weights were 42 : 20 : 10 : 14 : 6 : 8. Merging old M1 (42) with old M6 (8) gives a subtotal of 50, hence \\(42/50=0.84\\) and \\(8/50=0.16\\) inside the dimension. The new outer weight of 47% is a fresh allocation and no longer maps one-to-one onto the old numbers."]},{"h":["（2）持有区间的划分","(2) Defining a holding run"],"p":["以项目、成绩轨道、纪录级别及所属地域共同确定一条独立纪录序列。按纪录产生时间排序，连续由同一选手持有的纪录归为一个区间：起点是该选手首次取得纪录的日期，终点是下一位选手首次**超越**该成绩的日期；尚未被超越则以数据快照日期为终点。","A ladder is defined by event, track, tier and territory. Sorted by date, consecutive submissions by one player form a run: it starts at that player’s first submission and ends when someone posts a strictly better result, or at the snapshot date if nobody has."]},{"h":["（3）追平即并列持有，段内刷新不重复计分","(3) Ties share the record; refreshes add nothing"],"p":["追平纪录同样视为取得纪录：被追平不截断原持有者的计时，并列双方各自计时，只有严格更优才结束区间。同一选手在连续持有期间多次刷新自身纪录属于同一区间，不额外增加时间分。纪录被打断后再次夺回，才建立新区间。","Tying a record also counts as taking it: a tie does not stop the previous holder’s clock — co-holders are timed in parallel and only a strictly better result ends the run. Multiple refreshes by the same holder belong to one run and add no time. Winning the record back after losing it starts a new run."]},{"h":["（4）级别价、竞争密度与时代折算","(4) Tier price, field density and era"],"p":["世界纪录按全球范围统计，洲际按所属洲，国家按所属国家。竞争密度按对应范围与年份分别计算，使新增数据不会改写既有年份的基准。时代折算采用对数函数 \\(f=\\frac{\\ln(1+N)}{\\ln(1+N_{\\mathrm{base}})}\\)，\\(N\\) 为该年活跃选手数。同一次提交只按取得的最高级别计分：同时刷新 WR / CR / NR 只算 WR。","World records count globally, continental by continent and national by country. Density is computed per scope and year so new data never rewrites old baselines. The era factor is \\(f=\\frac{\\ln(1+N)}{\\ln(1+N_{\\mathrm{base}})}\\), with \\(N\\) the active players that year. One submission scores only its highest tier: a result that is WR, CR and NR at once counts as WR."]},{"h":["（5）突破幅度的标准化与两级截顶","(5) Standardising the margin, two caps"],"p":["不同项目的提升空间差异极大，原始对数增益不能直接比较。先用该项目此前刷新增益的滚动中位数做基准，再用五年纪元的增益中位数平权。两级上限：原始对数增益截到 0.5，标准化后的单次突破截到 5，避免一次异常成绩主导维度。自我刷新同样计分，不按参赛人数折算。","Events differ hugely in headroom, so raw log gains are not comparable. Each gain is first divided by the rolling median of earlier gains in that event, then by the era median. Two caps apply: the raw log gain at 0.5 and the standardised single break at 5, so one anomaly cannot dominate. Self-refreshes count too, with no field-size discount."]},{"h":["（6）归属与停办项","(6) Attribution and retired events"],"p":["国家纪录归属于刷新时登记的代表国，而不是今天的国籍；换籍选手的旧纪录仍归原属国，国家榜按同一规则汇总，所以国家分与选手分严格一致。停办项目按 rank 190 档再乘 0.85 定价，魔板对 M1 的贡献因此只有 0.01 分 —— 项目死了就刷不动。","A national record belongs to the country registered at the time, not today’s nationality; country boards use the same rule so country totals match player totals exactly. Retired events are priced at rank band 190 with an extra 0.85 factor, so Magic contributes 0.01 points to M1 — a dead event cannot be farmed."]}]},
     {"id":"m2","h":["M2 · 赛事成就（权重 28%）","M2 · Achievements (28%)"],"g":"m2","ex":2,"simple":[["评价选手在正式锦标赛上的成就。前半是领奖台：世锦赛、洲锦赛、国锦赛决赛前三名，按「名次价 1 / 0.6 / 0.4 × 赛事级别价 × 竞争密度 × 时代系数 × 项目系数」累加。后半是大赛纪录：在这些赛场上创造的 WR / CR / NR，按纪录级别与赛事级别交叉赋分。两部分按 2/3 : 1/3 合成。","This dimension covers achievements at official championships. The first part is podiums: top three in world, continental and national championship finals, priced at 1 / 0.6 / 0.4 × competition tier × field density × era × event coefficient. The second part is records set on those stages, priced jointly by record tier and competition tier. The parts combine at 2/3 : 1/3."],["前半衡量「站上台」，后半衡量「在大赛破纪录」。旧模型分列 20% 与 10%，合并后为 28%，内部比例保持 2 : 1。","The first part rewards standing on the podium, the second breaking records there. The old model split them 20% and 10%; merged they carry 28% with the 2 : 1 ratio preserved."]],"f":["$$s_{2}=\\tfrac{2}{3}\\,s_{\\mathrm{podium}}+\\tfrac{1}{3}\\,s_{\\mathrm{major}}$$","$$s_{\\mathrm{podium}}=\\sum_i P(r_i)\\,T_L\\,\\rho_s\\,f(y)\\,w_e,\\qquad P(1):P(2):P(3)=1:0.6:0.4$$","$$s_{\\mathrm{major}}=\\sum_k W_{\\mathrm{REC}}(L_k)\\,W_{\\mathrm{TIER}}(T_k)\\,f(y,e)$$"],"fn":[["\\(r_i\\)：该场决赛官方名次，\\(P(r_i)\\)：名次折价后的分。","\\(r_i\\): official final placing; \\(P(r_i)\\): value after the placing discount."],["\\(T_L\\)：赛事级别价，WC / CC / NC 为 1.0 / 0.4 / 0.15，与 M1 的纪录级别表同一套价格。","\\(T_L\\): competition tier, 1.0 / 0.4 / 0.15 for WC / CC / NC — the same price table as M1 record tiers."],["\\(L_k\\)、\\(T_k\\)：第 \\(k\\) 条大赛纪录的纪录级别与赛事级别。","\\(L_k\\), \\(T_k\\): record tier and competition tier of the \\(k\\)-th major record."],["\\(W_{\\mathrm{REC}}\\)、\\(W_{\\mathrm{TIER}}\\)：分别为 1.0 / 0.4 / 0.15 与 1.0 / 0.6 / 0.4。","\\(W_{\\mathrm{REC}}\\) and \\(W_{\\mathrm{TIER}}\\): 1.0 / 0.4 / 0.15 and 1.0 / 0.6 / 0.4."],["\\(f(y)\\)、\\(f(y,e)\\)：年份与项目的时代折算系数。","\\(f(y)\\), \\(f(y,e)\\): era factors by year and event."]],"detail":[{"h":["（1）合并比例与信息量","(1) Ratio and information"],"p":["旧 M2（领奖台，20%）与旧 M3（大赛表现，10%）合计 30，内部即 \\(20/30=2/3\\) 与 \\(10/30=1/3\\)。合并的直接原因：旧 M3 的正分人群与领奖台高度重合，单列时大量选手为 0，却又占 10% 权重；合并后同样的信息用更少的轴承载。","Old M2 (podiums, 20%) plus old M3 (championship performance, 10%) make 30, so the split is \\(2/3\\) and \\(1/3\\). The reason is direct: old M3 scored almost the same population as podiums, so as a standalone axis it handed 10% weight to a largely empty column."]},{"h":["（2）名次认定与赛事范围","(2) Placings and scope"],"p":["只统计世锦赛、洲锦赛、国锦赛的官方决赛成绩；公开赛不计。前三名按 1.0 / 0.6 / 0.4 赋值，其余名次为 0。默认用官方最终名次，不按单次或平均重新排序；切换成绩轨道时只影响同一场决赛内部的名次重排。","Only official finals at world, continental and national championships count; opens do not. First, second and third earn 1.0 / 0.6 / 0.4, everything else is zero. The official final placing is the default; switching the result track only re-ranks inside one final."]},{"h":["（3）与 M1 共享价格表","(3) Prices shared with M1"],"p":["M2 直接复用 M1 的级别价、竞争密度、时代折算与项目系数，不另立一套：世界冠军与世界纪录属于同一类成就，站内给两个价格只会互相打架。M2 新增的定价只有名次折价 \\(P(r)\\)。","M2 reuses the M1 tier price, field density, era factor and event weights. A world title and a world record are the same class of achievement; two different prices would contradict each other. The only new price is the placing discount \\(P(r)\\)."]},{"h":["（4）大赛纪录的计分与去重","(4) Scoring and de-duplication of major records"],"p":["纪录级别与赛事级别各给一个系数，相乘得到单次纪录的基础分。同一场赛事、同一项目、同一纪录类型在多个轮次重复出现只计一次。若某范围、项目、轨道此前没有任何有效成绩，首次出现属于「项目开荒」而非突破，不计入。","Record tier and competition tier each carry a coefficient; their product is the base score. The same record type repeated across rounds of one competition and event counts once. If a scope, event and track had no earlier valid result, the first entry is a pioneer record rather than a breakthrough and scores nothing."]},{"h":["（5）跨地域赛事","(5) Multi-region competitions"],"p":["使用 XE、XA、XW、XO 等特殊属地代码、无法归属单一国家的赛事，不进入国家锦标赛统计，避免把区域赛选手记成某国冠军；这类成绩不会凭空消失，只是在 M2 不产生领奖台分。","Competitions carrying host codes such as XE, XA, XW or XO belong to no single country and stay out of national-championship counting, so a regional competitor is never booked as a national champion. Such results do not vanish — they simply earn no podium points in M2."]}]},
-    {"id":"m3","h":["M3 · 稳定性（权重 6%）","M3 · Stability (6%)"],"g":"m3","ex":3,"simple":[["衡量同一选手相对自己近期正常水平的波动幅度。把每场末轮的官方平均取对数，减去本人前后共 5 场的中位基线得到偏离；除以该项目的典型波动得到无量纲 \\(z\\)；用 10% 截尾 RMS 汇总成个人波动 \\(\\sigma_z\\)，向总体中位收缩后映射成分数。","This dimension measures how much a player’s own results swing relative to their recent normal level. Each final-round official average is logged, the median of a five-competition window (two before, two after) is subtracted, and the deviation is divided by the event’s typical swing to give a unit-free \\(z\\). A 10% trimmed RMS aggregates it into a personal \\(\\sigma_z\\), which is shrunk toward the pool median and mapped to a score."],["它不看名次、不看对手、不看纪录，是唯一「不靠荣誉也能得分」的轴：站点池 99.2% 的选手有正分，用来压住尾部选手雷达图大片为零的问题。","It ignores placings, opponents and records — the only axis that scores without honours. 99.2% of the site pool receives a positive score, which is what fills the empty half of a tail-end player’s radar."]],"f":["$$e_i=\\ln t_i-\\ln b_i,\\qquad b_i=\\operatorname{median}\\left(t_{i-2},\\ldots,t_{i+2}\\right)$$","$$z_i=\\frac{e_i}{\\sigma^{*}_{e}},\\qquad \\sigma_z=\\operatorname{TrimRMS}_{10\\%}(z),\\qquad \\tilde{\\sigma}=\\sqrt{\\frac{n\\,\\sigma_z^{2}+\\lambda\\,\\sigma_0^{2}}{n+\\lambda}}$$","$$v=\\max\\left(0,\\,1-\\frac{\\tilde{\\sigma}}{\\sigma_{\\mathrm{ref}}}\\right),\\qquad s_{3}=1000\\sum_{e}\\kappa_{e}\\frac{v_{e}}{v^{*}_{e}}$$"],"fn":[["\\(t_i\\)：该场该项目的末轮官方平均（无平均用单次；平均为 DNF 记一次崩溃）；\\(b_i\\)：本人前后各 2 场共 5 场的中位值。","\\(t_i\\): the final-round official average (single if no average; a DNF average counts as one blow-up); \\(b_i\\): median of the five competitions centred on \\(i\\)."],["\\(e_i\\)：相对自身近期水平的对数偏离；\\(\\sigma^{*}_{e}\\)：该项目全体选手的典型波动（三阶 0.0575）。","\\(e_i\\): log deviation from the player’s own recent level; \\(\\sigma^{*}_{e}\\): typical swing in that event (0.0575 for 3×3×3)."],["\\(\\sigma_z\\)：10% 截尾 RMS（单项 \\(|z|\\le4\\)）；\\(n\\)：有效场次；\\(\\lambda=10\\)、\\(\\sigma_0=1.497\\)：收缩强度与总体中位。","\\(\\sigma_z\\): 10% trimmed RMS (each \\(|z|\\le4\\)); \\(n\\): valid competitions; \\(\\lambda=10\\), \\(\\sigma_0=1.497\\): shrinkage strength and pool median."],["\\(\\sigma_{\\mathrm{ref}}=2.326\\)：全站 90 分位波动，映射后为 0 分；\\(v\\)：稳定性得分，\\(v^{*}_{e}\\) 为该项目榜首。","\\(\\sigma_{\\mathrm{ref}}=2.326\\): the 90th-percentile swing site-wide, which maps to zero; \\(v\\): the stability score, \\(v^{*}_{e}\\) its event leader."],["计分门槛：至少 5 场有效末轮成绩；5–7 场主要靠收缩，不再单独设更高门槛。","Threshold: at least five valid final rounds; 5–7 rely on shrinkage rather than a higher cut-off."]],"detail":[{"h":["（1）为什么用局部中位基线，而不是线性趋势","(1) Why a local median, not a linear trend"],"p":["线性趋势在「先进步、后下滑」的职业曲线上会留下系统性弯曲，被误算成「不稳」。改用前后共 5 场的滚动中位数作「近期正常水平」，只要求局部可比，不假设整条生涯单调。实测 Feliks 三阶：不去趋势波动 11.2%，扣掉基线后只剩 6.2% —— 44% 的「波动」其实是他 2009 到 2026 从 13.74 s 到 6.5 s 的进步。","A linear trend leaves systematic curvature on a career that rises then fades, and that curvature is misread as instability. A five-competition rolling median only assumes local comparability. For Feliks on 3×3×3 the raw swing is 11.2% but only 6.2% after the baseline — 44% of the apparent volatility was simply his improvement from 13.74 s in 2009 to 6.5 s in 2026."]},{"h":["（2）为什么不用名次百分位","(2) Why not use placing percentiles"],"p":["名次百分位对冠军恒等于 1，顶尖选手整列都是满分、方差为 0，等于把「稳定性」退化成「统治力」。改用成绩本身的对数偏离，与名次和对手完全无关。","A placing percentile is identically 1 for the winner, so an elite player’s column is all 1s with zero variance and the dimension collapses back into dominance. Log deviation of the result itself is independent of placings and opponents."]},{"h":["（3）项目标准化","(3) Normalising by event"],"p":["不同项目的天然波动差得很远：盲拧一类的单场方差远大于三阶。先把每项偏离除以该项目全体选手的中位波动 \\(\\sigma^{*}_{e}\\)，\\(z\\) 才是跨项目可比的。","Natural swing differs widely: blindfold events are far noisier than 3×3×3. Dividing each deviation by the event’s median swing \\(\\sigma^{*}_{e}\\) makes \\(z\\) comparable across events."]},{"h":["（4）截尾 RMS 与收缩","(4) Trimmed RMS and shrinkage"],"p":["单场灾难（例如一次 4.91 s 与常态 6.5 s 的落差）不应定义一个人的稳定能力，因此每项 \\(z\\) 截到 \\(\\pm4\\)，再取 10% 截尾 RMS。样本少时向总体中位 \\(\\sigma_0\\) 收缩：\\(n\\) 大几乎不动，\\(n\\) 小则被拉回中位，避免「只参加过 5 场且恰好都很稳」被当成顶级稳定性。","One disaster (a 4.91 s against a 6.5 s normal) should not define a player, so each \\(z\\) is capped at \\(\\pm4\\) before a 10% trimmed RMS. Small samples shrink toward the pool median \\(\\sigma_0\\): large \\(n\\) barely moves, small \\(n\\) is pulled back so that five lucky steady competitions cannot masquerade as elite stability."]},{"h":["（5）映射与已知边界","(5) Mapping and known limits"],"p":["\\(v=1-\\tilde{\\sigma}/\\sigma_{\\mathrm{ref}}\\)，全站 90 分位波动记 0 分，榜首记 1000 分，中间线性。必须说清的边界：这一维的奇偶拆分信度只有 0.34（Spearman–Brown 校正 0.51），原因是单场成绩的日常波动本身含大量随机成分，用几十场估计「稳定能力」的天花板就在 0.5 附近。正因如此它只拿 6% 权重，作为辅助轴而不是主币。","\\(v=1-\\tilde{\\sigma}/\\sigma_{\\mathrm{ref}}\\) maps the 90th-percentile swing to zero and the leader to 1000, linearly between. A limit must be stated: split-half reliability is only 0.34 (0.51 after Spearman–Brown correction), because day-to-day variation in single results is itself largely random, so estimating a stable trait from a few dozen competitions tops out near 0.5. That is exactly why it carries 6% as a support axis rather than a main coin."]},{"h":["（6）与其它维度的关系","(6) Relation to other dimensions"],"p":["与 M1 / M2 / M4 / M5 的秩相关分别约 +0.08 / +0.18 / +0.09 / +0.28，是现有六维里独立性最好的一个：它奖励长期稳定参赛，而不是某一场的神迹，也不奖励多项目数量。","Rank correlations with M1 / M2 / M4 / M5 are about +0.08 / +0.18 / +0.09 / +0.28 — the most independent axis in the model. It rewards steady long-term competing, not a single miracle result, and not event breadth."]}]},
+    {"id":"m3","h":["M3 · 稳定性（权重 6%）","M3 · Stability (6%)"],"g":"m3","ex":3,"simple":[["衡量同一选手相对自己近期正常水平的波动幅度。把每场末轮的官方平均取对数，减去本人前后共 5 场的中位基线得到偏离；除以该项目的典型波动得到无量纲 \\(z\\)；用 10% 截尾 RMS 汇总成个人波动 \\(\\sigma_z\\)，向总体中位收缩后映射成分数。","This dimension measures how much a player’s own results swing relative to their recent normal level. Each final-round official average is logged, the median of a five-competition window (two before, two after) is subtracted, and the deviation is divided by the event’s typical swing to give a unit-free \\(z\\). A 10% trimmed RMS aggregates it into a personal \\(\\sigma_z\\), which is shrunk toward the pool median and mapped to a score."],["它不看名次、不看对手、不看纪录，是唯一「不靠荣誉也能得分」的轴：站点池 99.2% 的选手有正分，用来压住尾部选手雷达图大片为零的问题。","It ignores placings, opponents and records — the only axis that scores without honours. 99.2% of the site pool receives a positive score, which is what fills the empty half of a tail-end player’s radar."]],"f":["$$e_i=\\ln t_i-\\ln b_i,\\qquad b_i=\\operatorname{median}\\left(t_{i-2},\\ldots,t_{i+2}\\right)$$","$$z_i=\\frac{e_i}{\\sigma^{*}_{e}},\\qquad \\sigma_z=\\operatorname{TrimRMS}_{10\\%}(z),\\qquad \\tilde{\\sigma}=\\sqrt{\\frac{n\\,\\sigma_z^{2}+\\lambda\\,\\sigma_0^{2}}{n+\\lambda}}$$","$$v=\\max\\left(0,\\,1-\\frac{\\tilde{\\sigma}}{\\sigma_{\\mathrm{ref}}}\\right),\\qquad s_{3}=1000\\sum_{e}\\kappa_{e}\\frac{v_{e}}{v^{*}_{e}}$$"],"fn":[["\\(t_i\\)：该场该项目的末轮官方平均（无平均用单次；平均为 DNF 记一次崩溃）；\\(b_i\\)：本人前后各 2 场共 5 场的中位值。","\\(t_i\\): the final-round official average (single if no average; a DNF average counts as one blow-up); \\(b_i\\): median of the five competitions centred on \\(i\\)."],["\\(e_i\\)：相对自身近期水平的对数偏离；\\(\\sigma^{*}_{e}\\)：该项目全体选手的典型波动（三阶 0.0575）。","\\(e_i\\): log deviation from the player’s own recent level; \\(\\sigma^{*}_{e}\\): typical swing in that event (0.0575 for 3×3×3)."],["\\(\\sigma_z\\)：10% 截尾 RMS（单项 \\(|z|\\le4\\)）；\\(n\\)：有效场次；\\(\\lambda=10\\)、\\(\\sigma_0=1.497\\)：收缩强度与总体中位。","\\(\\sigma_z\\): 10% trimmed RMS (each \\(|z|\\le4\\)); \\(n\\): valid competitions; \\(\\lambda=10\\), \\(\\sigma_0=1.497\\): shrinkage strength and pool median."],["\\(\\sigma_{\\mathrm{ref}}=2.326\\)：全站 90 分位波动，映射后为 0 分；\\(v\\)：稳定性得分，\\(v^{*}_{e}\\) 为该项目榜首。","\\(\\sigma_{\\mathrm{ref}}=2.326\\): the 90th-percentile swing site-wide, which maps to zero; \\(v\\): the stability score, \\(v^{*}_{e}\\) its event leader."],["计分门槛：至少 5 场有效末轮成绩；5–7 场主要靠收缩，不再单独设更高门槛。","Threshold: at least five valid final rounds; 5–7 rely on shrinkage rather than a higher cut-off."]],"detail":[{"h":["（1）为什么用局部中位基线，而不是线性趋势","(1) Why a local median, not a linear trend"],"p":["线性趋势在「先进步、后下滑」的职业曲线上会留下系统性弯曲，被误算成「不稳」。改用前后共 5 场的滚动中位数作「近期正常水平」，只要求局部可比，不假设整条生涯单调。实测 Feliks 三阶：不去趋势波动 11.2%，扣掉基线后只剩 6.2% —— 44% 的「波动」其实是他 2009 到 2026 从 13.74 s 到 6.5 s 的进步。","A linear trend leaves systematic curvature on a career that rises then fades, and that curvature is misread as instability. A five-competition rolling median only assumes local comparability. For Feliks on 3×3×3 the raw swing is 11.2% but only 6.2% after the baseline — 44% of the apparent volatility was simply his improvement from 13.74 s in 2009 to 6.5 s in 2026."]},{"h":["（2）为什么不用名次百分位","(2) Why not use placing percentiles"],"p":["名次百分位对冠军恒等于 1，顶尖选手整列都是满分、方差为 0，等于把「稳定性」退化成「统治力」。改用成绩本身的对数偏离，与名次和对手完全无关。","A placing percentile is identically 1 for the winner, so an elite player’s column is all 1s with zero variance and the dimension collapses back into dominance. Log deviation of the result itself is independent of placings and opponents."]},{"h":["（3）项目标准化","(3) Normalising by event"],"p":["不同项目的天然波动差得很远：盲拧一类的单场方差远大于三阶。先把每项偏离除以该项目全体选手的中位波动 \\(\\sigma^{*}_{e}\\)，\\(z\\) 才是跨项目可比的。","Natural swing differs widely: blindfold events are far noisier than 3×3×3. Dividing each deviation by the event’s median swing \\(\\sigma^{*}_{e}\\) makes \\(z\\) comparable across events."]},{"h":["（4）截尾 RMS 与收缩","(4) Trimmed RMS and shrinkage"],"p":["单场灾难（例如一次 4.91 s 与常态 6.5 s 的落差）不应定义一个人的稳定能力，因此每项 \\(z\\) 截到 \\(\\pm4\\)，再取 10% 截尾 RMS。样本少时向总体中位 \\(\\sigma_0\\) 收缩：\\(n\\) 大几乎不动，\\(n\\) 小则被拉回中位，避免「只参加过 5 场且恰好都很稳」被当成顶级稳定性。","One disaster (a 4.91 s against a 6.5 s normal) should not define a player, so each \\(z\\) is capped at \\(\\pm4\\) before a 10% trimmed RMS. Small samples shrink toward the pool median \\(\\sigma_0\\): large \\(n\\) barely moves, small \\(n\\) is pulled back so that five lucky steady competitions cannot masquerade as elite stability."]},{"h":["（5）映射与已知边界","(5) Mapping and known limits"],"p":["\\(v=1-\\tilde{\\sigma}/\\sigma_{\\mathrm{ref}}\\)，全站 90 分位波动记 0 分，榜首记 1000 分，中间线性。必须说清的边界：这一维的奇偶拆分信度只有 0.34（Spearman–Brown 校正 0.51），原因是单场成绩的日常波动本身含大量随机成分，用几十场估计「稳定能力」的天花板就在 0.5 附近。正因如此它只拿 6% 权重，作为辅助轴而不是主币。","\\(v=1-\\tilde{\\sigma}/\\sigma_{\\mathrm{ref}}\\) maps the 90th-percentile swing to zero and the leader to 1000, linearly between. A limit must be stated: split-half reliability is only 0.34 (0.51 after Spearman–Brown correction), because day-to-day variation in single results is itself largely random, so estimating a stable trait from a few dozen competitions tops out near 0.5. That is exactly why it carries 6% as a support axis rather than a main coin."]},{"h":["（6）与其它维度的关系","(6) Relation to other dimensions"],"p":["与 M1 / M2 / M4 / M5 的秩相关分别约 +0.08 / +0.18 / +0.09 / +0.28，是现有五维里独立性最好的一个：它奖励长期稳定参赛，而不是某一场的神迹，也不奖励多项目数量。","Rank correlations with M1 / M2 / M4 / M5 are about +0.08 / +0.18 / +0.09 / +0.28 — the most independent axis in the model. It rewards steady long-term competing, not a single miracle result, and not event breadth."]}]},
     {"id":"m4","h":["M4 · 统治力（权重 13%）","M4 · Dominance (13%)"],"g":"m4","ex":4,"simple":[["评价选手在各项目世界排名前十中的持续竞争能力，以进入世界前十的累计时间及对应名次作为核心指标，并结合年度活跃选手规模和项目系数进行加权。","This dimension evaluates sustained competition in the world top ten of each event, using cumulative time in the top ten and the rank held as core measures, weighted by annual field size and event coefficient."],["该维度同时考察排名高度与维持高水平的时间：领先得越多、越久，得分越高。它是「王者」专用轴，站点池里只有约 2.3% 的选手有分。","It considers both how high a player ranked and how long they sustained it. It is the specialist axis for champions: only about 2.3% of the site pool scores here."]],"f":["$$s_{4}=\\sum_e w_e\\sum_{\\mathrm{run}}\\frac{\\mathrm{days}}{365}\\,g(r)\\,f(y),\\qquad g(r)=r^{-1.0}$$","$$f(y)=\\frac{\\ln\\bigl(1+N(y)\\bigr)}{\\ln\\bigl(1+N_{\\mathrm{base}}\\bigr)}$$"],"fn":[["\\(e\\)：统计项目，\\(w_e\\) 为项目系数（\\(10/\\mathrm{rank}_e\\)）。","\\(e\\): the event, \\(w_e\\) its weight, \\(10/\\mathrm{rank}_e\\)."],["一段：世界前十里名次不变的一段时间，\\(\\mathrm{days}\\) 为其天数，\\(r\\) 为该段名次。","A run is a stretch with an unchanged top-ten rank; \\(\\mathrm{days}\\) is its length and \\(r\\) the rank."],["\\(g(r)=1/r\\)：世界第一的单位时间得分是世界第十的 10 倍。","\\(g(r)=1/r\\): one day at number one is worth ten days at number ten."],["\\(N(y)\\)：该年该项目的活跃选手数，\\(N_{\\mathrm{base}}\\) 为基准值。","\\(N(y)\\): active players in that event and year; \\(N_{\\mathrm{base}}\\) the reference."]],"detail":[{"h":["（1）历史排名数据的重建","(1) Rebuilding ranking history"],"p":["WCA 导出只有快照时的单次与平均排名，没有历史序列，所以按个人最好成绩的推进逐条重算当时的有效成绩排序，维护世界前十名单。名单一变就结束旧区间、开新区间，累计实际持有时间。","The export carries only a snapshot of single and average ranks, so the history is rebuilt from personal-best progression: each improvement re-orders the valid results at that moment and refreshes the top-ten list. Whenever the list changes, the old run ends and a new one starts."]},{"h":["（2）名次权重与时间累计","(2) Rank weighting and time"],"p":["用反比例 \\(g(r)=1/r\\)，比更陡的衰减温和：既承认世界第一的价值，也不让「短暂登顶」压过「长期前列」。同时保留 \\(d_{10}\\)（前十累计天数）与 \\(d_1\\)（世界第一累计天数）两个原始量，用于选手页展示。","The inverse curve \\(g(r)=1/r\\) is gentler than a steep decay: it credits the top spot without letting a brief reign outweigh long tenure near the front. Raw \\(d_{10}\\) and \\(d_1\\) are kept and shown on player pages."]},{"h":["（3）年度竞争规模与停办项","(3) Field size and retired events"],"p":["按项目年度活跃人数做时代折算：人越多、池子越深，同样的名次越值钱。某项目某年没有有效选手时该年不计分。停办项目的排名时间截止到停办日，避免因后续无竞争者而持续白拿排名分。","An era factor uses annual active players: deeper fields make the same rank worth more. A year with no valid competitors earns nothing, and retired events stop at their retirement date so nobody keeps collecting tenure against an empty field."]},{"h":["（4）与稳定性的分工","(4) Division of labour with stability"],"p":["M4 是「比别人强多少、强多久」，M3 是「相对自己稳不稳」。一个长期世界第二的选手可以在 M3 很高、M4 中等；一个短暂登顶但忽高忽低的选手反过来。两轴一起读，才分得清「统治」与「可靠」。","M4 asks how far ahead of others and for how long; M3 asks how steady a player is against their own level. A long-standing world number two can be high on M3 and moderate on M4; a brief champion with erratic results is the reverse."]}]},
     {"id":"m5","h":["M5 · 当前水平（权重 6%）","M5 · Kinch (6%)"],"g":"m5","ex":5,"link":["https://wca.cuber.pro/","Kinch 参考榜：wca.cuber.pro"],"simple":[["评价选手当前个人最好成绩与世界纪录之间的相对差距，以 17 个现役项目的世界纪录比值作为统一评价标准，并计算各项目得分的平均值。","This dimension evaluates the relative gap between a player’s current personal bests and the world records, using the ratio in each of the 17 active events on a common scale and averaging the event scores."],["该维度反映选手当前竞技水平与世界顶尖水平之间的接近程度，属于绝对刻度，不与本站榜首比较，也不涉及历史纪录持有或突破贡献。","It reflects how close current performance is to the world elite on an absolute scale, without reference to the site leader, historical holding or breakthroughs."]],"f":["$$K=\\frac{1}{17}\\sum_{e=1}^{17}k_e,\\qquad k_e=100\\times\\frac{WR_e}{PB_e},\\qquad s_5=10K$$"],"fn":[["\\(e\\)：17 个现役项目之一。","\\(e\\): one of the 17 active events."],["\\(WR_e\\)：项目 \\(e\\) 的世界纪录，\\(PB_e\\)：选手个人最好成绩。","\\(WR_e\\): world record of event \\(e\\), \\(PB_e\\): the player’s personal best."],["\\(k_e\\)：单项目纪录接近度得分，\\(K\\)：17 项的平均值。","\\(k_e\\): event score, \\(K\\): the mean over 17 events."],["\\(s_5\\)：M5 维度最终得分。","\\(s_5\\): final M5 score."]],"detail":[{"h":["（1）成绩轨道的选取","(1) Track selection"],"p":["不同项目按官方排名体系取轨：多盲、四盲和五盲采用单次；三盲和最少步在单次与平均中取较优；其余 12 项采用平均。切换轨道会重算，但分母始终是 17 个现役项目，未参加的项目记 0 —— 缺项不能靠平均分母缩小来占便宜。","Track choice follows each event’s official ranking: multiblind, 4BLD and 5BLD use single; 3BLD and FMC take the better of single and average; the other twelve use average. Switching tracks recomputes, but the denominator stays at 17 active events and missing events score zero, so a thin programme cannot gain by shrinking the denominator."]},{"h":["（2）绝对基准与得分含义","(2) Absolute baseline and meaning"],"p":["M5 以世界纪录为绝对参照，不按本站选手归一：达到世界纪录得 100，慢一倍得 50。因此它是唯一不随筛选范围变化的维度，可以直接与外部 Kinch 榜对照。","M5 uses world records as the absolute reference instead of the site leader: reaching the WR scores 100 and being twice as slow scores 50. It is the only dimension that does not move with the filter scope, which makes it directly comparable with external Kinch boards."]},{"h":["（3）得分转换","(3) Score conversion"],"p":["最终得分 \\(s_5=10K\\)，与站内 0—1000 的维度刻度一致；\\(K\\) 除以 10 就是 0—100 的 Kinch 值。本站使用 2026-10-15 的导出，比参考站新约 10 个月，期间 WR 与 PB 都在变，合计差 1 分左右属于正常。","The final score \\(s_5=10K\\) matches the site’s 0–1000 scale; dividing \\(K\\) by ten gives the 0–100 Kinch value. This site uses the 2026-10-15 export, about ten months newer than the reference, so a one-point difference is expected."]},{"h":["（4）权重与定位","(4) Weight and role"],"p":["M5 只反映当前水平，带明显的时间截面属性：它不奖励过去的持有时间、历史排名或突破幅度。因为与 M1 / M4 在评价对象上有明确区别，权重保持 6%，作为当前实力的补充刻度。","M5 is a cross-section of current level only: it rewards no holding time, ranking history or breakthrough margin. Clearly distinct from M1 and M4 in what it measures, it keeps a 6% weight as a supplementary gauge of present strength."]}]},
-    {"id":"m6","h":["M6 · 待定（权重 0%）","M6 · Reserved (0%)"],"g":"m6","simple":[["该槽位当前为空：\\(s_6\\equiv0\\)、\\(w_6=0\\)，任何选手在此维度都是 0 分，对总分、名次、图表与导出表均无影响。保留它是为了让六维数据结构、权重面板与交付表在不改表结构的前提下接入未来的第六维。","This slot is currently empty: \\(s_6\\equiv0\\) and \\(w_6=0\\), so every player scores zero here and it changes no total, rank, chart or export. It is kept so that a future sixth dimension can be plugged into the existing data structures, weight panel and delivery tables without a schema change."],["不建议为了凑满六个轴而硬加维度：低相关如果只是来自小样本或噪声，加进去只会制造新的空雷达。","Filling the sixth axis for its own sake is not advisable: low correlation that comes from small samples or noise just creates a new empty radar."]],"f":["$$s_{6}\\equiv0,\\qquad w_{6}=0$$"],"fn":[["\\(s_6\\)：该维得分恒为 0；\\(w_6\\)：权重恒为 0，可在参数页调整，但非零之前不参与任何计算。","\\(s_6\\): identically zero; \\(w_6\\): weight zero, adjustable on the parameters page but inert until non-zero."]],"detail":[{"h":["（1）为什么保留空槽","(1) Why keep an empty slot"],"p":["六维的表结构、排名接口、导出文件与前端图表都按 6 个槽位写死。留一个权重 0 的空槽，比先删掉再改回要安全：数据结构不变、缓存版本不用反复失效、外部引用不会断。","The tables, ranking API, exports and charts are all built around six slots. Keeping one at weight zero is safer than deleting and restoring it later: no schema change, no repeated cache invalidation and no broken external references."]},{"h":["（2）已实测否决的候选方向","(2) Candidates already rejected by test"],"p":["强敌胜率 / 胜利质量：与领奖台维度相关 0.536，覆盖率 48%，奇偶信度 0.73。单次—平均双轨一致性：信度仅 0.227，测到的主要是噪声。关键轮次抗压、大场面超额发挥：覆盖率不足 10% 且系统性反向。项目广度、活跃年数、出场次数、领奖台率：分别与 M5 / M5 / M5 / M2 高度重复（最高 0.94）。","Strong-opponent win rate: 0.536 correlation with the podium dimension, 48% coverage, 0.73 split-half reliability. Single-vs-average consistency: reliability only 0.227, mostly noise. Pressure in later rounds and clutch over-performance: under 10% coverage and systematically reversed. Event breadth, active years, number of competitions and podium rate: 0.94 at worst, all duplicating M5 or M2."]},{"h":["（3）仍在验证与暂不可用的方向","(3) Still under test, and unavailable"],"p":["跨项迁移力（进入新项目后多快接近自己的原有水平）：概念最独立，但覆盖率可能只有 30%–50%，必须先过覆盖率这一关。技术效率（步数效率、解法接近最优的程度）：理论上最干净，但 WCA 官方导出没有逐次复原步数，当前覆盖率不足，只能等外部数据。","Cross-event transfer (how fast a player reaches their own level in a newly adopted event): conceptually the most independent, but coverage may be only 30–50% and must be verified first. Technical efficiency (moves per solve, closeness to optimal): the cleanest concept, yet the official export has no per-solve move counts, so it waits on external data."]},{"h":["（4）接入条件","(4) Adoption criteria"],"p":["任何候选维度要进入这个槽位，必须同时满足：六维池覆盖率 ≥ 65%；与合并后的领奖台维度相关 ≤ 0.50、与 M5 相关 ≤ 0.40；奇偶拆分信度 ≥ 0.70；零分比例 ≤ 20%。达不到就继续留空，不为凑数上线。","A candidate must clear all four at once: coverage ≥ 65% of the six-dimension pool; correlation ≤ 0.50 with the merged achievement dimension and ≤ 0.40 with M5; split-half reliability ≥ 0.70; no more than 20% zeros. Failing that, the slot stays empty rather than shipping noise."]}]},
+    {"id":"m6","h":["M6 · 待定（权重 0%）","M6 · Reserved (0%)"],"g":"m6","simple":[["该槽位当前为空：\\(s_6\\equiv0\\)、\\(w_6=0\\)，任何选手在此维度都是 0 分，对总分、名次、图表与导出表均无影响。保留它是为了让五维数据结构、权重面板与交付表在不改表结构的前提下接入未来的第五维。","This slot is currently empty: \\(s_6\\equiv0\\) and \\(w_6=0\\), so every player scores zero here and it changes no total, rank, chart or export. It is kept so that a future sixth dimension can be plugged into the existing data structures, weight panel and delivery tables without a schema change."],["不建议为了凑满六个轴而硬加维度：低相关如果只是来自小样本或噪声，加进去只会制造新的空雷达。","Filling the sixth axis for its own sake is not advisable: low correlation that comes from small samples or noise just creates a new empty radar."]],"f":["$$s_{6}\\equiv0,\\qquad w_{6}=0$$"],"fn":[["\\(s_6\\)：该维得分恒为 0；\\(w_6\\)：权重恒为 0，可在参数页调整，但非零之前不参与任何计算。","\\(s_6\\): identically zero; \\(w_6\\): weight zero, adjustable on the parameters page but inert until non-zero."]],"detail":[{"h":["（1）为什么保留空槽","(1) Why keep an empty slot"],"p":["五维的表结构、排名接口、导出文件与前端图表都按 6 个槽位写死。留一个权重 0 的空槽，比先删掉再改回要安全：数据结构不变、缓存版本不用反复失效、外部引用不会断。","The tables, ranking API, exports and charts are all built around six slots. Keeping one at weight zero is safer than deleting and restoring it later: no schema change, no repeated cache invalidation and no broken external references."]},{"h":["（2）已实测否决的候选方向","(2) Candidates already rejected by test"],"p":["强敌胜率 / 胜利质量：与领奖台维度相关 0.536，覆盖率 48%，奇偶信度 0.73。单次—平均双轨一致性：信度仅 0.227，测到的主要是噪声。关键轮次抗压、大场面超额发挥：覆盖率不足 10% 且系统性反向。项目广度、活跃年数、出场次数、领奖台率：分别与 M5 / M5 / M5 / M2 高度重复（最高 0.94）。","Strong-opponent win rate: 0.536 correlation with the podium dimension, 48% coverage, 0.73 split-half reliability. Single-vs-average consistency: reliability only 0.227, mostly noise. Pressure in later rounds and clutch over-performance: under 10% coverage and systematically reversed. Event breadth, active years, number of competitions and podium rate: 0.94 at worst, all duplicating M5 or M2."]},{"h":["（3）仍在验证与暂不可用的方向","(3) Still under test, and unavailable"],"p":["跨项迁移力（进入新项目后多快接近自己的原有水平）：概念最独立，但覆盖率可能只有 30%–50%，必须先过覆盖率这一关。技术效率（步数效率、解法接近最优的程度）：理论上最干净，但 WCA 官方导出没有逐次复原步数，当前覆盖率不足，只能等外部数据。","Cross-event transfer (how fast a player reaches their own level in a newly adopted event): conceptually the most independent, but coverage may be only 30–50% and must be verified first. Technical efficiency (moves per solve, closeness to optimal): the cleanest concept, yet the official export has no per-solve move counts, so it waits on external data."]},{"h":["（4）接入条件","(4) Adoption criteria"],"p":["任何候选维度要进入这个槽位，必须同时满足：五维池覆盖率 ≥ 65%；与合并后的领奖台维度相关 ≤ 0.50、与 M5 相关 ≤ 0.40；奇偶拆分信度 ≥ 0.70；零分比例 ≤ 20%。达不到就继续留空，不为凑数上线。","A candidate must clear all four at once: coverage ≥ 65% of the five-dimension pool; correlation ≤ 0.50 with the merged achievement dimension and ≤ 0.40 with M5; split-half reliability ≥ 0.70; no more than 20% zeros. Failing that, the slot stays empty rather than shipping noise."]}]},
     {
       id: 'weights', h: ['维度权重与合成', 'Dimension weights'], g: 'weights', ex: 'w',
       simple: ['权重按三条标准定：信息量、抗刷分、覆盖度。M1 纪录持有 47%（主币，含持有时间与突破幅度），M2 赛事成就 28%（领奖台与大赛纪录），M4 统治力 13%，M3 稳定性 6%，M5 当前水平 6%，M6 待定 0%。合计恒为 1，页面顶部可实时调整。',
         'Weights follow three criteria: information content, resistance to farming and coverage. M1 record ownership takes 47 percent (holding time plus breakthrough margin), M2 championship achievements 28 (podiums plus records at majors), M4 dominance 13, M3 stability 6, M5 Kinch 6 and M6 (reserved) zero. They always sum to one and can be changed at the top of this page.'],
       f: ['$$t=0.47\\,s_{M1}+0.28\\,s_{M2}+0.06\\,s_{M3}+0.13\\,s_{M4}+0.06\\,s_{M5}+0\\,s_{M6}$$'],
       fn: [
-        ['符号：\\(s_{M1}\\ldots s_{M6}\\) 是六个维度分，前面的六个数是默认权重，合计为 1；改任一权重时其余五个按原比例缩放。',
-          'Symbols: \\(s_{M1}\\ldots s_{M6}\\) are the six dimension scores and the six coefficients are the default weights, summing to one. Editing one weight rescales the other five proportionally.']
+        ['符号：\\(s_{M1}\\ldots s_{M6}\\) 是五个有效维度分（M6 为预留空槽、恒为 0），前面的六个数是默认权重，合计为 1；改任一权重时其余四维按原比例缩放。',
+          'Symbols: \\(s_{M1}\\ldots s_{M6}\\) are the five active dimension scores (M6 is a reserved empty slot, always zero) and the six coefficients are the default weights, summing to one. Editing one weight rescales the other four proportionally.']
       ],
       detail: [
-        ['调一个权重时，其余五维按原比例缩放，合计始终是 100%。把 M1 调到 60% 不会把别的维度压成 0，只会等比压缩。页面顶部还有默认 / 偏纪录 / 偏领奖台 / 偏统治力 / 平均几套预设，可以直接比较同一批选手在不同取向下的名次。',
-          'Editing one weight rescales the other five so the total stays at 100 percent. Raising M1 to 60 percent compresses the rest rather than zeroing them. The presets at the top of the page compare the same players under different priorities.'],
+        ['调一个权重时，其余四维按原比例缩放，合计始终是 100%。把 M1 调到 60% 不会把别的维度压成 0，只会等比压缩。页面顶部还有默认 / 偏纪录 / 偏领奖台 / 偏统治力 / 平均几套预设，可以直接比较同一批选手在不同取向下的名次。',
+          'Editing one weight rescales the other four so the total stays at 100 percent. Raising M1 to 60 percent compresses the rest rather than zeroing them. The presets at the top of the page compare the same players under different priorities.'],
         ['稳定性只拿 6%，不是因为它不重要，而是它的奇偶拆分信度只有 0.34（Spearman–Brown 校正 0.51）：单场成绩的日常波动本身含大量随机成分，用几十场估计「稳定能力」的天花板就在 0.5 附近。信度决定权重上限，这条规则同样适用于任何新维度。',
           'Stability carries only 6 percent not because it is unimportant but because its split-half reliability is 0.34 (0.51 after Spearman-Brown): day-to-day variation in single results is largely random, so estimating a trait from a few dozen competitions tops out near 0.5. Reliability caps the weight, and the same rule applies to any future dimension.'],
         ['这张公式是全站唯一的总分口径，选手页、时间轴、竞速图和国家榜都用它重算，不存在另一套隐藏公式。任何权重变化都会立刻反映到所有榜单。',
@@ -2749,7 +2749,7 @@
       detail: [
         ['第 1 名在绝大多数重算里不变，结论就硬；第 7、8 名在近半数重算里互换，这个名次差就不可信，只是参数选择的产物。相当于给榜单加一根误差棒。',
           'If the leader survives almost every rerun the conclusion is solid. If seventh and eighth swap in nearly half of them, that gap is an artefact of parameter choice. This works like an error bar on the board.'],
-        ['页面上的「权重敏感性」图把 \\(w_{M1}\\) 从 0.05 扫到 0.55，其余五维等比缩放。曲线越平，说明榜首对「纪录该占多重」越不敏感。',
+        ['页面上的「权重敏感性」图把 \\(w_{M1}\\) 从 0.05 扫到 0.55，其余四维等比缩放。曲线越平，说明榜首对「纪录该占多重」越不敏感。',
           'The weight-sensitivity chart sweeps \\(w_{M1}\\) from 0.05 to 0.55 while scaling the other five proportionally. The flatter the curve, the less the leader depends on how much records should weigh.']
       ]
     },
@@ -2773,25 +2773,25 @@
   P.model = function (state) {
     const en = t.isEn();
     const secId = state.mdSection || (MD[0] && MD[0].id) || 'overview';
-    /* 参数设置页的二级导航：本页（参数/原理）↔ 六维分数细则子页面。
+    /* 参数设置页的二级导航：本页（参数/原理）↔ 五维分数细则子页面。
        P.sixdimSubTabs 由 pages-sixdim.js 提供；冒烟环境未加载该文件时优雅降级为空。 */
     let h = P.sixdimSubTabs ? P.sixdimSubTabs('doc') : '';
     h += '<div class="page-head reveal"><h1>' + esc(t('md.title')) + '</h1><p class="sub">' + esc(t('md.sub')) + '</p></div>';
 
-    /* 六维权重 / 六维名称：被下方的「六维占比自定义」与「预设」复用，必须在使用前定义。
+    /* 五维权重 / 五维名称：被下方的「五维占比自定义」与「预设」复用，必须在使用前定义。
        注意：原先附带的「总分口径（现行）」卡片已按需求删除，这里只保留两个常量声明。 */
     const SW = (P.util.sixW && P.util.sixW()) || (M.meta && M.meta.sixWeights) || { m1: 0.47, m2: 0.28, m3: 0.06, m4: 0.13, m5: 0.06, m6: 0 };
     const SN = (M.meta && M.meta.sixNames) || { m1: '纪录持有', m2: '赛事成就', m3: '稳定性', m4: '统治力', m5: '当前水平', m6: '待定' };
 
-    /* ---- 六维占比自定义（2026-11-05 第十四轮重排） ----
+    /* ---- 五维占比自定义（2026-11-05 第十四轮重排） ----
        前几版依次是「六根竖柱拖动」→「六条横向滑杆 + 数字框」，
        用户反馈滑杆太占地方、也不好看。现在改成卡片式：
          · 顶部一条「堆叠总览条」，六段按各自权重占宽，占比一眼可读；
          · 下面 3×2 的卡片网格，每张卡是「色点 + 名称 + −/数字/+ + 细进度条」，
            高度只有原来一半，也没有滑杆那种「可拖区域」;
-         · 改任一维时，其余五维按原比例缩放，六维合计恒为 100%；
+         · 改任一维时，其余四维按原比例缩放，五维合计恒为 100%；
            步进按钮一次 ±1%，数字框可直接输入（精确到 0.1%）。
-       整页顺序：六维权重 → 模型说明（目录）→ 模块配色。 */
+       整页顺序：五维权重 → 模型说明（目录）→ 模块配色。 */
     const CW = (P.util.sixW ? P.util.sixW() : null) || SW;
     let wsum = 0;
     MOD.forEach(function (k) { wsum += (CW[k] || 0); });
@@ -2868,7 +2868,7 @@
     h += '</div></div>';
 
     /* ===== 颜色设置统一放在页面最下方 =====
-       2026-11-04 晚：国家配色整块删除（用户要求），只保留六维模块配色，
+       2026-11-04 晚：国家配色整块删除（用户要求），只保留五维模块配色，
        并改成「色块 + 名称 + 色值」的卡片式网格，比原来一排圆圈更容易认。 */
     const C = Pm.colors();
     h += '<section class="card reveal pz-card pz-colors" id="mdColors">' +
@@ -2906,7 +2906,7 @@
   /* ============ Feliks 算分实例（2026-11-30 第三版：逐维拆分 + 全项展开） ============
      需求演进：
        · 11-29 在总览下方集中展示 M1–M6 算例 → 11-30 用户要求「分散到各个维度里面，
-         总览仅保留对六维各个分项分再加权计算的总分」；
+         总览仅保留对五维各个分项分再加权计算的总分」；
        · 「其余 N 项」合并被否决 —— 17 现役 + 1 停办全部逐项展开写全；
        · 「维度权重与合成 / 不确定度与敏感性 / 数据口径与边界」三章也要有具体计算；
        · 每个系数与数字写清来源（rank → κ → v/v* → 贡献，逐列成表）。
@@ -3264,7 +3264,7 @@
     }
     return h;
   }
-  /* 总览：只保留「六维分项分 → 加权合成总分」 */
+  /* 总览：只保留「五维分项分 → 加权合成总分」 */
   function feliksSum(en) {
     const LEAD_EQ = '$$t=\\sum_{d=1}^{6}w_{d}\\,s_{d},\\qquad \\sum_{d=1}^{6}w_{d}=1,\\qquad w=(\\underbrace{0.47}_{M1},\\underbrace{0.28}_{M2},\\underbrace{0.06}_{M3},\\underbrace{0.13}_{M4},\\underbrace{0.06}_{M5},\\underbrace{0}_{M6})$$';
     const SUM_EQ = ['$$\\begin{aligned}' +
@@ -3275,8 +3275,8 @@
       '\\end{aligned}$$'];
     let h = '<div class="md-ex">';
     h += '<div class="md-ex-head"><span class="md-ex-tag">' + esc(en ? 'Worked example' : '算分实例') + '</span>' +
-      '<h3>' + esc(en ? 'Feliks Zemdegs: composing 2073.66 from six dimension scores'
-                        : 'Feliks Zemdegs：六维分项分 → 加权合成总分 2073.66') + '</h3></div>';
+      '<h3>' + esc(en ? 'Feliks Zemdegs: composing 2073.66 from five dimension scores'
+                        : 'Feliks Zemdegs：五维分项分 → 加权合成总分 2073.66') + '</h3></div>';
     h += '<p class="md-ex-lead">' + esc(en
       ? 'Scope: full field, all events, combined track, as-of 2026, default weights 47:28:6:13:6:0. The overview only composes: t is the weighted sum of the dimension scores, nothing else. How each s_d accumulates from per-event contributions is worked out dimension by dimension in the M1–M6 chapters below (all 17 active events plus retired Magic, fully expanded); the weight, sensitivity and data-scope calculations live in their own chapters.'
       : '口径：全量 · 全部项目 · 合计轨 · as-of 2026 · 默认权重 47:28:6:13:6:0。总览只做合成这一件事：\\(t\\) 是各维度分的加权和。每一维 \\(s_d\\) 内部怎么从逐项目贡献累加出来，在左侧目录 M1–M6 各章的「算分实例」里逐项展开（17 个现役项目 + 停办魔板全部写全）；权重、敏感性与口径本身的计算，分别在「维度权重与合成」「不确定度与敏感性」「数据口径与边界」三章。') + '</p>';
@@ -3284,7 +3284,7 @@
       h += fmlNote(['符号：\\(d\\) 遍历 M1–M6，\\(w_d\\) 是权重，\\(s_d\\) 是维度分；前五个权重之和为 1，M6 权重为 0。',
         'Symbols: \\(d\\) runs over M1–M6, \\(w_d\\) is a weight and \\(s_d\\) a dimension score; the first five sum to one and M6 carries zero.'], en, 'md-ex-fml-note');
     SUM_EQ.forEach(function (e) { h += '<div class="md-ex-eq">' + e + '</div>'; });
-      h += fmlNote(['符号：\\(s_{M1}\\ldots s_{M6}\\) 是 Feliks 的六个维度分，乘积项依次是它们乘对应权重；M6 恒为 0，对总分没有贡献。',
+      h += fmlNote(['符号：\\(s_{M1}\\ldots s_{M6}\\) 是 Feliks 的五个维度分，乘积项依次是它们乘对应权重；M6 恒为 0，对总分没有贡献。',
         'Symbols: \\(s_{M1}\\ldots s_{M6}\\) are Feliks dimension scores, each multiplied by its weight; M6 is identically zero and adds nothing.'], en, 'md-ex-fml-note');
     h += '<div class="md-ex-step">' + esc(en ? 'Four cross-checks' : '四点校验') + '</div>';
     h += '<ul class="md-ex-list">' + (en ? [
@@ -3295,7 +3295,7 @@
     ] : [
       '单维刻度上限 = 1000·Σκ = 3395.11，2073.66 相当于把五维潜力用满了 61.1%。',
       'M5 是绝对刻度：\\(s_5=10K\\)，\\(K=(1/17)\\sum k\\)，524.78 对应 \\(K=52.478\\%\\)，除以 10 就是 Kinch 榜上的 52.48。',
-      '六个维度分**直接相加**（2028.12 + 2272.07 + 3055.11 + 2072.83 + 524.78 + 0 = 9952.91）没有意义——\\(t\\) 是加权和，不是求和。',
+      '五个维度分**直接相加**（2028.12 + 2272.07 + 3055.11 + 2072.83 + 524.78 + 0 = 9952.91）没有意义——\\(t\\) 是加权和，不是求和。',
       '权重只重排合成：把 M1 调到 60%，其余各维等比缩放，\\(t\\) 会变、各维 \\(s_d\\) 不变。'
     ]).map(function (x) { return '<li>' + mdInline(x) + '</li>'; }).join('') + '</ul>';
     h += '</div>';
@@ -3305,10 +3305,10 @@
   function feliksWeights(en) {
     let h = '<div class="md-ex">';
     h += '<div class="md-ex-head"><span class="md-ex-tag">' + esc(en ? 'Worked example' : '算分实例') + '</span>' +
-      '<h3>' + esc(en ? 'Feliks Zemdegs under six weight presets' : 'Feliks Zemdegs：同一套六维分、六套权重') + '</h3></div>';
+      '<h3>' + esc(en ? 'Feliks Zemdegs under six weight presets' : 'Feliks Zemdegs：同一套五维分、六套权重') + '</h3></div>';
     h += '<p class="md-ex-lead">' + esc(en
-      ? 'The six dimension scores are fixed (2028.12 / 2272.07 / 3055.11 / 2072.83 / 524.78 / 0); only the weights move. When one weight is edited the other five rescale proportionally so \(\sum w=1\) — no \(s_d\) is ever recomputed.'
-      : '六个维度分固定不动（2028.12 / 2272.07 / 3055.11 / 2072.83 / 524.78 / 0），动的只有权重。改任一维时其余五维按原比例缩放、\(\sum w=1\) —— 任何 \(s_d\) 都不会被重算。') + '</p>';
+      ? 'The five dimension scores are fixed (2028.12 / 2272.07 / 3055.11 / 2072.83 / 524.78 / 0); only the weights move. When one weight is edited the other five rescale proportionally so \(\sum w=1\) — no \(s_d\) is ever recomputed.'
+      : '五个维度分固定不动（2028.12 / 2272.07 / 3055.11 / 2072.83 / 524.78 / 0），动的只有权重。改任一维时其余四维按原比例缩放、\(\sum w=1\) —— 任何 \(s_d\) 都不会被重算。') + '</p>';
     h += '<div class="md-ex-tbwrap"><table class="md-ex-tb"><thead><tr>' +
       '<th scope="col">' + esc(en ? 'Preset' : '预设') + '</th><th scope="col">' + esc(en ? 'w (M1/M2/M3/M4/M5/M6, %)' : 'w（M1/M2/M3/M4/M5/M6，%）') + '</th><th scope="col">t</th></tr></thead><tbody>';
     FX_PRESETS.forEach(function (p) {
@@ -3332,7 +3332,7 @@
       '<h3>' + esc(en ? 'Sweeping the M1 weight: how much can t move?' : 'M1 权重扫描：Feliks 的总分最多动多少？') + '</h3></div>';
     h += '<p class="md-ex-lead">' + esc(en
       ? 'The weight-sensitivity chart sweeps w(M1) from 0.05 to 0.55 while the other five weights rescale proportionally (\(\sum w=1\)). For Feliks the sweep evaluates exactly to:'
-      : '「权重敏感性」图把 M1 权重从 0.05 扫到 0.55，其余五维等比缩放（\(\sum w=1\)）。对 Feliks，这条扫描线上的三个端点与中点是：') + '</p>';
+      : '「权重敏感性」图把 M1 权重从 0.05 扫到 0.55，其余四维等比缩放（\(\sum w=1\)）。对 Feliks，这条扫描线上的三个端点与中点是：') + '</p>';
     h += '<div class="md-ex-eq">$$t(w_{1})=w_{1}\\,s_{M1}+(1-w_{1})\\cdot\\frac{\\sum_{d\\ne1}w_{d}\\,s_{d}}{1-w_{M1}},\\qquad \\sum_{d\\ne1}w_{d}\\,s_{d}=1120.44$$</div>';
     h += fmlNote(['符号：\\(w_1\\) 是 M1 权重，\\(s_{M1}\\) 是 M1 分，分式是其余四维按原权重合成的基准分（1120.44；M6 权重为 0 不参与）。',
       'Symbols: \\(w_1\\) is the M1 weight, \\(s_{M1}\\) its score and the fraction is the weight-summed score of the other four (1120.44; M6 is zero and drops out).'], en, 'md-ex-fml-note');
@@ -3383,7 +3383,7 @@
      辅助三章（weights / uncertainty / dataprep）沿用旧形态，这里做兼容分支。 */
   function isNewStyle(s) { return Array.isArray(s.simple) && Array.isArray(s.simple[0]); }
 
-  /* 范本末尾的综合评价总表：六维一句话概括 + 权重 */
+  /* 范本末尾的综合评价总表：五维一句话概括 + 权重 */
   const SUM_ROWS = [
     ['M1', '纪录持有：持有时间（0.84）与突破幅度（0.16）', 'Record holding: holding time (0.84) and breakthrough margin (0.16)', '47%'],
     ['M2', '赛事成就：领奖台（2/3）与大赛纪录（1/3）', 'Achievements: podiums (2/3) and records at majors (1/3)', '28%'],
@@ -3403,7 +3403,7 @@
       h += '<tr><td><b>' + r[0] + '</b></td><td>' + esc(en ? r[2] : r[1]) + '</td><td class="num">' + r[3] + '</td></tr>';
     });
     h += '<tr class="md-sum-total"><td><b>' + esc(en ? 'Total' : '合计') + '</b></td><td>' +
-      esc(en ? 'Six-dimension composite evaluation' : '六维综合评价') + '</td><td class="num">100%</td></tr>';
+      esc(en ? 'Five-dimension composite evaluation' : '五维综合评价') + '</td><td class="num">100%</td></tr>';
     h += '</tbody></table></div>';
     return h;
   }

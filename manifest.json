@@ -1,7 +1,7 @@
 {
   "name": "Cube GOAT · 魔方历史地位排名",
   "short_name": "Cube GOAT",
-  "description": "基于 WCA 官方成绩的六维加权 GOAT 评分与历史排名",
+  "description": "基于 WCA 官方成绩的五维加权 GOAT 评分与历史排名",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
