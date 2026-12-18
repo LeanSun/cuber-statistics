@@ -541,10 +541,10 @@ ok(hASingle.indexOf(t('top.typeNote')) >= 0, '成绩口径切换后有该页口�
   Object.keys(dist.events).forEach(function (ev) {
     Object.keys(dist.events[ev].tracks).forEach(function (tr) {
       const r = dist.events[ev].tracks[tr], h = r.hist;
-      if (h.counts.length !== h.bins || h.counts.reduce(function (a, b) { return a + b; }, 0) + h.omitted !== r.n) distOk = false;
+      if (h.counts.length !== h.bins || h.counts.reduce(function (a, b) { return a + b; }, 0) !== r.n || h.omitted !== 0) distOk = false;
     });
   });
-  ok(distOk, '所有分布直方图计数与省略值之和等于样本量');
+  ok(distOk, '所有分布直方图完整展示全量样本（计数之和等于样本量，且省略值为 0）');
   const histOpt = win.Charts.histogram(dist.events['333'].tracks.pb.hist, { barName: 'People', normalName: 'Normal', lognormalName: 'Lognormal' });
   ok(histOpt.series.length === 3 && histOpt.series[0].type === 'bar', '直方图同时绘制人数柱、正态与对数正态曲线');
 }
@@ -1519,6 +1519,16 @@ console.log('== 纪录持有图：筛选联动 / 一人一色 / 表单归属 =='
   ok(cols[0] !== cols[1] && cols[1] !== cols[2], '同国两名选手前后接力，相邻两段颜色不同（' + cols.slice(0, 3).join(' / ') + '）');
   ok(cols[0] === cols[3], '同一名选手跨泳道仍是同一个颜色');
   ok(cols[0] !== cols[1] && cols[0] !== cols[2] && cols[1] !== cols[2], '三人三色，不会撞色');
+  /* 单次 / 平均是两次独立调用：同一 id 必须命中同一张全局色表，不能随邻接重排而变色。 */
+  const olAvg = C.lanes([{ ev: '333', label: '333', segs: [
+    { from: 2004, to: 2008, holder: 'C', country: 'China', id: 'C1', iso: 'CN', days: 100 },
+    { from: 2008, to: 2015, holder: 'A', country: 'China', id: 'A1', iso: 'CN', days: 100 }
+  ] }], { y0: 2004, y1: 2015 });
+  const colsAvg = ((olAvg.series && olAvg.series[0] && olAvg.series[0].data) || []).map(function (d) { return d.itemStyle.color; });
+  ok(colsAvg[1] === cols[0], '同一选手在单次 / 平均两种图数据下使用相同颜色');
+  const laneAudit = C._laneColorAudit();
+  ok(laneAudit.nodes > 0 && laneAudit.fail === 0 && (laneAudit.minDE == null || laneAudit.minDE >= laneAudit.threshold - 1e-6),
+    '全局纪录链相邻选手感知色差达标（' + laneAudit.nodes + ' 人 / ' + laneAudit.edges + ' 条邻接，最小 ΔE=' + (laneAudit.minDE == null ? '—' : laneAudit.minDE.toFixed(2)) + '）');
   /* 筛选后一条泳道都不剩时，要给兜底文案而不是一张空白画布 */
   const oe = C.lanes([], { empty: 'EMPTY' });
   ok(!!(oe && oe.graphic && oe.graphic[0] && oe.graphic[0].style && oe.graphic[0].style.text === 'EMPTY'),

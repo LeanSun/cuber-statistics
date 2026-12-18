@@ -40,9 +40,8 @@ EV_ORDER = ['333', '222', '444', '555', '666', '777', '333oh', '333bf', '444bf',
             '333mbf', '333fm', 'clock', 'minx', 'pyram', 'skewb', 'sq1',
             '333ft', 'magic', 'mmagic', '333mbo']
 
-# 直方图显示区间：截掉两端各 0.1% 的极端值，避免长尾把主体压成一根
-Q_LO = 0.1
-Q_HI = 99.9
+# 直方图显示区间：完整覆盖最小值到最大值，不截尾、不省略任何极端值。
+# MAX_BINS 只作为自动步长的舒适目标；若全量跨度仍需更多桶，则保留全部桶。
 MAX_BINS = 80
 # 候选步长（显示单位：秒 / 步 / 分）
 STEP_CANDS = {
@@ -166,11 +165,9 @@ def analyse(freq, fmt, track):
 
     p1, p5, p25, p50, p75, p95, p99 = (pct(q) for q in (1, 5, 25, 50, 75, 95, 99))
 
-    # 直方图区间（原始整数坐标，避免浮点边界错位）
-    lo_r = percentile(keys, cum, n, Q_LO)
-    hi_r = percentile(keys, cum, n, Q_HI)
-    if hi_r <= lo_r:
-        hi_r = max_r
+    # 直方图区间（原始整数坐标，避免浮点边界错位）：全量覆盖 [min, max]。
+    # 上界取「严格大于 max」的桶边界，确保最大值本身不会被漏掉。
+    lo_r, hi_r = min_r, max_r
     cands = STEP_CANDS[UNIT_OF[fmt]]
     chosen = None
     for c in cands:
@@ -178,7 +175,7 @@ def analyse(freq, fmt, track):
         if sr <= 0:
             continue
         x0 = (lo_r // sr) * sr
-        x1 = -((-hi_r) // sr) * sr
+        x1 = (hi_r // sr + 1) * sr
         nb = (x1 - x0) // sr
         if nb <= MAX_BINS:
             chosen = (c, sr, x0, x1, nb)
@@ -187,12 +184,13 @@ def analyse(freq, fmt, track):
         c = cands[-1]
         sr = int(round(c * scale))
         x0 = (lo_r // sr) * sr
-        x1 = -((-hi_r) // sr) * sr
+        x1 = (hi_r // sr + 1) * sr
         chosen = (c, sr, x0, x1, (x1 - x0) // sr)
     step_disp, step_raw, x0_raw, x1_raw, bins = chosen
     counts = [0] * bins
     omitted = 0
     for k in keys:
+        # 理论上不会越界；保留防御分支，且任何越界都显式计数，绝不静默丢样本。
         if k < x0_raw or k >= x1_raw:
             omitted += freq[k]
             continue

@@ -932,8 +932,10 @@
        · 再逐泳道按时间顺序走一遍，若本段与上一段（或下一段）撞同一档，
          就地换到下一个未占用的档位并写回色表，保证相邻两段永不撞色；
        · 色表每次调用重建，输入顺序固定（泳道序 + 时间序），结果可复现。 */
-  const LANE_PAL_N = 60;
-  let _lanePal = null;
+  const LANE_PAL_N = 180;          /* 3 档明度 × 60 个色相 */
+  const LANE_MIN_DE = 24;          /* CIE Lab 色差阈值：相邻持有者至少达到此距离 */
+  let _lanePal = null, _lanePalLab = null;
+  let _laneSrc = null, _laneTable = null, _laneExtra = new Map();
   function hslHex(h, s, l) {
     const c = (1 - Math.abs(2 * l - 1)) * s;
     const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
@@ -954,9 +956,11 @@
   function lanePalette() {
     if (_lanePal) return _lanePal;
     const out = [];
-    for (let k = 0; k < LANE_PAL_N; k++) {
-      out.push(hslHex((k * 137.508) % 360, 0.62, [0.56, 0.48, 0.61][k % 3]));
-    }
+    /* 固定三档明度 + 每 6° 一个色相：候选空间足够大，图染色时可在真实色相差约束下
+       绕开任何邻近颜色，而不是只按「色相档位」做粗判。 */
+    [0.44, 0.54, 0.64].forEach(function (l) {
+      for (let h = 0; h < 360; h += 6) out.push(hslHex(h, 0.70, l));
+    });
     _lanePal = out;
     return out;
   }
@@ -972,128 +976,181 @@
     };
     return 0.2126 * ch(0) + 0.7152 * ch(2) + 0.0722 * ch(4);
   }
-  /* FNV-1a：同一 pid 永远落到同一档，跟筛选 / 泳道顺序无关 */
+  /* FNV-1a：同一 pid 的偏好色档固定，跟筛选 / 泳道顺序无关。 */
   function holderHash(key) {
     let h = 2166136261;
     const s = String(key || '');
     for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
     return h >>> 0;
   }
-  /* 两档颜色是否「看起来太像」：同色算像；同一明度档且色相相差 < 40° 也算像
-     （不同明度档已经靠深浅拉开了，一定分得清）。 */
+  function hexRgb(hex) {
+    const s = String(hex || '').replace('#', '');
+    const t = s.length === 3 ? s[0] + s[0] + s[1] + s[1] + s[2] + s[2] : s;
+    if (t.length !== 6) return [128, 128, 128];
+    return [parseInt(t.substr(0, 2), 16) || 0, parseInt(t.substr(2, 2), 16) || 0, parseInt(t.substr(4, 6), 16) || 0];
+  }
+  /* sRGB → CIE Lab（D65），用感知色差而不是「色相编号相差多少」判断颜色是否接近。 */
+  function rgbLab(c) {
+    let v = c.map(function (x) { return x / 255; });
+    v = v.map(function (x) { return x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
+    const r = v[0], g = v[1], b = v[2];
+    let x = (r * 0.4124564 + g * 0.3575761 + b * 0.1804375) / 0.95047;
+    let y = r * 0.2126729 + g * 0.7151522 + b * 0.0721750;
+    let z = (r * 0.0193339 + g * 0.1191920 + b * 0.9503041) / 1.08883;
+    const f = function (t) { return t > Math.pow(6 / 29, 3) ? Math.cbrt(t) : t / (3 * Math.pow(6 / 29, 2)) + 4 / 29; };
+    x = f(x); y = f(y); z = f(z);
+    return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+  }
+  function deltaE(a, b) {
+    const x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2];
+    return Math.sqrt(x * x + y * y + z * z);
+  }
+  function lanePaletteLab() {
+    if (!_lanePalLab) _lanePalLab = lanePalette().map(function (c) { return rgbLab(hexRgb(c)); });
+    return _lanePalLab;
+  }
   function palClash(a, b) {
     if (a === b) return true;
-    if (a % 3 !== b % 3) return false;
-    const ha = (a * 137.508) % 360, hb = (b * 137.508) % 360;
-    let d = Math.abs(ha - hb);
-    if (d > 180) d = 360 - d;
-    return d < 40;
+    const L = lanePaletteLab();
+    return deltaE(L[a], L[b]) < LANE_MIN_DE;
   }
-  /* 一人一色的求解：先按 pid 散列给每个选手一个基色，再在「相邻关系图」上做两轮贪心改色，
-     把「和邻居撞色 / 太像」的选手挪到最近的空闲档位。这样同时满足两个约束：
-       · 同一名选手在所有泳道里都是同一个颜色（色表按选手键保存，不是按段）；
-       · 同一泳道内相邻两段（不同选手）颜色明显不同（最多 60 档，每人邻居数 ≤ 2，一定解得开）。
-     输入顺序固定（泳道序 + 时间序），同样数据每次渲染结果完全一致。
-     ★ 多人段（并列纪录）返回的是**一组颜色**：段内每一位并列者各占一色，
-       斜纹就按这组颜色循环着色 —— 一眼能看出「这几年是好几个人一起守着的」。 */
+  /* 原始纪录链段（短键 m/i/h）与前端归一段（multi/id/holder）共用一套选手键。 */
+  function laneRawKeys(sg) {
+    if (sg && sg.m && sg.m.length > 1) return sg.m.map(function (h) { return String(h.i || h.h || ''); });
+    return [String(sg && (sg.i != null ? sg.i : (sg.id || sg.h || sg.holder)) || '')];
+  }
   function laneSegKeys(sg) {
     if (sg && sg.multi && sg.multi.length > 1) {
       return sg.multi.map(function (h) { return String(h.id || h.name || ''); });
     }
     return [String((sg && (sg.id || sg.holder)) || '')];
   }
-  function laneSegColors(laneData) {
-    const PAL = lanePalette();
-    const idxOf = {};        /* 选手键 → 调色板档位 */
-    const order = [];        /* 首次出现顺序（决定改色优先级，保证可复现） */
-    const adj = {};          /* 选手键 → { 邻居键: 1 } */
-    const link = function (a, b) {
-      if (!a || !b || a === b) return;
-      (adj[a] = adj[a] || {})[b] = 1;
-      (adj[b] = adj[b] || {})[a] = 1;
-    };
-    let prevKeys = [];
-    laneData.forEach(function (L) {
-      prevKeys = [];
-      for (let i = 0; i < L.segs.length; i++) {
-        const keys = laneSegKeys(L.segs[i]);
-        keys.forEach(function (k) {
-          if (idxOf[k] == null) { idxOf[k] = holderHash(k) % PAL.length; order.push(k); }
+  function graphNode(adj, k) { if (k && !adj.has(k)) adj.set(k, new Set()); }
+  function graphLink(adj, a, b) {
+    if (!a || !b || a === b) return;
+    graphNode(adj, a); graphNode(adj, b);
+    adj.get(a).add(b); adj.get(b).add(a);
+  }
+  /* 从「全部纪录链」建立一张全局邻接图：同一条链里前后接力的选手相连，并列段内部两两相连。
+     单次、平均、世界、洲、国家链一起求解，因此切换口径 / 筛选不会重新配色。 */
+  function buildLaneColorTable(chains) {
+    const PAL = lanePalette(), L = lanePaletteLab(), adj = new Map();
+    Object.keys(chains || {}).sort().forEach(function (key) {
+      (chains[key] || []).forEach(function (lane) {
+        let prev = [];
+        (lane.segs || []).forEach(function (sg) {
+          const keys = laneRawKeys(sg);
+          keys.forEach(function (k) { graphNode(adj, k); });
+          for (let i = 0; i < keys.length; i++) {
+            for (let j = i + 1; j < keys.length; j++) graphLink(adj, keys[i], keys[j]);
+            for (let p = 0; p < prev.length; p++) graphLink(adj, keys[i], prev[p]);
+          }
+          prev = keys;
         });
-        /* 段内所有并列者两两互为邻居（斜纹要能分清），段与段之间也是 */
-        for (let a = 0; a < keys.length; a++) {
-          for (let b = a + 1; b < keys.length; b++) link(keys[a], keys[b]);
-          for (let p = 0; p < prevKeys.length; p++) link(keys[a], prevKeys[p]);
-        }
-        prevKeys = keys;
-      }
-    });
-    for (let pass = 0; pass < 3; pass++) {
-      let changed = 0;
-      order.forEach(function (k) {
-        const nb = adj[k];
-        if (!nb) return;
-        let clash = false;
-        for (const n in nb) { if (palClash(idxOf[n], idxOf[k])) { clash = true; break; } }
-        if (!clash) return;
-        const from = idxOf[k];
-        for (let d = 1; d < PAL.length; d++) {
-          const cand = (from + d) % PAL.length;
-          let ok = true;
-          for (const n in nb) { if (palClash(idxOf[n], cand)) { ok = false; break; } }
-          if (ok) { idxOf[k] = cand; changed++; return; }
-        }
       });
-      if (!changed) break;
+    });
+    const order = Array.from(adj.keys()).sort(function (a, b) {
+      return adj.get(b).size - adj.get(a).size || a.localeCompare(b);
+    });
+    const idxOf = new Map(), byId = new Map();
+    let fail = 0;
+    order.forEach(function (k) {
+      const used = [];
+      adj.get(k).forEach(function (n) { if (idxOf.has(n)) used.push(idxOf.get(n)); });
+      const start = holderHash(k) % PAL.length;
+      let pick = -1;
+      for (let d = 0; d < PAL.length; d++) {
+        const cand = (start + d) % PAL.length;
+        if (!used.some(function (c) { return palClash(c, cand); })) { pick = cand; break; }
+      }
+      /* 正常数据不会到这里；防御性回退仍选「与已着色邻居平均距离最大」的颜色。 */
+      if (pick < 0) {
+        fail++;
+        let best = -1;
+        for (let i = 0; i < PAL.length; i++) {
+          let md = Infinity;
+          used.forEach(function (c) { md = Math.min(md, deltaE(L[c], L[i])); });
+          if (md > best) { best = md; pick = i; }
+        }
+      }
+      idxOf.set(k, pick); byId.set(k, PAL[pick]);
+    });
+    let minDE = Infinity, edgeN = 0;
+    adj.forEach(function (ns, k) {
+      edgeN += ns.size;
+      ns.forEach(function (n) {
+        if (k >= n) return;
+        minDE = Math.min(minDE, deltaE(L[idxOf.get(k)], L[idxOf.get(n)]));
+      });
+    });
+    return { byId: byId, adj: adj, edgeN: edgeN / 2, minDE: isFinite(minDE) ? minDE : null, fail: fail };
+  }
+  function laneColorTable() {
+    const m = window.MOCK;
+    const src = (m && m.laneChains && typeof m.laneChains === 'object') ? m.laneChains : null;
+    if (src !== _laneSrc) {
+      _laneSrc = src;
+      _laneTable = src ? buildLaneColorTable(src) : { byId: new Map(), adj: new Map(), edgeN: 0, minDE: null, fail: 0 };
+      _laneExtra = new Map();
     }
+    return _laneTable;
+  }
+  /* 兼容旧数据包 / 冒烟样本：全局表里没有的 id 只做增量补色，绝不改动已有选手颜色。 */
+  function laneExtraColors(laneData, table) {
+    const PAL = lanePalette(), adj = new Map();
+    laneData.forEach(function (lane) {
+      let prev = [];
+      (lane.segs || []).forEach(function (sg) {
+        const keys = laneSegKeys(sg);
+        keys.forEach(function (k) { graphNode(adj, k); });
+        for (let i = 0; i < keys.length; i++) {
+          for (let j = i + 1; j < keys.length; j++) graphLink(adj, keys[i], keys[j]);
+          for (let p = 0; p < prev.length; p++) graphLink(adj, keys[i], prev[p]);
+        }
+        prev = keys;
+      });
+    });
+    const unknown = Array.from(adj.keys()).filter(function (k) {
+      return k && !table.byId.has(k) && !_laneExtra.has(k);
+    }).sort(function (a, b) { return adj.get(b).size - adj.get(a).size || a.localeCompare(b); });
+    unknown.forEach(function (k) {
+      const used = [];
+      adj.get(k).forEach(function (n) {
+        const c = table.byId.get(n) || _laneExtra.get(n);
+        if (c) used.push(PAL.indexOf(c));
+      });
+      const start = holderHash(k) % PAL.length;
+      let pick = -1;
+      for (let d = 0; d < PAL.length; d++) {
+        const cand = (start + d) % PAL.length;
+        if (!used.some(function (c) { return c >= 0 && palClash(c, cand); })) { pick = cand; break; }
+      }
+      if (pick < 0) pick = start;
+      _laneExtra.set(k, PAL[pick]);
+    });
+  }
+  function laneColorOf(k) {
+    const table = laneColorTable();
+    return table.byId.get(k) || _laneExtra.get(k) || lanePalette()[holderHash(k) % lanePalette().length];
+  }
+  function laneSegColors(laneData) {
+    const table = laneColorTable();
+    laneExtraColors(laneData, table);
     return laneData.map(function (L) {
       return L.segs.map(function (sg) {
-        const keys = laneSegKeys(sg);
-        const cols = keys.map(function (k) { return PAL[idxOf[k] % PAL.length]; });
+        const cols = laneSegKeys(sg).map(laneColorOf);
         return cols.length > 1 ? cols : cols[0];
       });
     });
+  }
+  function laneColorAudit() {
+    const t = laneColorTable();
+    return { nodes: t.byId.size, edges: t.edgeN, minDE: t.minDE, fail: t.fail, extra: _laneExtra.size, threshold: LANE_MIN_DE };
   }
 
   /* 多人段配色仍用「整段一条 45° 渐变」（见 renderItem 里多人段分支）：
      沿 x+y 方向按人数等分上色，2 人就是两条斜带（左 A 右 B），不会 ABAB 循环。
      原来的半平面裁剪工具（clipHalf / roundRectPoly / diagClip / diagBand）已无用，删除。 */
-
-  /* "#5ad449" → [90,212,73]（只给「两色是否太像」的粗判用，不做色彩管理） */
-  function hexRgb(hex) {
-    const s = String(hex || '').replace('#', '');
-    const t = s.length === 3 ? s[0] + s[0] + s[1] + s[1] + s[2] + s[2] : s;
-    if (t.length !== 6) return [128, 128, 128];
-    return [parseInt(t.substr(0, 2), 16) || 0, parseInt(t.substr(2, 2), 16) || 0, parseInt(t.substr(4, 2), 16) || 0];
-  }
-  /* 段内色差校正（2026-12-14）：调色板 60 档里有「同色相、不同明度档」的组合
-     （如 #5ad449 与 #60c62f），palClash 认为「明度拉开了就一定分得清」，肉眼看却是
-     同一块绿 —— 于是 3 人共享的段只显出 2 色，「N 人 N 色」就落空了。
-     这里只做**段内**局部修正：第 0 色保持不动（与单人段同源，锚定这位选手），
-     后面的颜色若与前一个 RGB 曼哈顿距离 < 96（约每通道 32），就从调色板里挑一个
-     距离 ≥ 120 的顶替。绝大多数段不会触发，触发时也只影响这一段。 */
-  function sepColors(cols) {
-    const PAL = lanePalette();
-    const dist = function (a, b) {
-      const pa = hexRgb(a), pb = hexRgb(b);
-      return Math.abs(pa[0] - pb[0]) + Math.abs(pa[1] - pb[1]) + Math.abs(pa[2] - pb[2]);
-    };
-    const out = [cols[0]];
-    for (let i = 1; i < cols.length; i++) {
-      let c = cols[i];
-      if (dist(c, out[i - 1]) < 96) {
-        let best = c, bd = -1;
-        for (let k = 0; k < PAL.length; k++) {
-          let d = dist(PAL[k], out[i - 1]);
-          if (i > 1) d = Math.min(d, dist(PAL[k], out[i - 2]));
-          if (d >= 120 && d > bd) { bd = d; best = PAL[k]; }
-        }
-        c = best;
-      }
-      out.push(c);
-    }
-    return out;
-  }
 
   /* 日期整数（YYYYMMDD）→ 天数差。多人段的「各自持有多少天」要用它：
      每个人都从自己加入那天开始计时（并行，不是分摊），所以不能共用段的 days。 */
@@ -1202,7 +1259,9 @@
            · 分界线是 45° 斜的（2026-12-14 用户要求「保持倾斜的形式」）；
            · 文字 = 「多人」（写不下名字，具体是谁看 tooltip）。 */
       if (row.multi && row.cols && row.cols.length > 1) {
-        const COL = sepColors(row.cols), nC = COL.length;
+        /* 并列者已由全局邻接图保证两两色差达标，这里不再做段内局部换色，
+           否则同一位选手在多人段与单人段会显示不同颜色。 */
+        const COL = row.cols, nC = COL.length;
         const LG = (window.echarts && window.echarts.graphic && window.echarts.graphic.LinearGradient) || null;
         /* 渐变向量必须严格 45°（与色带边界 x+y=const 垂直）：起点 = 矩形左上角，
            终点 = 左上角 + ((w+h)/2, (w+h)/2)，归一化后是 (S/2w, S/2h)（S=w+h）。
@@ -1777,6 +1836,7 @@
     stacked: stacked, grouped: grouped, waterfall: waterfall, donut: donut, radar: radar, bump: bump,
     barRace: barRace, lanes: lanes, line: lineChart, groupBars: groupBars, histogram: histogram,
     setLaneI18n: setLaneI18n, flagUri: flagUri,
+    _laneColorOf: laneColorOf, _laneColorAudit: laneColorAudit,
     diverging: diverging, gauge: gauge, scatter: scatter
   };
 })();

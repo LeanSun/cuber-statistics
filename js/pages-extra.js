@@ -2322,9 +2322,8 @@
       xName: t('top.dist.xName') + '（' + unit + '）', yName: countName,
       barName: countName, normalName: t('top.dist.normal'), lognormalName: t('top.dist.lognormal'), unit: unit
     }, 460);
-    const omittedPct = row.n ? hist.omitted / row.n : 0;
     h += '<p class="tiny muted dist-foot">' + esc(t('top.dist.foot', {
-      n: U.num(hist.omitted), p: U.fmt(omittedPct * 100, 2), date: d.generated || '—'
+      date: d.generated || '—'
     })) + '</p>';
     return h;
   }
