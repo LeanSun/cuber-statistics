@@ -541,18 +541,33 @@ ok(hASingle.indexOf(t('top.typeNote')) >= 0, '成绩口径切换后有该页口�
   ok(dist.events['333'].tracks.pb.n > 0 && dist.events['333'].tracks.pb.n < dist.events['333'].tracks.best.n,
     '个人最佳按选手去重，人数小于单轮成绩条数');
   ok(dist.events['333fm'].tracks.pavg.stats.mean < 1000, '最少步个人平均正确按百分之一步换算为步数');
-  let distOk = true, adaptiveOk = true;
+  let distOk = true, fullOk = true, adaptiveOk = true, trimOk = true, fmOk = true;
   Object.keys(dist.events).forEach(function (ev) {
     Object.keys(dist.events[ev].tracks).forEach(function (tr) {
-      const r = dist.events[ev].tracks[tr], h = r.hist;
-      if (h.counts.length !== h.bins || h.counts.reduce(function (a, b) { return a + b; }, 0) !== r.n || h.omitted !== 0) distOk = false;
+      const r = dist.events[ev].tracks[tr], h = r.hist, fh = r.full.hist, t = r.trim;
+      if (h.counts.length !== h.bins) distOk = false;
+      if (h.counts.reduce(function (a, b) { return a + b; }, 0) !== r.n || h.omitted !== t.omitted ||
+          r.n + t.omitted !== r.full.n || r.stats.min !== r.full.stats.min) trimOk = false;
+      if (fh.counts.length !== fh.bins || fh.counts.reduce(function (a, b) { return a + b; }, 0) !== r.full.n ||
+          fh.omitted !== 0) fullOk = false;
       const e = h.edges || [];
-      if (e.length !== h.bins + 1 || e[0] > r.stats.min || e[e.length - 1] <= r.stats.max) adaptiveOk = false;
-      for (let i = 1; i < e.length; i++) if (!(e[i] > e[i - 1])) adaptiveOk = false;
+      if (e.length !== h.bins + 1 || e[0] > r.stats.min) adaptiveOk = false;
+      for (let i = 1; i < e.length; i++) {
+        if (h.openEnd && i === e.length - 1) continue;   // 开放桶的右边界与起点同为 80
+        if (!(e[i] > e[i - 1])) adaptiveOk = false;
+      }
+      if (h.openEnd) {
+        const wr = dist.events['333fm'].tracks.pb.full.stats.min;
+        if (ev !== '333fm' || h.edges[h.edges.length - 1] !== 80 || h.lastLabel !== '80+' ||
+            t.omitted !== 0 || h.x0 !== wr) fmOk = false;
+      } else if (e[e.length - 1] <= r.stats.max) adaptiveOk = false;
+      if (!h.openEnd && t.omitted > r.full.n * 0.002) trimOk = false;
     });
   });
-  ok(distOk, '所有分布直方图完整展示全量样本（计数之和等于样本量，且省略值为 0）');
-  ok(adaptiveOk, '变宽桶边界覆盖 min~max 全量且严格递增（极值全部入桶）');
+  ok(distOk && trimOk, '默认口径：直方图计数＝样本量，尾端 0.1% 显式记省略，快端极值保留');
+  ok(fullOk, '全量口径：counts 之和＝全量样本量，omitted 恒 0');
+  ok(adaptiveOk, '变宽桶边界覆盖展示区间 min~max 且严格递增');
+  ok(fmOk, '最少步从当前 WR 起轴，80+ 桶存在且不被 0.1% 截尾');
   const h333 = dist.events['333'].tracks.pb.hist;
   const widths = h333.edges.slice(1).map(function (x, i) { return x - h333.edges[i]; });
   ok(Math.max.apply(null, widths) > Math.min.apply(null, widths) * 1.5,
@@ -561,6 +576,16 @@ ok(hASingle.indexOf(t('top.typeNote')) >= 0, '成绩口径切换后有该页口�
   ok(histOpt.series.length === 3 && histOpt.series[0].type === 'bar' && histOpt.xAxis.type === 'category' &&
     histOpt.xAxis.data.length === h333.bins && histOpt.xAxis.data.some(function (x) { return String(x).indexOf('–') >= 0; }),
     '直方图保持等距柱位（合并桶标出真实区间），并同时绘制正态与对数正态曲线');
+  const fmcOpt = win.Charts.histogram(dist.events['333fm'].tracks.pb.hist, { barName: 'People' });
+  ok(fmcOpt.xAxis.data[fmcOpt.xAxis.data.length - 1] === '80+' &&
+    fmcOpt.series[0].data[fmcOpt.series[0].data.length - 1].itemStyle.opacity < 1,
+    '最少步 80+ 桶在图表上以浅色「80+」标签呈现');
+  const peSrc = fs.readFileSync(path.join(ROOT, 'js/pages-extra.js'), 'utf8');
+  const appSrc0 = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
+  ok(/distTrim/.test(peSrc) && /distTrim: true/.test(appSrc0) &&
+    /id="distTrim"/.test(peSrc) && /state\.distTrim = distTrim\.value === '1'/.test(appSrc0) &&
+    t('top.dist.trim.on') && t('top.dist.foot.trim') && t('top.dist.fmc'),
+    '分布页新增尾端 0.1% 开关，默认剔除，中英文案齐全');
 }
 /* 2026-12-10：命令面板 / 分享 / URL 同步 / 女子入口（收藏功能已删） */
 {

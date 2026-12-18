@@ -127,7 +127,7 @@
     scope: 'country', geo: '',
     pk: [], tlView: 'race', tlMode: 'cumulative', tlFy: 0, tlStep: 'day', tlMetric: 'overall', tlLane: 'single', tlSmooth: false, tlPlaying: false, tlRegion: '', tlCountry: '', tlDim: '', msPopOpen: false,
     topicTab: 'rec', topicStat: '', otherTab: 'king', nationMetric: 'total', counterZero: 'wr', topicBoard: '', dimSel: '', cohort: 'all',
-    distEvent: '333', distTrack: 'pb',
+    distEvent: '333', distTrack: 'pb', distTrim: true,
     /* 维度模式下的「只看有分」开关：默认 false = 保留全池（无分者垫底），
        因为 M1/M3/M4/M6 是成就型维度，全库只有几百到几千人有分，
        硬砍会让「单项目 + 单维度」只剩几个人，看起来像筛选坏了。 */
@@ -1494,6 +1494,8 @@
       if (distEv) distEv.addEventListener('change', function () { state.distEvent = distEv.value; render(true); });
       const distTrack = document.getElementById('distTrack');
       if (distTrack) distTrack.addEventListener('change', function () { state.distTrack = distTrack.value; render(true); });
+      const distTrim = document.getElementById('distTrim');
+      if (distTrim) distTrim.addEventListener('change', function () { state.distTrim = distTrim.value === '1'; render(true); });
     }
 
     if (route === 'model') {

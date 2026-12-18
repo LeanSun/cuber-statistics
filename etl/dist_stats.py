@@ -46,6 +46,11 @@ EV_ORDER = ['333', '222', '444', '555', '666', '777', '333oh', '333bf', '444bf',
 CORE_BINS = 56
 TAIL_SHARE = 0.001
 MAX_BINS = 80
+# 默认展示口径：剔除最慢的 0.1%（尾端），快端极值始终保留。
+# 产物同时给出 full 版本，用户可在页面切换为「保留」。
+TAIL_TRIM_Q = 99.9
+# 最少步专用：横轴从当前 WR 起，80 步以内逐格细分，>=80 统一归入「80+」。
+FM_CAP = 80
 # 候选步长（显示单位：秒 / 步 / 分）
 STEP_CANDS = {
     'sec': [0.01, 0.02, 0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 15, 20, 30, 60, 120, 300],
@@ -105,6 +110,46 @@ def percentile(sorted_keys, cum, n, q):
         else:
             lo = mid + 1
     return sorted_keys[lo]
+
+
+def trim_freq(freq, q=TAIL_TRIM_Q):
+    """剔除最慢的 q 分以上尾部（默认 99.9 分位），快端极值一律保留。
+
+    返回 (保留的 Counter, 剔除条数, 分界原始值)。分界值用最近秩分位数，
+    与 percentile() 同口径；并列值整组保留，避免同一成绩被拆到两个版本。
+    """
+    keys = sorted(freq.keys())
+    n = sum(freq.values())
+    cum = []
+    acc = 0
+    for k in keys:
+        acc += freq[k]
+        cum.append(acc)
+    cut = percentile(keys, cum, n, q)
+    kept = collections.Counter({k: c for k, c in freq.items() if k <= cut})
+    return kept, n - sum(kept.values()), cut
+
+
+def fm_bins(keys, freq, scale, wr):
+    """最少步专用分桶：[wr, wr+1) … [79, 80) 逐格细分，[80, +∞) 归入 80+。
+
+    wr 取当前世界纪录步数（由 results.tsv 的最小单次推出），所有口径共用同一起点；
+    average 口径原始值是「步数×100」，先除以 scale 再向下取整。
+    """
+    bins = [0] * (FM_CAP - wr + 1)          # 最后一份是 80+
+    for k in keys:
+        x = k / scale
+        if x >= FM_CAP:
+            bins[-1] += freq[k]
+        elif x <= wr:
+            bins[0] += freq[k]              # 快端极值保底，不因浮点/并列越界丢失
+        else:
+            i = int(math.floor(x)) - wr
+            bins[min(i, len(bins) - 1)] += freq[k]
+    # 末尾再补一条与 80 相同的边界：counts 最后一个桶是开放的 [80,∞)，
+    # 前端仍按「bins+1 条边界」解析；重复边界只出现在开放桶，图表另用 80+ 标签。
+    edges = [float(wr + i) for i in range(FM_CAP - wr + 1)] + [float(FM_CAP)]
+    return edges, bins, scale, wr * scale, None, True, '80+'
 
 
 def adaptive_bins(keys, freq, scale, unit):
@@ -196,156 +241,179 @@ def adaptive_bins(keys, freq, scale, unit):
     return edges, [b[2] for b in bins], step_raw, x0, thr
 
 
-def analyse(freq, fmt, track):
-    """由 {raw: count} 计算统计量、拟合曲线与直方图。"""
+def analyse(freq, fmt, track, wr=None):
+    """由 {raw: count} 计算统计量、拟合曲线与两套直方图。
+
+    顶层为默认口径（剔除最慢 0.1%，快端极值保留），full 为全量口径；
+    两者的样本量、统计量与拟合曲线各自独立，前端切换时指标也跟着换。
+    """
     if not freq:
         return None
-    keys = sorted(freq.keys())
-    n = sum(freq.values())
     scale = raw_scale(fmt, track)
 
-    # 显示单位上的 min/max/均值，用原始整数做加权和避免二次舍入误差
-    mean_r = sum(k * freq[k] for k in keys) / n
-    min_r, max_r = keys[0], keys[-1]
-
-    # 中心矩（两遍：先均值，再 m2/m3/m4）
-    s2 = s3 = s4 = 0.0
-    for k in keys:
-        d = k - mean_r
-        c = freq[k]
-        s2 += c * d * d
-        s3 += c * d * d * d
-        s4 += c * d * d * d * d
-    var_r = s2 / n
-    sd_r = math.sqrt(var_r) if var_r > 0 else 0.0
-    skew = (s3 / n) / (sd_r ** 3) if sd_r > 0 else 0.0
-    kurt = ((s4 / n) / (var_r ** 2) - 3.0) if var_r > 0 else 0.0
-
-    # 对数矩（lognormal 拟合；有 ≤0 的值则不可用）
-    log_ok = min_r > 0
-    mu_l = sd_l = skew_l = kurt_l = 0.0
-    npos = 0
-    if log_ok:
-        npos = n
-        sum_l = 0.0
-        for k in keys:
-            x = k / scale
-            sum_l += freq[k] * math.log(x)
-        mu_l = sum_l / npos
-        l2 = l3 = l4 = 0.0
-        for k in keys:
-            d = math.log(k / scale) - mu_l
-            c = freq[k]
-            l2 += c * d * d
-            l3 += c * d * d * d
-            l4 += c * d * d * d * d
-        var_l = l2 / npos
-        sd_l = math.sqrt(var_l)
-        if sd_l > 0:
-            skew_l = (l3 / npos) / (sd_l ** 3)
-            kurt_l = (l4 / npos) / (var_l ** 2) - 3.0
-
-    # 分位数（原始值）
-    cum = []
-    acc = 0
-    for k in keys:
-        acc += freq[k]
-        cum.append(acc)
-
-    def pct(q):
-        return percentile(keys, cum, n, q) / scale
-
-    p1, p5, p25, p50, p75, p95, p99 = (pct(q) for q in (1, 5, 25, 50, 75, 95, 99))
-
-    # 变宽直方图：主体细分 + 稀疏尾部合并，桶边界按真实成绩给出。
-    edges, counts, step_raw, x0_raw, tail_thr = adaptive_bins(keys, freq, scale, UNIT_OF[fmt])
-    bins = len(counts)
-    step_disp = step_raw / scale
-    omitted = 0                      # 全量覆盖 [min,max]，恒不省略
-
-    mu = mean_r / scale
-    sigma = sd_r / scale
-    # 正态 / 对数正态在每个 bin 的期望条数（按图内观测总数归一，只比较形状）
-    vis_n = sum(counts)
-    exp_n_raw = []
-    for i in range(bins):
-        a, b = edges[i], edges[i + 1]
-        exp_n_raw.append(phi((b - mu) / sigma) - phi((a - mu) / sigma) if sigma > 0 else 0.0)
-    tot_n = sum(exp_n_raw) or 1.0
-    normal_curve = [round(vis_n * v / tot_n, 3) for v in exp_n_raw]
-
-    exp_l_raw = None
-    log_curve = None
-    if log_ok and sd_l > 0:
-        exp_l_raw = []
-        for i in range(bins):
-            a, b = edges[i], edges[i + 1]
-            a = max(a, 1e-12)
-            exp_l_raw.append(phi((math.log(b) - mu_l) / sd_l) - phi((math.log(a) - mu_l) / sd_l))
-        tot_l = sum(exp_l_raw) or 1.0
-        log_curve = [round(vis_n * v / tot_l, 3) for v in exp_l_raw]
-
-    def r2(curve, obs):
-        if not curve:
+    def variant(fr, omitted):
+        keys = sorted(fr.keys())
+        n = sum(fr.values())
+        if n <= 0:
             return None
-        ym = sum(obs) / len(obs) if obs else 0.0
-        sst = sum((v - ym) ** 2 for v in obs)
-        sse = sum((o - e) ** 2 for o, e in zip(obs, curve))
-        return round(1.0 - sse / sst, 4) if sst > 0 else None
+        mean_r = sum(k * fr[k] for k in keys) / n
+        min_r, max_r = keys[0], keys[-1]
+        s2 = s3 = s4 = 0.0
+        for k in keys:
+            d = k - mean_r
+            c = fr[k]
+            s2 += c * d * d
+            s3 += c * d * d * d
+            s4 += c * d * d * d * d
+        var_r = s2 / n
+        sd_r = math.sqrt(var_r) if var_r > 0 else 0.0
+        skew = (s3 / n) / (sd_r ** 3) if sd_r > 0 else 0.0
+        kurt = ((s4 / n) / (var_r ** 2) - 3.0) if var_r > 0 else 0.0
 
-    # KS 距离（全量精确分布 vs 拟合分布）
-    ks_n = 0.0
-    ks_l = 0.0
-    for i, k in enumerate(keys):
-        x = k / scale
-        emp = cum[i] / n
-        if sigma > 0:
-            dif = abs(emp - phi((x - mu) / sigma))
-            if dif > ks_n:
-                ks_n = dif
+        log_ok = min_r > 0
+        mu_l = sd_l = skew_l = kurt_l = 0.0
+        if log_ok:
+            sum_l = sum(fr[k] * math.log(k / scale) for k in keys)
+            mu_l = sum_l / n
+            l2 = l3 = l4 = 0.0
+            for k in keys:
+                d = math.log(k / scale) - mu_l
+                c = fr[k]
+                l2 += c * d * d
+                l3 += c * d * d * d
+                l4 += c * d * d * d * d
+            var_l = l2 / n
+            sd_l = math.sqrt(var_l)
+            if sd_l > 0:
+                skew_l = (l3 / n) / (sd_l ** 3)
+                kurt_l = (l4 / n) / (var_l ** 2) - 3.0
+
+        cum = []
+        acc = 0
+        for k in keys:
+            acc += fr[k]
+            cum.append(acc)
+
+        def pct(q):
+            return percentile(keys, cum, n, q) / scale
+
+        p1, p5, p25, p50, p75, p95, p99 = (pct(q) for q in (1, 5, 25, 50, 75, 95, 99))
+
+        is_fm = (fmt == 'fm' and wr is not None)
+        if is_fm:
+            edges, counts, step_raw, x0_raw, tail_thr, open_end, last_label = fm_bins(keys, fr, scale, wr)
+        else:
+            edges, counts, step_raw, x0_raw, tail_thr = adaptive_bins(keys, fr, scale, UNIT_OF[fmt])
+            open_end, last_label = False, None
+        bins = len(counts)
+        mu = mean_r / scale
+        sigma = sd_r / scale
+        vis_n = sum(counts)
+
+        def bin_prob(a, b, log_scale):
+            if log_scale:
+                a = max(a, 1e-12)
+                lo, hi = math.log(a), math.log(b)
+                mid, spread = mu_l, sd_l
+            else:
+                lo, hi = a, b
+                mid, spread = mu, sigma
+            if spread <= 0:
+                return 0.0
+            return phi((hi - mid) / spread) - phi((lo - mid) / spread)
+
+        exp_n_raw = []
+        for i in range(bins):
+            b = float('inf') if (open_end and i == bins - 1) else edges[i + 1]
+            exp_n_raw.append(bin_prob(edges[i], b, False))
+        tot_n = sum(exp_n_raw) or 1.0
+        normal_curve = [round(vis_n * v / tot_n, 3) for v in exp_n_raw]
+
+        log_curve = None
         if log_ok and sd_l > 0:
-            difl = abs(emp - phi((math.log(x) - mu_l) / sd_l))
-            if difl > ks_l:
-                ks_l = difl
+            exp_l_raw = []
+            for i in range(bins):
+                b = float('inf') if (open_end and i == bins - 1) else edges[i + 1]
+                exp_l_raw.append(bin_prob(edges[i], b, True))
+            tot_l = sum(exp_l_raw) or 1.0
+            log_curve = [round(vis_n * v / tot_l, 3) for v in exp_l_raw]
 
-    fit = {
-        'normal': {
-            'mu': round(mu, 4), 'sigma': round(sigma, 4),
-            'r2': r2(normal_curve, counts), 'ks': round(ks_n, 4),
-        },
-    }
-    fit['lognormal'] = ({
-        'mu': round(mu_l, 4), 'sigma': round(sd_l, 4),
-        'r2': r2(log_curve, counts), 'ks': round(ks_l, 4),
-    } if log_curve else None)
+        def r2(curve, obs):
+            if not curve:
+                return None
+            ym = sum(obs) / len(obs) if obs else 0.0
+            sst = sum((v - ym) ** 2 for v in obs)
+            sse = sum((o - e) ** 2 for o, e in zip(obs, curve))
+            return round(1.0 - sse / sst, 4) if sst > 0 else None
 
-    def rnd(x, nd=3):
-        return round(x, nd)
+        ks_n = ks_l = 0.0
+        for i, k in enumerate(keys):
+            x = k / scale
+            emp = cum[i] / n
+            if sigma > 0:
+                ks_n = max(ks_n, abs(emp - phi((x - mu) / sigma)))
+            if log_ok and sd_l > 0:
+                ks_l = max(ks_l, abs(emp - phi((math.log(x) - mu_l) / sd_l)))
 
-    return {
-        'n': n,
-        'stats': {
-            'min': rnd(min_r / scale), 'max': rnd(max_r / scale),
-            'mean': rnd(mu), 'sd': rnd(sigma),
-            'skew': rnd(skew), 'kurt': rnd(kurt),
-            'skewLog': rnd(skew_l) if log_ok else None,
-            'kurtLog': rnd(kurt_l) if log_ok else None,
-            'p1': rnd(p1), 'p5': rnd(p5), 'p25': rnd(p25), 'p50': rnd(p50),
-            'p75': rnd(p75), 'p95': rnd(p95), 'p99': rnd(p99),
-        },
-        'fit': fit,
-        'hist': {
+        fit = {
+            'normal': {
+                'mu': round(mu, 4), 'sigma': round(sigma, 4),
+                'r2': r2(normal_curve, counts), 'ks': round(ks_n, 4),
+            },
+            'lognormal': ({
+                'mu': round(mu_l, 4), 'sigma': round(sd_l, 4),
+                'r2': r2(log_curve, counts), 'ks': round(ks_l, 4),
+            } if log_curve else None),
+        }
+
+        def rnd(x, nd=3):
+            return round(x, nd)
+
+        hist = {
             'x0': round(x0_raw / scale, 4),
-            'step': round(step_disp, 4),          # 主体细分步长（兼容旧前端）
-            'edges': [round(e, 4) for e in edges],  # 变宽桶边界，长度 bins+1
-            'variable': True,
+            'step': round(step_raw / scale, 4),
+            'edges': [round(e, 4) for e in edges],
+            'variable': not is_fm,
             'tailThreshold': tail_thr,
             'bins': bins,
             'counts': counts,
             'normal': normal_curve,
             'lognormal': log_curve,
             'omitted': omitted,
+        }
+        if open_end:
+            hist['openEnd'] = True
+            hist['lastLabel'] = last_label
+        return {
+            'n': n,
+            'stats': {
+                'min': rnd(min_r / scale), 'max': rnd(max_r / scale),
+                'mean': rnd(mu), 'sd': rnd(sigma),
+                'skew': rnd(skew), 'kurt': rnd(kurt),
+                'skewLog': rnd(skew_l) if log_ok else None,
+                'kurtLog': rnd(kurt_l) if log_ok else None,
+                'p1': rnd(p1), 'p5': rnd(p5), 'p25': rnd(p25), 'p50': rnd(p50),
+                'p75': rnd(p75), 'p95': rnd(p95), 'p99': rnd(p99),
+            },
+            'fit': fit, 'hist': hist,
+        }
+
+    full = variant(freq, 0)
+    if full is None:
+        return None
+    # 最少步的慢端极值已统一进「80+」桶，不再按 0.1% 剔除；否则 80+ 默认恒空。
+    if fmt == 'fm':
+        kept, omitted, cut = freq, 0, max(freq)
+    else:
+        kept, omitted, cut = trim_freq(freq)
+    trim = variant(kept, omitted) if omitted else full
+    return {
+        'n': trim['n'], 'stats': trim['stats'], 'fit': trim['fit'], 'hist': trim['hist'],
+        'trim': {
+            'q': TAIL_TRIM_Q, 'omitted': omitted, 'kept': trim['n'],
+            'threshold': round(cut / scale, 4), 'skipped': fmt == 'fm',
         },
+        'full': full,
     }
 
 
@@ -470,6 +538,8 @@ def main():
     print('attempts rows=%d  elapsed=%.1fs' % (att_rows, time.time() - t0), file=sys.stderr)
 
     # ---------- 3) 统计 → JSON ----------
+    # 最少步横轴起点 = 当前 WR 单次步数（全部口径共用，不用各轨自己的最小值）
+    fm_wr = min((k for k in best_freq.get('333fm', {}) if k > 0), default=None)
     events_out = {}
     order = [e for e in EV_ORDER if e in best_freq or e in avg_freq or e in att_freq or e in pb_best or e in pb_avg]
     for ev in order:
@@ -493,7 +563,7 @@ def main():
             if not fr:
                 continue
             scale_track = 'avg' if track == 'pavg' else 'best' if track == 'pb' else track
-            r = analyse(fr, fmt, scale_track)
+            r = analyse(fr, fmt, scale_track, fm_wr if ev == '333fm' else None)
             if r and r['n'] > 0:
                 tr[track] = r
         if not tr:

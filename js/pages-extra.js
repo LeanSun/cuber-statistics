@@ -2292,8 +2292,12 @@
       if (state.distTrack !== track) state.distTrack = track;
       trackSel.value = track;
     }
-    const row = ev.tracks[track];
-    if (!row) return '<div class="empty">' + esc(t('top.dist.empty')) + '</div>';
+    const fullRow = ev.tracks[track];
+    if (!fullRow) return '<div class="empty">' + esc(t('top.dist.empty')) + '</div>';
+    /* 默认剔除尾端 0.1%；切到「保留」时整组指标（样本量/均值/拟合）一并切到全量版本。 */
+    const trimOn = state.distTrim !== false;
+    const row = trimOn ? fullRow : (fullRow.full || fullRow);
+    const trim = fullRow.trim || { omitted: 0 };
     const st = row.stats, fit = row.fit, hist = row.hist;
     const unit = t('top.dist.unit.' + ev.unit);
     const dec = ev.unit === 'sec' ? 2 : ev.unit === 'moves' ? 2 : 1;
@@ -2322,9 +2326,14 @@
       xName: t('top.dist.xName') + '（' + unit + '）', yName: countName,
       barName: countName, normalName: t('top.dist.normal'), lognormalName: t('top.dist.lognormal'), unit: unit
     }, 460);
-    h += '<p class="tiny muted dist-foot">' + esc(t('top.dist.foot', {
-      n: U.num(row.n), date: d.generated || '—'
+    const footKey = (evId === '333fm' && hist.openEnd) ? 'top.dist.foot.fmc'
+      : (trimOn ? 'top.dist.foot.trim' : 'top.dist.foot.full');
+    h += '<p class="tiny muted dist-foot">' + esc(t(footKey, {
+      n: U.num(row.n), omitted: U.num(trim.omitted || 0), wr: hist.x0, date: d.generated || '—'
     })) + '</p>';
+    if (evId === '333fm' && hist.openEnd) {
+      h += '<p class="tiny muted dist-foot">' + esc(t('top.dist.fmc', { wr: hist.x0 })) + '</p>';
+    }
     return h;
   }
 
@@ -2346,6 +2355,7 @@
   function distTab(state) {
     const evId = state.distEvent || '333';
     const track = state.distTrack || 'pb';
+    const trimOn = state.distTrim !== false;
     let h = '<p class="tiny muted" style="margin-bottom:14px">' + esc(t('top.dist.d')) + '</p>';
     h += '<div class="card reveal dist-card"><div class="card-head"><h2>' + esc(t('top.dist')) + '</h2>' +
       '<span class="tiny muted">' + esc(t('top.dist.source')) + '</span></div>';
@@ -2357,7 +2367,10 @@
     DIST_TRACKS.forEach(function (x) {
       h += '<option value="' + x[0] + '"' + (track === x[0] ? ' selected' : '') + '>' + esc(t(x[1])) + '</option>';
     });
-    h += '</select></label></div><div id="distPanel"><div class="empty">' + esc(t('top.dist.loading')) + '</div></div></div>';
+    h += '</select></label><label>' + esc(t('top.dist.trim')) + '<select id="distTrim">' +
+      '<option value="1"' + (trimOn ? ' selected' : '') + '>' + esc(t('top.dist.trim.on')) + '</option>' +
+      '<option value="0"' + (trimOn ? '' : ' selected') + '>' + esc(t('top.dist.trim.off')) + '</option>' +
+      '</select></label></div><div id="distPanel"><div class="empty">' + esc(t('top.dist.loading')) + '</div></div></div>';
     return h;
   }
 

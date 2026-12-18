@@ -1615,10 +1615,14 @@
     const step = Number(h.step) || 1;
     const dec = step < 0.1 ? 3 : step < 1 ? 2 : step < 10 ? 1 : 0;
     const edges = (Array.isArray(h.edges) && h.edges.length === counts.length + 1) ? h.edges : null;
-    const wide = function (i) { return !!edges && (edges[i + 1] - edges[i]) > step * 1.5; };
+    const lastI = counts.length - 1;
+    const openLast = !!(h.openEnd && edges && lastI >= 0);
+    const wide = function (i) { return !!edges && (openLast && i === lastI || (edges[i + 1] - edges[i]) > step * 1.5); };
     const tipHtml = function (i, a, b, d) {
       if (i < 0 || i >= counts.length) return '';
-      let s = '<b>' + round(a, d) + ' – ' + round(b, d) + ' ' + esc(opts.unit || '') +
+      const open = openLast && i === lastI;
+      const range = open ? (h.lastLabel || round(a, d) + '+') : round(a, d) + ' – ' + round(b, d);
+      let s = '<b>' + range + ' ' + esc(opts.unit || '') +
         (wide(i) ? '（合并区间）' : '') + '</b><br>' +
         esc(opts.barName || '') + ': <b>' + U.num(counts[i]) + '</b>';
       if (h.normal && h.normal[i] != null) s += '<br>' + esc(opts.normalName || 'Normal') + ': ' + U.num(h.normal[i]);
@@ -1647,6 +1651,7 @@
 
     const labels = counts.map(function (_, i) {
       if (!edges) return round(x0 + i * step, dec);
+      if (openLast && i === lastI) return h.lastLabel || round(edges[i], dec) + '+';
       return wide(i) ? round(edges[i], dec) + '–' + round(edges[i + 1], dec) : round(edges[i], dec);
     });
     const series = [{
