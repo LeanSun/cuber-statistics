@@ -275,15 +275,20 @@
     if (d <= 1) return d * mx;
     return (1 + (d - 1) * (R_OVER - 1) / (R_CAP - 1)) * mx;
   }
-  /* 雷达半径：桌面 70%（画布 340 高、更宽，取 64% 会显得偏小；340/2×0.7 ≈ 119，
-     与上一版 390 高 × 64% 的 125 基本持平）；
-     窄屏画布只有 ~330 宽，70% 会把「领奖台 2058.3」这类左右轴名裁掉，
-     所以压到 46% 让标签完整落在画布内。 */
-  function radarRadius() { return (window.innerWidth <= 960) ? '46%' : '70%'; }
+  /* 雷达半径：桌面 66%（画布 340 高、更宽；340/2×0.66 ≈ 112）。
+     原来 70% 且圆心居中时，顶部轴名离上方项目图标条只有 ~6px 画布边距，
+     选手某维超满分后顶点还会继续外扩，视觉上被图标栏压住。
+     现在半径略收 + 圆心下移（见 radarCenter），顶部/超满分顶点都留在画布内；
+     窄屏画布只有 ~330 宽，46% 才能让左右轴名完整落在画布内。 */
+  function radarRadius() { return (window.innerWidth <= 960) ? '46%' : '66%'; }
+  /* 首屏雷达圆心下移，给顶部轴名与超满分顶点留出安全区。
+     桌面 58%：顶部轴名距画布上沿 ~69px、1.45 倍封顶顶点距上沿 ~35px；
+     底部两轴标签距下沿 ~36px，上下都不越界。窄屏卡片额外留了预设条一行，取 54%。 */
+  function radarCenter() { return (window.innerWidth <= 960) ? ['50%', '54%'] : ['50%', '58%']; }
   let RADAR_RAF = 0;
   function stopRadarRaf() { if (RADAR_RAF) { cancelAnimationFrame(RADAR_RAF); RADAR_RAF = 0; } }
   function drawRadar(el, sp, vals, mx, merge) {
-    const opts = { max: mx, radius: radarRadius(), capAt: R_CAP, valueLabels: true, legend: false };
+    const opts = { max: mx, radius: radarRadius(), center: radarCenter(), capAt: R_CAP, valueLabels: true, legend: false };
     const o = window.Charts.radar({
       rows: [{ name: sp.rows[0].name, color: sp.rows[0].color, values: vals }],
       indicators: sp.indicators
@@ -326,7 +331,7 @@
     const specMax = (el.__ecSpec && el.__ecSpec.opts && el.__ecSpec.opts.max) || null;
     /* 记下新 spec：主题切换的 repaint() 靠它重跑 builder，筛选状态不能丢 */
     el.__ecSpec = { type: 'radar', data: { rows: sp.rows, indicators: sp.indicators },
-      opts: { max: sp.max, radius: radarRadius(), capAt: R_CAP, valueLabels: true, legend: false } };
+      opts: { max: sp.max, radius: radarRadius(), center: radarCenter(), capAt: R_CAP, valueLabels: true, legend: false } };
     stopRadarRaf();
     const toV = sp.rows[0].values.map(Number);
     const toM = sp.max.map(Number);
@@ -1050,7 +1055,7 @@
       h += radarEvHTML();
       h += '<div class="cmp-radar-wrap">' + radarPresetHTML() +
         '<div class="pk-radar-wrap">' + ecBox('radar', { rows: sp.rows, indicators: sp.indicators },
-        { max: sp.max, radius: radarRadius(), capAt: 1.45, valueLabels: true, legend: false,
+        { max: sp.max, radius: radarRadius(), center: radarCenter(), capAt: 1.45, valueLabels: true, legend: false,
           grow: true, growDuration: 2000, growKey: 'player:' + (p.wcaId || p.id) }, RADAR_H) + '</div></div>';
     }
     /* 两个闭合：雷达卡 + 外层 .player-hero（漏掉外层会把后面的卡片塞进栅格变成多行） */

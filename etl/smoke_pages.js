@@ -738,7 +738,8 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
      否则「一条」分数对不上人。 */
   if (window.Charts && window.Charts.radar && cmp) {
     const AXm = [1000, 1000, 1000, 1000, 1000, 1000];
-    const o1 = window.Charts.radar({ rows: cmp.series, indicators: cmp.indicators }, { max: AXm, valueLabels: true });
+    const o1 = window.Charts.radar({ rows: cmp.series, indicators: cmp.indicators },
+      { max: AXm, valueLabels: true, legend: false });
     const n0 = o1 && o1.radar && o1.radar.indicator && o1.radar.indicator[0].name;
     /* 分数标注在轴名同一行（两行文本会压到多边形顶点上，见 charts.js 注释）。 */
     ok(!!n0 && n0.indexOf('\n') < 0 && /\d+\.\d/.test(n0) && n0.indexOf(cmp.indicators[0]) === 0,
@@ -779,8 +780,20 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '六维口径下
       '雷达分环底色用主题无关中性色（主题切换期间不出现反差色块）');
     /* 2026-12-13 末三版：卡高 500px，雷达容器 390（= 500 − padding 32 − head 26 − 项目图标条 52） */
     ok(/const RADAR_H = 340;/.test(psrc), '雷达容器按 500 卡高配 340px（图标条 2 行 × 46）');
-    ok(/function radarRadius\(\)/.test(psrc) && /\? '46%' : '70%'/.test(psrc),
-      '雷达半径按视口分档（桌面 70% / 窄屏 46%，窄屏不再裁轴标签）');
+    ok(/function radarRadius\(\)/.test(psrc) && /\? '46%' : '66%'/.test(psrc),
+      '雷达半径按视口分档（桌面 66% / 窄屏 46%，给顶部轴名留出安全区）');
+    /* 2026-12-18：超满分选手的顶部轴名曾被上方项目图标栏压住。
+       圆心必须下移，且 charts.js 必须支持 center 覆盖。 */
+    ok(/function radarCenter\(\)/.test(psrc) && /\['50%', '54%'\] : \['50%', '58%'\]/.test(psrc),
+      '雷达圆心按视口下移（桌面 58% / 窄屏 54%，顶部标签不顶图标栏）');
+    ok(/center: opts\.center \|\|/.test(csrc), '图表层支持 center 覆盖（选手页首屏雷达专用）');
+    ok(o1.radar.center && o1.radar.center[1] === '50%', '未指定 center 时雷达仍按无图例默认居中');
+    const oC = window.Charts.radar({ rows: cmp.series, indicators: cmp.indicators },
+      { max: AXm, center: ['50%', '58%'], valueLabels: true });
+    ok(oC.radar.center && oC.radar.center[1] === '58%', '传入 center 后 ECharts 圆心确实下移');
+    ok(t('player.cmp') === '五维雷达图' && t('player.evRadar') === '全项目雷达图' &&
+      !/六个维度|six dimensions/.test(t('player.cmp.d')),
+      '选手页两张雷达的标题已改为「五维雷达图 / 全项目雷达图」，说明文字不再写六个维度');
     /* 雷达筛选：区域 chip（data-radarscope）+ 项目图标多选（data-radarev），
        满分随筛选走 radarAxisMax（同样取第 10 名），点选后原地重画不重播动画 */
     const asrc = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
