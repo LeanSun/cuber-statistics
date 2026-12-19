@@ -251,6 +251,28 @@
     for (let d = 0; d < 6; d++) t += w[SIXD[d]] * s[d];
     return { s: s, t: t, hit: hit, parts: parts };
   }
+  /* 按项目拆分筛选的只读入口（五维雷达 / 对比用）：取某选手在指定成绩口径下的
+     逐项目分块，返回 { se: {ev:[6]}, ratio: [6]|null, exact: bool }。
+       · rt='all'        → 合并档 p.sixEv（ratio=null）；
+       · rt='single/avg' → 精确档 sixev_{single,avg}.tsvz 就绪时用 SIXEV[rt]
+                           （缺人返回 null，不回退合并档，避免两套口径混用）；
+                           未就绪时退回合并档并按全局比例 trackRatio 缩放（近似，
+                           加载完成后 ensureSixEv 会触发重渲染换成精确值）。
+     与 sixIn 同一套口径，但把逐项目分块原样交给调用方自己累加（雷达还要按现役
+     项目数还原 M5，不能只拿总和）。 */
+  function sixEvOf(p, rt) {
+    if (!p) return null;
+    if (rt === 'single' || rt === 'avg') {
+      if (sixEvReady(rt)) {
+        const se = SIXEV[rt].get(p.id) || null;
+        return se ? { se: se, ratio: null, exact: true } : null;
+      }
+      const se = p.sixEv || null;
+      return se ? { se: se, ratio: trackRatio(p, rt), exact: false } : null;
+    }
+    const se = p.sixEv || null;
+    return se ? { se: se, ratio: null, exact: true } : null;
+  }
   /* 各维度「单次(平均)档 ÷ 合并档」的比例，用于把逐项目分数按维度整体缩放。
      缓存按 (选手, 口径)，全站 6 万人也就几十万个小数组，内存可忽略。 */
   const TRACK_R = {};
@@ -484,7 +506,7 @@
     scoreOf: scoreOf, contribs: contribs, ecBox: ecBox, infoTip: infoTip, strength: strength, fmtScore: fmtScore,
     topicPool: topicPool, sixEvState: sixEvState, ensureSixEv: ensureSixEv,
     /* 调试用：确认「按项目分解」这条链路是否真的启用（sixEv 缺失时会静默退回全站分） */
-    hasSixEv: hasSixEv, evScopeIds: evScopeIds, sixIn: sixIn,
+    hasSixEv: hasSixEv, evScopeIds: evScopeIds, sixIn: sixIn, sixEvOf: sixEvOf,
     sixEvSize: function (rt) { return SIXEV[rt] ? SIXEV[rt].size : -1; },
     sixEvProbe: function (rt, pid) { return SIXEV[rt] ? (SIXEV[rt].get(pid) || null) : null; }
   };

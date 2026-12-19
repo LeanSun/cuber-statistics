@@ -1021,10 +1021,12 @@ tr:hover .pname .linkish,tr:hover .pname .pname-txt{
 .pk-charts > .card{margin-top:0}
 /* 网格下方的「胜负稳健性」双卡与图表区拉开间距 */
 .pk-charts + .grid{margin-top:16px}
-/* PK 双雷达（选手页同款筛选搬进 PK）：区域 chips 进卡头右侧 */
-.pk-radar6 .radar-scope{display:inline-flex;gap:4px;flex-wrap:wrap;margin-left:auto}
-.pk-radar6 .radar-scope .chip,.pk-rank-radar .rr-ctl .chip{padding:3px 9px;font-size:11.5px;border-radius:999px}
-.pk-radar6 .radar-scope .chip.on,.pk-rank-radar .rr-ctl .chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+/* PK 双雷达（选手页同款筛选搬进 PK）：成绩口径 + 区域 chips 进卡头右侧 */
+.pk-radar6 .radar-ctl{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:auto;min-width:0}
+.pk-radar6 .radar-scope{display:inline-flex;gap:4px;flex-wrap:wrap;margin-left:0}
+.pk-radar6 .radar-track{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap}
+.pk-radar6 .radar-scope .chip,.pk-radar6 .radar-track .chip,.pk-rank-radar .rr-ctl .chip{padding:3px 9px;font-size:11.5px;border-radius:999px}
+.pk-radar6 .radar-scope .chip.on,.pk-radar6 .radar-track .chip.on,.pk-rank-radar .rr-ctl .chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
 .pk-radar6 .card-head{flex-wrap:wrap;row-gap:8px}
 .pk-radar6 .card-head h2{flex:none}
 .pk-radar6 .card-head .tip{margin-left:0}
@@ -1049,7 +1051,7 @@ tr:hover .pname .linkish,tr:hover .pname .pname-txt{
   .pk-radar6 .radar-presets{flex-direction:row;width:auto;align-self:stretch;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
   .pk-radar6 .radar-presets::-webkit-scrollbar{height:0}
   .pk-radar6 .radar-presets .radar-pre{width:auto;padding:0 12px}
-  .pk-radar6 .radar-scope{order:3;flex-basis:100%;margin-left:0}
+  .pk-radar6 .radar-ctl{order:3;flex-basis:100%;margin-left:0;justify-content:flex-start}
   .pk-rank-radar .rr-ctl{order:4;flex-basis:100%;margin-left:0;gap:6px}
   .pk-rank-radar .rr-seg{flex-basis:100%}
 }
@@ -2456,9 +2458,11 @@ html[lang="en"] .boot-card .en-only{display:inline}
      · 22 个项目图标 46px，横排在雷达**上方**单行（放不下就横滑，不换行）；
      · 「正阶组 / 盲拧组 / 异型组 / 已停办」快捷分组竖排在雷达**左侧**。 */
 .player-hero-radar .card-head h2{flex:none}
-.player-hero-radar .radar-scope{display:inline-flex;gap:4px;flex:none;margin-left:auto}
-.player-hero-radar .radar-scope .chip{padding:3px 9px;font-size:11.5px;border-radius:999px}
-.player-hero-radar .radar-scope .chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.player-hero-radar .radar-ctl{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:auto;min-width:0}
+.player-hero-radar .radar-scope{display:inline-flex;gap:4px;flex:none;margin-left:0}
+.player-hero-radar .radar-track{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap}
+.player-hero-radar .radar-scope .chip,.player-hero-radar .radar-track .chip{padding:3px 9px;font-size:11.5px;border-radius:999px}
+.player-hero-radar .radar-scope .chip.on,.player-hero-radar .radar-track .chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
 /* 全项目排名雷达（2026-12-13）：21 轴，右上角两组 chip —— 成绩口径（总计/单次/平均）
    与参照范围（世界/本洲/本国）。桌面与标题同一行，窄屏整组换到第二行。 */
 .rank-radar .card-head{flex-wrap:wrap;row-gap:8px}
@@ -2583,7 +2587,7 @@ html[lang="en"] .boot-card .en-only{display:inline}
   .player-hero-radar .card-head{row-gap:6px}
   .player-hero-radar .card-head h2{flex:1 1 auto}
   .player-hero-radar .card-head .tip{margin-left:auto}
-  .player-hero-radar .radar-scope{order:3;flex-basis:100%;margin-left:0;justify-content:flex-start}
+  .player-hero-radar .card-head .radar-ctl{order:3;flex-basis:100%;margin-left:0;justify-content:flex-start}
   /* 全项目排名雷达：两组 chip 在窄屏各占一行（3 + 3 个胶囊挤不进 390 宽） */
   .rank-radar .rr-ctl{order:4;flex-basis:100%;margin-left:0;gap:6px}
   .rank-radar .rr-seg{flex-basis:100%}

@@ -54,7 +54,7 @@
      静态资源全部带 ?v=，绕开浏览器 HTTP 缓存与旧 SW 缓存，避免「代码已上线、
      用户端还是旧雷达（6 轴 / mundefined.name / 旧分数）」。数据文件不加，
      否则每次发版都会把几十 MB 数据包重新下一遍。 */
-  var VER = '20261218f';
+  var VER = '20261219a';
   var DATA_FILE_RE = /\/(data|data_cols|data_detail|data_sixev|data_pb|roster|sixdim_data)\.js$/;
   function verUrl(src) {
     return BASE + src + (DATA_FILE_RE.test(src) || src.indexOf('?') >= 0 ? '' : '?v=' + VER);

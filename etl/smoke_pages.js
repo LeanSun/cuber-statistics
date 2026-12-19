@@ -848,18 +848,53 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '五维口径下
     /* 雷达筛选：区域 chip（data-radarscope）+ 项目图标多选（data-radarev），
        满分随筛选走 radarAxisMax（同样取第 10 名），点选后原地重画不重播动画 */
     const asrc = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
-    ok(/\[data-radarev\],\[data-radarscope\],\[data-radarpre\],\[data-radarmulti\]/.test(asrc),
-      '雷达筛选按钮（区域 / 项目 / 预设分组 / 多选开关）均已进事件委托');
+    ok(/\[data-radarev\],\[data-radarscope\],\[data-radarpre\],\[data-radarmulti\],\[data-radartrack\]/.test(asrc),
+      '雷达筛选按钮（区域 / 项目 / 预设分组 / 多选开关 / 成绩口径）均已进事件委托');
     /* 默认单选：点一个只留一个，再点同一个取消；只有打开多选才累加 */
     ok(/RADAR_F\.multi = false/.test(psrc) && /data-radarmulti/.test(psrc) &&
       /RADAR_F\.evs\.length === 1 && RADAR_F\.evs\[0\] === id/.test(psrc),
       '默认单选（点同一个取消），多选需显式打开');
     ok(/if \(!RADAR_F\.multi && RADAR_F\.evs\.length > 1\)/.test(psrc),
       '关闭多选时把叠加的多项收成一项（开关与图形一致）');
-    ok(/hasAttribute\('data-radarmulti'\)\s*\)\s*\{\s*\n\s*if \(P\.radarPick\)/.test(asrc),
-      '多选开关也走 radarPick 分发（漏了它按钮点了没反应）');
-    ok(/function radarAxisMax\(p, evs, scope\)/.test(psrc) && /RADAR_MAX_CACHE\[key\] = out/.test(psrc),
-      '筛选后的逐轴满分按「项目 + 区域」重算并缓存');
+    ok(/hasAttribute\('data-radarmulti'\)\s*\|\|\s*el\.hasAttribute\('data-radartrack'\)\s*\)\s*\{\s*\n\s*if \(P\.radarPick\)/.test(asrc),
+      '多选开关与成绩口径 chip 也走 radarPick 分发（漏了它按钮点了没反应）');
+    ok(/function radarAxisMax\(p, evs, scope, track\)/.test(psrc) && /RADAR_MAX_CACHE\[key\] = out/.test(psrc) &&
+      /radarScopeKey\(p, scope\) \+ '\|' \+ rt \+ '\|'/.test(psrc),
+      '筛选后的逐轴满分按「项目 + 区域 + 成绩口径」重算并缓存（含精确档就绪状态）');
+    /* 2026-12-19：五维雷达（选手页 + PK 轮廓对比）加入「总计 / 单次 / 平均」成绩口径筛选 */
+    ok(/const RADAR_F = \{ evs: \[\], scope: 'world', multi: false, track: 'all' \}/.test(psrc) &&
+      /const PK_RADAR_F = \{ evs: \[\], scope: 'world', multi: false, track: 'all' \}/.test(psrc),
+      '选手页与 PK 页的五维雷达各自带 track 状态（默认总计）');
+    ok(/function radarDims\(p, evs, track\)/.test(psrc) && /function radarGlobalVec\(p, track\)/.test(psrc) &&
+      /P\.util\.sixEvOf\(p, rt\)/.test(psrc) &&
+      /function sixEvOf\(p, rt\)/.test(fs.readFileSync(path.join(ROOT, 'js/pages-core.js'), 'utf8')) &&
+      /sixEvOf: sixEvOf/.test(fs.readFileSync(path.join(ROOT, 'js/pages-core.js'), 'utf8')),
+      'radarDims 按成绩口径取数：全局用 six / sixS / sixA，项目筛选走 P.util.sixEvOf 分轨分块');
+    ok(/function radarTrackHTML\(F\)/.test(psrc) && /data-radartrack="' \+ x\[0\]/.test(psrc) &&
+      /radarTrackHTML\(F\) \+ radarScopeHTML\(p, F\)/.test(psrc) && /radarCtlHTML/.test(psrc),
+      '五维雷达卡头渲染 总计 / 单次 / 平均 口径 chips（与区域 chip 同组）');
+    ok(/RADAR_F\.track = \(tr === 'single' \|\| tr === 'avg'\) \? tr : 'all'/.test(psrc) &&
+      /F\.track = \(tr === 'single' \|\| tr === 'avg'\) \? tr : 'all'/.test(psrc) &&
+      /RADAR_F\.track !== 'all' && P\.util\.ensureSixEv/.test(psrc) &&
+      /F\.track !== 'all' && P\.util\.ensureSixEv/.test(psrc),
+      '选手页 / PK 页切到单次或平均时懒加载逐项目精确档');
+    ok(/P\.radarReset = function \(\) \{ RADAR_F\.evs = \[\]; RADAR_F\.scope = 'world'; RADAR_F\.multi = false; RADAR_F\.track = 'all'; \};/.test(psrc) &&
+      /PK_RADAR_F\.track = 'all'/.test(psrc) &&
+      /PK_RADAR_F\.evs = \[\]; PK_RADAR_F\.scope = 'world'; PK_RADAR_F\.multi = false; PK_RADAR_F\.track = 'all'/.test(psrc),
+      '离开选手页 / PK 页时成绩口径复位为总计');
+    ok(/data-radartrack="all"/.test(hC) && /data-radartrack="single"/.test(hC) && /data-radartrack="avg"/.test(hC),
+      '选手页五维雷达卡头实际渲染出 总计 / 单次 / 平均 三枚 chip');
+    {
+      const q0 = M.ranked[0];
+      ok(q0.sixS && q0.sixA && typeof q0.sixS.t === 'number' && typeof q0.sixA.t === 'number',
+        '数据含单次 / 平均两套五维向量（sixS / sixA）');
+      const evAll = P.util && P.util.sixEvOf ? P.util.sixEvOf(q0, 'all') : null;
+      ok(evAll && evAll.se === q0.sixEv && evAll.ratio === null && evAll.exact === true,
+        '总计口径 sixEvOf 直接用合并档 sixEv');
+      const evS = P.util && P.util.sixEvOf ? P.util.sixEvOf(q0, 'single') : null;
+      ok(evS && evS.se === q0.sixEv && Array.isArray(evS.ratio) && evS.ratio.length === 6 && evS.exact === false,
+        '单次 / 平均精确档未就绪时 sixEvOf 按全局比例退回近似（就绪后自动换精确值）');
+    }
     ok(/data-radarscope="' \+ v/.test(psrc) && /data-radarev="' \+ e\.id/.test(psrc),
       '雷达区域 chip 与项目多选图标已渲染');
     ok(/P\.radarPick = function/.test(psrc) && /__ecSpec = \{ type: 'radar'/.test(psrc),
@@ -994,7 +1029,7 @@ ok(hC.indexOf('附加分') < 0 && hC.indexOf('bonus-grid') < 0, '五维口径下
       /notMerge: false/.test(psrc) && /drawRadar\(el, sp, vals, toM, true\)/.test(psrc),
       '过渡逐帧增量合并、满分固定（不再逐帧重建雷达组件）');
     /* 未参加的项目 → 零分（不再悄悄退回生涯分） */
-    ok(/if \(!se\) return null;/.test(psrc) && /返回全 0/.test(psrc),
+    ok(/if \(!pack\) return null;/.test(psrc) && /返回全 0/.test(psrc),
       '筛到未参加的项目时雷达归零（而不是退回生涯五维分）');
     /* 离开选手页恢复「全部项目 + 世界」 */
     ok(/P\.radarReset = function/.test(psrc) && /route !== 'player' && P\.radarReset/.test(asrc),
@@ -1112,18 +1147,28 @@ console.log('== 选手 PK ==');
   ok(e2.parseBad === 0, 'PK 所有图表 data-ec 均可解析');
   ok(e2.bad === 0, 'PK 所有图表数值均为有限数（异常 ' + e2.bad + ' 个）');
   ok(e2.byType.radar === 2, 'PK 两张雷达图存在（五维 + 全项目）');
-  /* PK 双雷达筛选接线（2026-12-14）：五维带项目图标/区域/分组，全项目带口径/区域/分组/停办 */
-  ok(/class="card reveal pk-radar6"/.test(hp2) && /data-radarscope=/.test(hp2) &&
-    /data-radarev=/.test(hp2) && /data-radarpre=/.test(hp2) && /data-radarmulti=/.test(hp2),
-    'PK 五维雷达带 项目 / 区域 / 分组 / 多选 筛选');
+  /* PK 双雷达筛选接线（2026-12-14；2026-12-19 加成绩口径）：
+     五维带 总计/单次/平均 + 项目图标 + 区域 + 分组 + 多选，全项目带口径/区域/分组/停办。
+     五维雷达顶部曾被项目图标栏遮挡：PK 初始 ecBox 与重画 option 都必须传 center（与选手页同一把尺）。 */
+  ok(/class="card reveal pk-radar6"/.test(hp2) && /data-radartrack="all"/.test(hp2) &&
+    /data-radartrack="single"/.test(hp2) && /data-radartrack="avg"/.test(hp2) &&
+    /data-radarscope=/.test(hp2) && /data-radarev=/.test(hp2) && /data-radarpre=/.test(hp2) &&
+    /data-radarmulti=/.test(hp2),
+    'PK 五维雷达带 总计/单次/平均 + 项目 / 区域 / 分组 / 多选 筛选');
+  ok(/"center":\["50%","58%"\]/.test(hp2.replace(/&quot;/g, '"')) &&
+    (fs.readFileSync(path.join(ROOT, 'js/pages-player.js'), 'utf8').match(/center: radarCenter\(\)/g) || []).length >= 6,
+    'PK 五维雷达传入 center（与选手页同口径下移圆心），顶部顶点与轴名不再被项目图标栏遮挡');
   ok(/class="card reveal pk-rank-radar"/.test(hp2) && /data-rrtrack=/.test(hp2) &&
     /data-rrscope=/.test(hp2) && /data-rrgroup=/.test(hp2) && /data-rrretired=/.test(hp2),
     'PK 全项目雷达带 总计单次平均 / 世界洲国 / 分组 / 停办 筛选');
   const pkSrc = fs.readFileSync(path.join(ROOT, 'js/pages-player.js'), 'utf8');
   ok(/function pkPlayers\(card\)/.test(pkSrc) && /P\.pkRadarReset/.test(pkSrc) &&
     /if \(pkCard\) \{ pkRadarPick\(el, pkCard\); return; \}/.test(pkSrc) &&
-    /if \(pkCard\) \{ pkRRPick\(el, pkCard\); return; \}/.test(pkSrc),
-    'PK 双雷达筛选走独立状态、专用拾取与离开复位');
+    /if \(pkCard\) \{ pkRRPick\(el, pkCard\); return; \}/.test(pkSrc) &&
+    /function pkRadarSpec\(ps, colors\)/.test(pkSrc) &&
+    /const mx = radarAxisMax\(ref, rows\[0\]\.evs, PK_RADAR_F\.scope, track\)/.test(pkSrc) &&
+    /center: radarCenter\(\)/.test(pkSrc.slice(pkSrc.indexOf('function pkRadarOption'), pkSrc.indexOf('function pkRRSpec'))),
+    'PK 双雷达筛选走独立状态、专用拾取与离开复位；五维轮廓的取值 / 外环 / 圆心都支持成绩口径');
   ok(e2.byType.diverging >= 1, '维度优势镜像对比图存在');
   ok(e2.byType.grouped >= 1, '成就对比使用并列分组柱（grouped）');
   ok(!e2.byType.scatter, '已移除不合适的风格定位散点图');
