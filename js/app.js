@@ -248,10 +248,9 @@
     const ic = document.getElementById('themeIcon');
     if (ic) ic.textContent = th === 'dark' ? '☾' : '☀';
     if (window.Charts && !deferCharts) window.Charts.refresh();
-    /* 及格线统计 iframe 跟随站点主题（子页监听 message 后同步自己的 data-theme 与图表配色） */
-    const fr = document.getElementById('cutoffFrame');
-    if (fr && fr.contentWindow) {
-      try { fr.contentWindow.postMessage({ type: 'goat-theme', theme: th }, '*'); } catch (e) { }
+    /* 及格线统计整页原生渲染：跟随站点主题重绘图表配色 */
+    if (window.CutoffPage && window.CutoffPage.applyTheme) {
+      try { window.CutoffPage.applyTheme(th); } catch (e) { }
     }
   }
   /* 是否要「不动画」：偏好里选了减弱，或系统开了减少动效 */
@@ -1014,6 +1013,8 @@
        以前旧实例的 zrender 动画帧 / window resize 监听会一直留在内存里，
        CDP 实测 4 轮路由往返把 window resize 监听从 1 累加到 22。
        主题切换走 Charts.repaint() 复用同一 canvas，不经过这里。 */
+    /* 离开 #/cutoff 时回收 cutoff 模块的 ECharts 实例与监听，避免常驻 */
+    if (window.CutoffPage && window.CutoffPage.destroy && lastRoute === 'cutoff') window.CutoffPage.destroy();
     if (window.Charts && window.Charts.dispose) window.Charts.dispose(view);
     view.innerHTML = html;
     updateSummary(route);
@@ -1508,21 +1509,35 @@
     }
 
     if (route === 'cutoff') {
-      /* 内嵌子页：load 时把当前主题推给 iframe（页面内部也会自己读一遍父页面 data-theme 兜底）；
-         加载占位同时隐藏。 */
-      const wrap = document.getElementById('cutoffWrap');
-      const fr = document.getElementById('cutoffFrame');
-      if (fr) {
-        const tell = function () {
-          try {
-            if (wrap) wrap.classList.add('is-ready');
-            if (fr.contentWindow) {
-              fr.contentWindow.postMessage({ type: 'goat-theme', theme: document.documentElement.getAttribute('data-theme') }, '*');
-            }
-          } catch (e) { }
-        };
-        fr.addEventListener('load', tell);
-      }
+      /* 整页原生渲染：按需加载 cutoff 的 CSS / 数据快照 / 逻辑（只加载一次，驻留内存），
+         然后由 CutoffPage.init() 接管 #cutoffPage。数据快照 8.7MB 不进首屏。 */
+      const root = document.getElementById('cutoffPage');
+      const v = window.__BUILD || '';
+      const loadOnce = function (url, isCss) {
+        if (isCss) {
+          if (document.querySelector('link[data-cutoff-css]')) return Promise.resolve();
+          return new Promise(function (res, rej) {
+            const l = document.createElement('link');
+            l.rel = 'stylesheet'; l.href = url; l.setAttribute('data-cutoff-css', '1');
+            l.onload = res; l.onerror = rej; document.head.appendChild(l);
+          });
+        }
+        return new Promise(function (res, rej) {
+          const s = document.createElement('script');
+          s.src = url; s.onload = res; s.onerror = rej; document.body.appendChild(s);
+        });
+      };
+      const ready = (window.__CUTOFF_DATA__ ? Promise.resolve() : loadOnce('cutoff/data.js?v=' + v, false))
+        .then(function () { return window.CutoffPage ? null : loadOnce('cutoff/cutoff.js?v=' + v, false); })
+        .then(function () { return loadOnce('cutoff/cutoff.css?v=' + v, true); });
+      ready.then(function () {
+        if (root && root.isConnected && window.CutoffPage) {
+          if (window.CutoffPage.destroy) window.CutoffPage.destroy();
+          window.CutoffPage.init(root);
+        }
+      }).catch(function (e) {
+        if (root) root.innerHTML = '<div class="cp-boot">及格线统计加载失败，请刷新重试。<a href="cutoff/index.html">直接打开独立页面</a></div>';
+      });
     }
 
     if (route === 'model') {

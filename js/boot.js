@@ -48,13 +48,13 @@
      （2026-12-14：数据结构变了 → DATA_VER 升到 v4（v3 曾把部署间隙的旧 data.js 写进新缓存名，
       用户端一直看到旧五维分与 M6 轴），这里必须同步，
       否则 boot 会把新数据写进旧缓存名、而旧缓存正被 SW 在 activate 时清掉） */
-  var DATA_CACHE = 'goat-data-v4';
+  var DATA_CACHE = 'goat-data-v5';
   var DATA_URL = BASE + 'js/data.js';
   /* 代码壳版本：与 sw.js 的 SHELL_VER 后缀、index.html 里 ?v= 保持一致。
      静态资源全部带 ?v=，绕开浏览器 HTTP 缓存与旧 SW 缓存，避免「代码已上线、
      用户端还是旧雷达（6 轴 / mundefined.name / 旧分数）」。数据文件不加，
      否则每次发版都会把几十 MB 数据包重新下一遍。 */
-  var VER = '20261231a';
+  var VER = '20261231b';
   var DATA_FILE_RE = /\/(data|data_cols|data_detail|data_sixev|data_pb|roster|sixdim_data)\.js$/;
   function verUrl(src) {
     return BASE + src + (DATA_FILE_RE.test(src) || src.indexOf('?') >= 0 ? '' : '?v=' + VER);
