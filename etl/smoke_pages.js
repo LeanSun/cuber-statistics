@@ -3465,10 +3465,11 @@ console.log('== 及格线统计（#/cutoff，2026-12-31 场次进度重构·整�
     const P = j.prog, m = j.meta || {}, pr = m.progress || {};
     const evs = P && P.buckets ? Object.keys(P.buckets) : [];
     const K0 = evs.length ? P.buckets[evs[0]].length : 0;
-    const ordered = evs.every((e) => P.buckets[e].length === P.K && P.buckets[e].every((b) => b.length >= 12));
-    progOk = pr.axis === 'competition-progress' && P.K === 48 && P.N === m.totalComps &&
+    const ordered = evs.every((e) => P.buckets[e].length === P.K && P.buckets[e].every((b) => b.length >= 11));
+    progOk = pr.axis === 'competition-progress' && pr.aggregation === 'single-competition' &&
+      P.aggregation === 'single-competition' && P.K === 48 && P.N === m.totalComps &&
       P.order.length > 0 && evs.length >= 19 && ordered && K0 === 48;
-    progMsg = 'K=' + (P ? P.K : '?') + ' N=' + (P ? P.N : '?') + ' 项目=' + evs.length + ' 每项目档数=' + K0;
+    progMsg = 'K=' + (P ? P.K : '?') + ' N=' + (P ? P.N : '?') + ' 项目=' + evs.length + ' 每项目档数=' + K0 + ' 聚合=' + (P ? P.aggregation : '?');
   } catch (e) { progMsg = '解析失败: ' + e.message; }
   ok(progOk, 'cutoff/data.js 含场次进度聚合 prog 块（' + progMsg + '）');
   ok(/data\.js\?v=/.test(cutHtml) && /cutoff\.js\?v=/.test(cutHtml) && /cutoff\.css\?v=/.test(cutHtml),
@@ -3504,6 +3505,13 @@ console.log('== 及格线统计（#/cutoff，2026-12-31 场次进度重构·整�
     '筛选栏：移除及格线/还原时限控件，改为进度分档（粗/中/细 = 24/48/80 档）');
   ok(/第 1 场|场次进度|按比赛场次进度/.test(cutJs) && /all-competition progress|比赛场次/.test(cutJs + cutHtml),
     '页面文案声明「按比赛场次进度」统计口径');
+  /* 2026-12-31 修订：直接采用单场数据（不做中位数聚合） */
+  ok(!/function median|median\s*\(|quantileSorted/.test(cutJs) && !/中位/.test(cutJs) && /function mean\(/.test(cutJs) &&
+    /function compPoints\(/.test(cutJs) && (cutJs.match(/type: 'scatter'/g) || []).length >= 3,
+    'cutoff.js：去除中位聚合（无 median/中位），改用 mean + 单场散点（compPoints + scatter 系列）');
+  ok(/function progressBuckets\(rows, k\)/.test(cutJs) && /tlAvg = o\.tl\.length \? mean\(o\.tl\)/.test(cutJs) &&
+    /ratioAvg/.test(cutJs) && /const binOf = new Map\(\)/.test(cutJs),
+    'cutoff.js：分档统计改用 mean（tlAvg/cutAvg/ratioAvg）且 comp→档 共用 bounds/binOf 映射');
   /* 站点侧集成：整页原生渲染，不再 iframe */
   const idx = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   ok(idx.indexOf('href="#/cutoff"') > 0 && idx.indexOf('data-i18n="nav.cutoff"') > 0 &&
@@ -3539,8 +3547,8 @@ console.log('== 及格线统计（#/cutoff，2026-12-31 场次进度重构·整�
   ok(swHit, 'sw.js 的 DATA_RE 也覆盖 cutoff/data.js（走数据缓存 stale-while-revalidate）');
   const sv = (swSrc.match(/const SHELL_VER = '([^']+)'/) || [])[1];
   const dv = (swSrc.match(/const DATA_VER = '([^']+)'/) || [])[1];
-  ok(sv === 'goat-shell-20261231b' && dv === 'goat-data-v5' &&
-    new RegExp("DATA_CACHE = '" + dv + "'").test(bootSrc) && /VER = '20261231b'/.test(bootSrc),
+  ok(sv === 'goat-shell-20261231c' && dv === 'goat-data-v6' &&
+    new RegExp("DATA_CACHE = '" + dv + "'").test(bootSrc) && /VER = '20261231c'/.test(bootSrc),
     '缓存版本已 bump：SHELL_VER=' + sv + ' / DATA_VER=' + dv + '（boot.js 同步）');
 }
 

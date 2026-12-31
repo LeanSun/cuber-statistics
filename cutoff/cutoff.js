@@ -42,12 +42,12 @@
     if (sec < 3600) return trimNum(sec / 60) + '分';
     return trimNum(sec / 3600) + '时';
   }
-  function median(arr) {
+  /* 统计只用算术平均与计数；进度类图表直接画单场原始值，不再做统计聚合 */
+  function mean(arr) {
     if (!arr.length) return null;
-    const a = arr.slice().sort((x, y) => x - y), m = a.length >> 1;
-    return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+    let s = 0; for (let i = 0; i < arr.length; i++) s += arr[i];
+    return s / arr.length;
   }
-  function quantileSorted(a, q) { const p = (a.length - 1) * q, lo = Math.floor(p), hi = Math.ceil(p); return a[lo] + (a[hi] - a[lo]) * (p - lo); }
   function pct(a, digits) { return a === null || a === undefined || !isFinite(a) ? '—' : (a * 100).toFixed(digits === undefined ? 1 : digits) + '%'; }
   function chg(a, b) { if (a === null || b === null || a === undefined || b === undefined || a === 0) return null; return (b - a) / a * 100; }
   function fmtR(r) { if (r === null || r === undefined || isNaN(r)) return '—'; return (r > 0 ? '+' : r < 0 ? '−' : '') + Math.abs(r).toFixed(3); }
@@ -149,10 +149,10 @@
 
   /* 01 演进 */
   '<section class="cp-panel active" id="panel-evolution">' +
-    '<div class="cp-tab-lead"><b>演进</b><span>随着比赛一场场办下去（第 1 场 → 第 19,083 场），还原时限与及格线怎么变？横轴为比赛场次进度，按等场次数量分档</span></div>' +
+    '<div class="cp-tab-lead"><b>演进</b><span>随着比赛一场场办下去（第 1 场 → 第 19,083 场），还原时限与及格线怎么变？横轴为比赛场次序号，每场一个点</span></div>' +
     '<div class="cp-card">' +
-      '<div class="cp-card-head"><div><h3>还原时限和及格线（中位）随场次进度的演进</h3>' +
-        '<p class="cp-desc">把当前筛选命中的比赛按开赛先后排成一列、等场次数量分档，每档取该档内轮次的中位门槛。蓝线 = 还原时限，橙线 = 及格线，越低 = 门槛越严</p></div>' +
+      '<div class="cp-card-head"><div><h3>还原时限和及格线（单场实测值）随场次进度的演进</h3>' +
+        '<p class="cp-desc">把当前筛选命中的比赛按开赛先后排成一列，每场比赛直接画一个点（采用该场首轮原始门槛，不做聚合）。蓝点 = 还原时限，橙点 = 及格线，越低 = 门槛越严</p></div>' +
         '<div class="cp-card-tools"><div class="cp-seg" id="evoMetricSeg"><button type="button" data-m="both" class="active">两项</button><button type="button" data-m="tl">时限</button><button type="button" data-m="cut">及格线</button></div></div>' +
       '</div>' +
       '<div id="chartEvoLine" class="cp-chart" style="height:460px"></div>' +
@@ -193,7 +193,7 @@
     '</div>' +
     '<div class="cp-grid cp-grid-7-5">' +
       '<div class="cp-card"><div class="cp-card-head"><div><h3>及格线相对时限变紧还是变松？（按场次进度）</h3>' +
-        '<p class="cp-desc">每根柱子 = 该进度档「及格线 ÷ 时限」的中位（只算同时写了及格线与时限的首轮）。越低 = 卡得越紧；50% = 恰好一半</p></div></div>' +
+        '<p class="cp-desc">每根柱子 = 该进度档「及格线 ÷ 时限」的平均（只算同时写了及格线与时限的首轮）。越低 = 卡得越紧；50% = 恰好一半</p></div></div>' +
         '<div id="chartRatio" class="cp-chart" style="height:340px"></div></div>' +
       '<div class="cp-card"><div class="cp-card-head"><div><h3>大家最爱填的及格线数值</h3>' +
         '<p class="cp-desc">有及格线的轮次里，哪些数值出现最多（前 10 种）<span id="cutFavMeta"></span></p></div></div>' +
@@ -211,22 +211,22 @@
       '</div>' +
       '<div class="cp-mini-kpis">' +
         '<div class="cp-mini-kpi"><div class="cp-ml">有记录的国家 / 地区</div><div class="cp-mv" id="cmpCountries">—</div><div class="cp-ms" id="cmpCountriesSub">—</div></div>' +
-        '<div class="cp-mini-kpi"><div class="cp-ml">全球时限中位</div><div class="cp-mv" id="cmpGlobalTL">—</div><div class="cp-ms" id="cmpGlobalTLSub">—</div></div>' +
-        '<div class="cp-mini-kpi"><div class="cp-ml">全球及格线中位</div><div class="cp-mv" id="cmpGlobalCut">—</div><div class="cp-ms" id="cmpGlobalCutSub">—</div></div>' +
+        '<div class="cp-mini-kpi"><div class="cp-ml">全球时限平均</div><div class="cp-mv" id="cmpGlobalTL">—</div><div class="cp-ms" id="cmpGlobalTLSub">—</div></div>' +
+        '<div class="cp-mini-kpi"><div class="cp-ml">全球及格线平均</div><div class="cp-mv" id="cmpGlobalCut">—</div><div class="cp-ms" id="cmpGlobalCutSub">—</div></div>' +
         '<div class="cp-mini-kpi"><div class="cp-ml">设有及格线的国家 / 地区</div><div class="cp-mv" id="cmpCutCtry">—</div><div class="cp-ms" id="cmpCutCtrySub">—</div></div>' +
       '</div>' +
     '</div>' +
     '<div class="cp-card"><div class="cp-card-head"><div><h3>哪个国家 / 地区的时限最严？</h3>' +
-      '<p class="cp-desc">每根横条 = 该国在这一进度段首轮还原时限的中位，越短越严；虚线 = 全球中位。默认画最严的 10 个，点横条可加进下方逐年（按进度）对比</p></div></div>' +
+      '<p class="cp-desc">每根横条 = 该国在这一进度段首轮还原时限的平均，越短越严；虚线 = 全球平均。默认画最严的 10 个，点横条可加进下方逐年（按进度）对比</p></div></div>' +
       '<div id="chartCmpRank" class="cp-chart" style="height:420px"></div>' +
       '<div class="cp-note" id="cmpNote"></div></div>' +
     '<div class="cp-card">' +
       '<div class="cp-card-head"><div><h3>选中地区的历年变化（按场次进度）</h3>' +
-        '<p class="cp-desc">同一项目、同一轮次；最多同时 6 个。左图 = 时限中位（越往下越严），右图 = 设了及格线的轮次比例</p></div>' +
+        '<p class="cp-desc">同一项目、同一轮次；最多同时 6 个。左图 = 时限平均（越往下越严），右图 = 设了及格线的轮次比例</p></div>' +
         '<div class="cp-card-tools"><details class="cp-dd" id="cmpCtryDD"><summary><span id="cmpCtryText">已选 5 个国家/地区</span></summary><div class="cp-dd-panel"><div class="cp-dd-list" id="cmpCtryList"></div></div></details></div>' +
       '</div>' +
       '<div class="cp-grid cp-grid-2">' +
-        '<div><div class="cp-subtitle">时限中位<span>越往下 = 越严</span></div><div id="chartCmpTrendTL" class="cp-chart" style="height:290px"></div></div>' +
+        '<div><div class="cp-subtitle">时限平均<span>越往下 = 越严</span></div><div id="chartCmpTrendTL" class="cp-chart" style="height:290px"></div></div>' +
         '<div><div class="cp-subtitle">设了及格线的轮次比例<span>越高 = 越常用及格线</span></div><div id="chartCmpTrendCut" class="cp-chart" style="height:290px"></div></div>' +
       '</div>' +
       '<p class="cp-foot">中国香港、中国澳门、中国台湾在 WCA 中为独立代表地区，单列；中国大陆对应 WCA 的 China。</p>' +
@@ -238,15 +238,15 @@
     '<div class="cp-tab-lead"><b>项目对比</b><span>每个项目单独统计，不混在一起；不受上方项目选择影响</span></div>' +
     '<div class="cp-card">' +
       '<div class="cp-card-head"><div><h3>各项目的门槛，随场次进度变严了还是变松了？</h3>' +
-        '<p class="cp-desc">每个项目拿最早 30% 的场次和最近 30% 的场次比中位，算变化百分比。柱子向下（红）= 时间变短、门槛更严；向上（绿）= 变长、更松</p></div>' +
+        '<p class="cp-desc">每个项目拿最早 30% 的场次和最近 30% 的场次比平均，算变化百分比。柱子向下（红）= 时间变短、门槛更严；向上（绿）= 变长、更松</p></div>' +
         '<div class="cp-card-tools"><div class="cp-seg" id="evoMetricSeg2"><button type="button" data-metric="tl" class="active">还原时限</button><button type="button" data-metric="cut">及格线</button></div></div>' +
       '</div>' +
       '<div id="chartEvolution" class="cp-chart" style="height:400px"></div>' +
       '<p class="cp-foot" id="evoFoot"></p>' +
     '</div>' +
     '<div class="cp-grid cp-grid-2">' +
-      '<div class="cp-card"><div class="cp-card-head"><div><h3>各项目首轮的中位门槛</h3>' +
-        '<p class="cp-desc">当前筛选里，每个项目自己的首轮中位，从长到短排；跟随上面「还原时限 / 及格线」开关</p></div></div>' +
+      '<div class="cp-card"><div class="cp-card-head"><div><h3>各项目首轮的平均门槛</h3>' +
+        '<p class="cp-desc">当前筛选里，每个项目自己的首轮平均，从长到短排；跟随上面「还原时限 / 及格线」开关</p></div></div>' +
         '<div id="chartEventMedians" class="cp-chart" style="height:420px"></div></div>' +
       '<div class="cp-card"><div class="cp-card-head"><div><h3>同一场比赛，决赛比初赛更严吗？</h3>' +
         '<p class="cp-desc">只看同一场、同项目里初赛和决赛都写了时限的场次。每根横条 = 该项目「决赛时限比初赛短」的场次占比</p></div></div>' +
@@ -254,7 +254,7 @@
     '</div>' +
     '<div class="cp-card">' +
       '<div class="cp-card-head"><div><h3>挑一个项目，看它的门槛随场次进度怎么变</h3>' +
-        '<p class="cp-desc">一次只看一个项目的首轮中位，避免十几个项目挤在一张图里</p></div>' +
+        '<p class="cp-desc">一次只看一个项目的单场实测值（每场一个点），避免十几个项目挤在一张图里</p></div>' +
         '<div class="cp-card-tools"><select class="ctl" id="evTrendSel" style="width:auto" aria-label="选择项目"></select></div>' +
       '</div>' +
       '<div id="chartEventTrend" class="cp-chart" style="height:340px"></div>' +
@@ -266,14 +266,14 @@
     '<div class="cp-tab-lead"><b>人数 × 门槛</b><span>比赛人越多，门槛会越严吗？按参赛人数从少到多分成 5 组来比</span></div>' +
     '<div class="cp-card">' +
       '<div class="cp-card-head"><div><h3>人多，门槛就更严吗？</h3>' +
-        '<p class="cp-desc">把当前筛选里的每一轮按参赛人数从少到多排队，平均切成 5 组，看每组门槛的中位</p></div>' +
+        '<p class="cp-desc">把当前筛选里的每一轮按参赛人数从少到多排队，平均切成 5 组，看每组门槛的平均</p></div>' +
         '<div class="cp-card-tools"><span class="cp-lbl-inline">看哪个门槛</span>' +
         '<div class="cp-seg" id="corrYSeg"><button type="button" data-y="tl" class="active">还原时限</button><button type="button" data-y="cut">及格线</button><button type="button" data-y="ratio">及格线占时限</button></div></div>' +
       '</div>' +
       '<div class="cp-tiles" id="corrTiles"></div>' +
       '<div class="cp-grid cp-grid-7-5">' +
         '<div><div id="chartCorrBin" class="cp-chart" style="height:420px"></div><div class="cp-note" id="corrNote"></div></div>' +
-        '<div><div class="cp-subtitle">有及格线 vs 没有<span>两类比赛的中位参赛人数</span></div><div id="chartCorrPresence" class="cp-chart" style="height:380px"></div></div>' +
+        '<div><div class="cp-subtitle">有及格线 vs 没有<span>两类比赛的平均参赛人数</span></div><div id="chartCorrPresence" class="cp-chart" style="height:380px"></div></div>' +
       '</div>' +
     '</div>' +
   '</section>' +
@@ -292,10 +292,10 @@
       '<div class="cp-card"><div class="cp-card-head"><div><h3>数据来源与统计口径</h3></div></div>' +
         '<ul class="cp-bullets">' +
           '<li><b>数据来源</b>：cubing.com、WCA 官网，以及内部下载的 WCA 数据模型（WCA developer 数据库转储 2026-12-28 + 官方成绩导出 2026-12-30，7,208,070 条成绩）。</li>' +
-          '<li><b>场次进度口径</b>：19,083 场赛事按开赛日期升序编号第 1 场…第 19,083 场；横轴以「比赛场次进度」替代年份，等场次数量分档（可切粗 / 中 / 细），每场每项目取首轮时限与及格线中位作代表值，再按档聚合。</li>' +
+          '<li><b>场次进度口径</b>：19,083 场赛事按开赛日期升序编号第 1 场…第 19,083 场；横轴以「比赛场次进度」替代年份，每场直接采用首轮原始时限与及格线（单场实测值，不做聚合）按场次序号落点；分档只用于覆盖率等比例统计。</li>' +
           '<li>19,083 场 = 转储 19,465 场 − 已取消 382 场；另有 13 场 2027 年新公布赛事尚未入库；2 场没有轮次记录（Perry Open 2013、Cube at 50 Kenya 2024）。</li>' +
           '<li>还原时限 2013 年起才系统记录（2011 年 7 条孤例），所以时限比较从 2013 年起的那一段进度看起。</li>' +
-          '<li>及格线 2005 年起有记录，2013 年前录入不全。中位与比较只用时间类及格线；最少步（步数）、多盲（编码）单列保留。</li>' +
+          '<li>及格线 2005 年起有记录，2013 年前录入不全。排名与比较只用时间类及格线；最少步（步数）、多盲（编码）单列保留。</li>' +
           '<li>日期用轮次当天的场馆当地日期；缺失值不补、不裁异常值；每轮明细可导出 CSV 自行核对。</li>' +
         '</ul>' +
         '<div class="cp-export"><button class="btn primary" id="cpExport2" type="button">导出当前筛选明细 CSV</button>' +
@@ -363,9 +363,10 @@
     return true;
   }
 
-  /* ================= 场次进度分箱（核心） ================= */
-  /* 把 rows 命中的比赛按 comp（开赛日期升序）等场次数量分成 k 档。
-     每档记录全局场次序号区间、日期区间、累计进度%、中位门槛与覆盖率。 */
+  /* ================= 场次进度（核心） ================= */
+  /* 单场口径：每场比赛就是一条原始记录，直接采用该场门槛值，不做聚合。
+     分档只用于「覆盖率」等比例统计：把筛选命中的比赛按 comp（开赛日期升序）等场次数量分成 k 档，
+     分档边界与场次归属共用同一套 bounds（旧实现 round/floor 混用会在筛选后错位）。 */
   function progressBuckets(rows, k) {
     const set = new Set();
     for (let i = 0; i < rows.length; i++) set.add(rows[i].comp);
@@ -373,36 +374,50 @@
     const M = compList.length;
     if (!M) return [];
     k = Math.min(k || 48, M);
-    const pos = new Map(); for (let i = 0; i < M; i++) pos.set(compList[i], i);
+    const bounds = [];
+    for (let b = 0; b <= k; b++) bounds.push(Math.round(b * M / k));
+    const binOf = new Map();
     const bs = [];
     for (let b = 0; b < k; b++) {
-      const i0 = Math.round(b * M / k), i1 = Math.max(i0 + 1, Math.round((b + 1) * M / k)) - 1;
-      const cFirst = compList[i0], cLast = compList[Math.min(i1, M - 1)];
+      const i0 = bounds[b], i1 = Math.max(i0, bounds[b + 1] - 1);
+      for (let p = i0; p <= i1; p++) binOf.set(compList[p], b);
+      const cFirst = compList[i0], cLast = compList[i1];
       bs.push({
         b, i0, i1, seq0: cFirst + 1, seq1: cLast + 1,
         date0: COMPS[cFirst].start, date1: COMPS[cLast].start,
-        pct: (i1 + 0.5) / M * 100,
-        nComps: Math.min(i1, M - 1) - i0 + 1,
+        pct: (i0 + i1 + 1) / 2 / M * 100,
+        nComps: i1 - i0 + 1,
         nRows: 0, tl: [], cut: [], ratio: [], tlN: 0, cutN: 0
       });
     }
     for (let i = 0; i < rows.length; i++) {
-      const r = rows[i], bi = Math.floor(pos.get(r.comp) * k / M);
-      const o = bs[bi]; if (!o) continue;
+      const r = rows[i], bi = binOf.get(r.comp);
+      if (bi === undefined) continue;
+      const o = bs[bi];
       o.nRows++;
       if (r.tl !== null) { o.tl.push(r.tl); o.tlN++; }
       if (r.isTimeCut && r.cut !== null) { o.cut.push(r.cut); o.cutN++; }
       if (r.tl !== null && r.isTimeCut && r.cut !== null && r.tl > 0) o.ratio.push(r.cut / r.tl);
     }
     for (const o of bs) {
-      o.tlMed = o.tl.length >= 3 ? median(o.tl) / 100 : null;
-      o.cutMed = o.cut.length >= 3 ? median(o.cut) / 100 : null;
-      o.ratioMed = o.ratio.length >= 3 ? median(o.ratio) : null;
+      o.tlAvg = o.tl.length ? mean(o.tl) / 100 : null;        // 秒（平均）
+      o.cutAvg = o.cut.length ? mean(o.cut) / 100 : null;
+      o.ratioAvg = o.ratio.length ? mean(o.ratio) : null;
       o.tlCov = o.nRows ? o.tlN / o.nRows : 0;
       o.cutCov = o.nRows ? o.cutN / o.nRows : 0;
       o.label = o.seq0 === o.seq1 ? ('第 ' + fmtInt(o.seq0) + ' 场') : ('第 ' + fmtInt(o.seq0) + '–' + fmtInt(o.seq1) + ' 场');
     }
     return bs;
+  }
+  /* 单场数据点：x = 全局场次序号（comp 下标 + 1），y = 该场首轮原始值（厘秒），不聚合 */
+  function compPoints(rows) {
+    const pts = [];
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      pts.push({ seq: r.comp + 1, comp: r.comp, date: r.date, ctry: r.ctry, ev: r.ev, rno: r.rno, tot: r.tot, tl: r.tl, cut: r.cut, isTimeCut: r.isTimeCut, ep: r.ep });
+    }
+    pts.sort((a, b) => a.seq - b.seq || a.rno - b.rno);
+    return pts;
   }
   function bucketLabel(o) { return o.label; }
   /* x 轴简洁标签：场次进度用「第 N 场」的千分位缩写（如 1.4k），避免 48 个区间串挤成一团；
@@ -488,7 +503,7 @@
       ' · ' + ROUND_LABEL[state.round] + ' · ' + state.from + ' 至 ' + state.to;
   }
 
-  /* ================= 01 演进（按场次进度） ================= */
+  /* ================= 01 演进（按场次进度·单场实测值） ================= */
   function renderEvolutionTab() {
     const rows = CUR.rows, buckets = CUR.buckets;
     if (!rows.length || !buckets.length) {
@@ -499,66 +514,72 @@
       return;
     }
     clearEmpty('chartEvoLine', 460);
+    const evObj = EV[state.event];
+    const pts = compPoints(rows);
     const wantTl = evoMetric !== 'cut', wantCut = evoMetric !== 'tl';
-    const showTl = wantTl && buckets.some(o => o.tlMed !== null);
-    const showCut = wantCut && buckets.some(o => o.cutMed !== null);
+    const tlPts = pts.filter(p => p.tl !== null);
+    const cutPts = evObj.cutUnit === 'time' ? pts.filter(p => p.isTimeCut && p.cut !== null) : [];
+    const showTl = wantTl && tlPts.length > 0;
+    const showCut = wantCut && cutPts.length > 0;
     const metricSeg = document.getElementById('evoMetricSeg');
     if (metricSeg) $$('button', metricSeg).forEach(b => b.classList.toggle('active', b.dataset.m === evoMetric));
     if (!showTl && !showCut) {
-      emptyChart('chartEvoLine', EV[state.event].cutUnit !== 'time' && evoMetric === 'cut'
-        ? EV[state.event].zh + ' 的及格线按步数 / 编码记录，不画时间折线' : '当前筛选下没有带数值的门槛记录');
+      emptyChart('chartEvoLine', evObj.cutUnit !== 'time' && evoMetric === 'cut'
+        ? evObj.zh + ' 的及格线按步数 / 编码记录，不画时间折线' : '当前筛选下没有带数值的门槛记录');
       document.getElementById('evoNote').textContent = '当前筛选下没有可画的数值。';
     } else {
-      const labels = buckets.map(bucketAxis), series = [], legend = [], maxVals = [];
-      function addLine(name, key, color) {
-        const data = buckets.map(o => o[key]);
-        data.forEach(v => { if (v !== null) maxVals.push(v); });
-        series.push({
-          name, type: 'line', data, connectNulls: false,
-          symbol: 'circle', symbolSize: 6, showSymbol: buckets.length <= 30,
-          lineStyle: { color, width: 3, cap: 'round' }, itemStyle: { color, borderColor: C.ink === '#141a22' ? '#fff' : '#151b24', borderWidth: 1.5 },
-          emphasis: { focus: 'series', scale: 1.4 },
-          endLabel: { show: true, color, fontSize: 11.5, fontWeight: 700, fontFamily: FONT, formatter: p => (p.value === null || p.value === undefined) ? '' : shortTime(p.value) },
-          labelLayout: { moveOverlap: 'shiftY' }
-        });
-        legend.push(name);
+      function scatterSeries(name, arr, color, valKey) {
+        const big = arr.length > 2500;
+        return {
+          name, type: 'scatter', data: arr.map(p => [p.seq, p[valKey] / 100]),
+          symbolSize: big ? 3.5 : 6.5,
+          itemStyle: { color, opacity: big ? 0.55 : 0.85 },
+          emphasis: { scale: 2.2 },
+          z: name === '及格线' ? 3 : 2
+        };
       }
-      if (showTl) addLine('还原时限', 'tlMed', C.blue);
-      if (showCut) addLine('及格线', 'cutMed', C.orange);
+      const series = [], legend = [], maxVals = [];
+      if (showTl) { tlPts.forEach(p => maxVals.push(p.tl / 100)); series.push(scatterSeries('还原时限', tlPts, C.blue, 'tl')); legend.push('还原时限'); }
+      if (showCut) { cutPts.forEach(p => maxVals.push(p.cut / 100)); series.push(scatterSeries('及格线', cutPts, C.orange, 'cut')); legend.push('及格线'); }
       let yAxis = baseAxis({ type: 'value', min: 0, name: '时间', nameTextStyle: { color: C.muted, fontSize: 11, fontFamily: FONT }, axisLabel: { color: C.muted, fontSize: 10.5, formatter: v => axisTime(v), fontFamily: FONT } });
       if (maxVals.length) { const na = niceTimeAxis({ min: 0, max: Math.max.apply(null, maxVals) * 1.08 }, 5); if (na) { yAxis.max = na.max; yAxis.interval = na.interval; } }
+      const totalComps = META.totalComps || COMPS.length;
       setOpt('chartEvoLine', {
         animationDuration: 500, animationEasing: 'cubicOut',
         legend: legendBase({ top: 0, left: 'center', right: 'auto', data: legend, itemGap: 18 }),
         grid: { left: 60, right: 78, top: 44, bottom: 66 },
         tooltip: baseTooltip({
-          trigger: 'axis',
-          formatter: ps => {
-            if (!ps || !ps.length) return '';
-            const o = buckets[ps[0].dataIndex];
-            return bucketTip(o) + ' · ' + fmtInt(o.nComps) + ' 场 / ' + fmtInt(o.nRows) + ' 轮' +
-              '<div><span style="color:#8fb3f7">●</span> 还原时限中位：<b>' + (o.tlMed === null ? '—（' + o.tl.length + ' 条）' : fmtSec(o.tlMed)) + '</b></div>' +
-              '<div><span style="color:#f7b077">●</span> 及格线中位：<b>' + (o.cutMed === null ? '—（' + o.cut.length + ' 条）' : fmtSec(o.cutMed)) + '</b></div>';
+          trigger: 'item',
+          formatter: p => {
+            const arr = p.seriesName === '及格线' ? cutPts : tlPts;
+            const o = arr[p.dataIndex]; if (!o) return '';
+            const c = COMPS[o.comp];
+            const col = p.seriesName === '及格线' ? '#f7b077' : '#8fb3f7';
+            return '<b>第 ' + fmtInt(o.seq) + ' 场</b> · ' + o.date + '<br>' + esc(c.name) + ' <span style="color:#aab6c8">· ' + esc(CT[o.ctry].zh) + '</span><br>' +
+              '<span style="color:' + col + '">●</span> ' + p.seriesName + '：<b>' + fmtSec(p.value[1]) + '</b>' + (o.ep ? ' · 参赛 ' + fmtInt(o.ep) + ' 人' : '');
           }
         }),
-        xAxis: baseAxis({ type: 'category', data: labels, boundaryGap: false, axisLabel: { color: C.muted, fontSize: 10, interval: 'auto', rotate: buckets.length > 18 ? 42 : 0, fontFamily: FONT }, splitLine: { show: false } }),
+        xAxis: baseAxis({
+          type: 'value', min: 1, max: totalComps,
+          name: '比赛场次序号', nameLocation: 'middle', nameGap: 34, nameTextStyle: { color: C.muted, fontSize: 11, fontFamily: FONT },
+          axisLabel: { color: C.muted, fontSize: 10, formatter: v => v >= 1000 ? trimNum(v / 1000) + 'k' : String(v), fontFamily: FONT },
+          splitLine: { show: false }
+        }),
         yAxis,
         series
       });
-      // 结论
-      function seg(key, minPct) {
-        const pts = buckets.filter(o => o[key] !== null && o.pct >= minPct);
-        if (pts.length < 2) return null;
-        const e = pts[0], l = pts[pts.length - 1], d = chg(e[key], l[key]);
-        const word = d === null ? '' : (Math.abs(d) < 0.5 ? '基本持平' : (d < 0 ? '缩短 ' : '延长 ') + Math.abs(d).toFixed(0) + '%');
-        return { e, l, word };
-      }
+      /* 结论：直接取最早 / 最晚的单场实测值（单场数据，不做聚合） */
       const parts = [];
-      if (showTl) { const t = seg('tlMed', 0); if (t) parts.push('还原时限：<b>' + t.e.label + '</b>约 <b>' + fmtSec(t.e.tlMed) + '</b> → <b>' + t.l.label + '</b>约 <b>' + fmtSec(t.l.tlMed) + '</b>（<b>' + t.word + '</b>）'); }
-      if (showCut) { const t = seg('cutMed', 0); if (t) parts.push('及格线：<b>' + t.e.label + '</b>约 <b>' + fmtSec(t.e.cutMed) + '</b> → <b>' + t.l.label + '</b>约 <b>' + fmtSec(t.l.cutMed) + '</b>（<b>' + t.word + '</b>）'); }
-      setTake('chartEvoLine', parts.length ? parts.join('；') + '。<span class="cp-src">每档取该档内中位；少于 3 条记录留空</span>' : '');
-      document.getElementById('evoNote').innerHTML = scopeText() + '。共 <b>' + fmtInt(CUR.base.length ? new Set(CUR.rows.map(r => r.comp)).size : 0) + '</b> 场命中的比赛，分成 <b>' + buckets.length + '</b> 个进度档（等场次数量分档，横轴为第几场）。' +
-        (showTl ? '还原时限 2013 年起才系统记录，蓝线从对应进度段开始。' : '');
+      function endLine(label, arr, key, isCs) {
+        if (!arr.length) return;
+        const e = arr[0], l = arr[arr.length - 1], d = chg(e[key], l[key]);
+        const w = d === null ? '' : (Math.abs(d) < 0.5 ? '基本持平' : ((d < 0 ? (key === 'cut' ? '收紧 ' : '缩短 ') : (key === 'cut' ? '放宽 ' : '延长 ')) + Math.abs(d).toFixed(0) + '%'));
+        parts.push(label + '：第 ' + fmtInt(e.seq) + ' 场（' + e.date.slice(0, 7) + '）<b>' + (isCs ? fmtTime(e[key]) : fmtSec(e[key])) + '</b> → 第 ' + fmtInt(l.seq) + ' 场（' + l.date.slice(0, 7) + '）<b>' + (isCs ? fmtTime(l[key]) : fmtSec(l[key])) + '</b>' + (w ? '（' + w + '）' : '') + '，共 ' + fmtInt(arr.length) + ' 场');
+      }
+      if (showTl) endLine('还原时限', tlPts, 'tl', true);
+      if (showCut) endLine('及格线', cutPts, 'cut', true);
+      setTake('chartEvoLine', parts.length ? parts.join('；') + '。<span class="cp-src">每个点 = 一场比赛的单场实测值，不做聚合</span>' : '');
+      document.getElementById('evoNote').innerHTML = scopeText() + '。命中 <b>' + fmtInt(new Set(CUR.rows.map(r => r.comp)).size) + '</b> 场比赛，横轴是它在全部 ' + fmtInt(totalComps) + ' 场里的场次序号；每个点直接采用该场首轮原始记录（单场数据，不作汇总）。';
     }
     renderEvoBox();
     renderEvoFacts();
@@ -595,29 +616,27 @@
   function renderEvoFacts() {
     const tr = CUR.rows, el = document.getElementById('evoFacts');
     if (!tr.length) { el.innerHTML = '<div class="cp-qr"><div class="cp-ql">当前筛选</div><div class="cp-qv">—</div><div class="cp-qs">没有轮次记录</div></div>'; return; }
-    const comps = new Set(), tls = [], cuts = []; let cutRows = 0, tcutRows = 0;
+    const comps = new Set(); let cutRows = 0, tcutRows = 0, tlRows = 0;
+    let lastTl = null, lastCut = null;
     for (const r of tr) {
       comps.add(r.comp);
-      if (r.tl !== null) tls.push(r.tl);
-      if (r.cut !== null) { cutRows++; if (r.isTimeCut) { tcutRows++; cuts.push(r.cut); } }
+      if (r.tl !== null) {
+        tlRows++;
+        if (!lastTl || r.comp > lastTl.comp || (r.comp === lastTl.comp && r.rno > lastTl.rno)) lastTl = r;
+      }
+      if (r.cut !== null) {
+        cutRows++;
+        if (r.isTimeCut) {
+          tcutRows++;
+          if (!lastCut || r.comp > lastCut.comp || (r.comp === lastCut.comp && r.rno > lastCut.rno)) lastCut = r;
+        }
+      }
     }
-    const sorted = tr.slice().sort((a, b) => a.comp - b.comp || a.rno - b.rno);
-    function earlyLate(vals) {
-      const a = vals.filter(v => v !== null); if (a.length < 9) return null;
-      const kk = Math.max(3, Math.floor(a.length * 0.3));
-      return { e: median(a.slice(0, kk)), l: median(a.slice(a.length - kk)), d: null };
-    }
-    const chTl = earlyLate(sorted.map(r => r.tl)), chCut = earlyLate(sorted.map(r => r.isTimeCut ? r.cut : null));
-    if (chTl) chTl.d = chg(chTl.e, chTl.l); if (chCut) chCut.d = chg(chCut.e, chCut.l);
-    function deltaChip(d, isCut) {
-      if (d === null) return '<span class="cp-chip gray">样本不足</span>';
-      if (Math.abs(d) < 0.5) return '<span class="cp-chip gray">基本持平</span>';
-      return '<span class="cp-chip ' + (d < 0 ? 'red' : 'green') + '">' + (d < 0 ? (isCut ? '收紧 ' : '缩短 ') : (isCut ? '放宽 ' : '延长 ')) + Math.abs(d).toFixed(0) + '%</span>';
-    }
+    function compLine(r) { return '第 ' + fmtInt(r.comp + 1) + ' 场 · ' + r.date; }
     el.innerHTML =
       '<div class="cp-qr"><div class="cp-ql">覆盖比赛</div><div class="cp-qv">' + fmtInt(comps.size) + ' 场</div><div class="cp-qs"><b>' + fmtInt(tr.length) + '</b> 条轮次</div></div>' +
-      '<div class="cp-qr"><div class="cp-ql">还原时限中位</div><div class="cp-qv" style="color:' + C.blue + '">' + fmtTime(median(tls)) + '</div><div class="cp-qs">' + (chTl ? '早期 ' + fmtTime(chTl.e) + ' → 晚期 ' + fmtTime(chTl.l) + ' ' + deltaChip(chTl.d, false) : '样本不足 9 条') + '</div></div>' +
-      '<div class="cp-qr"><div class="cp-ql">及格线中位（时间类）</div><div class="cp-qv" style="color:' + C.orange + '">' + fmtTime(median(cuts)) + '</div><div class="cp-qs">' + (chCut ? '早期 ' + fmtTime(chCut.e) + ' → 晚期 ' + fmtTime(chCut.l) + ' ' + deltaChip(chCut.d, true) : '样本不足 9 条') + '</div></div>' +
+      '<div class="cp-qr"><div class="cp-ql">最近一场的还原时限</div><div class="cp-qv" style="color:' + C.blue + '">' + (lastTl ? fmtTime(lastTl.tl) : '—') + '</div><div class="cp-qs">' + (lastTl ? compLine(lastTl) + ' · 共 ' + fmtInt(tlRows) + ' 条' : '当前筛选下没有时限记录') + '</div></div>' +
+      '<div class="cp-qr"><div class="cp-ql">最近一场的及格线（时间类）</div><div class="cp-qv" style="color:' + C.orange + '">' + (lastCut ? fmtTime(lastCut.cut) : '—') + '</div><div class="cp-qs">' + (lastCut ? compLine(lastCut) + ' · 共 ' + fmtInt(tcutRows) + ' 条' : '当前筛选下没有时间类及格线') + '</div></div>' +
       '<div class="cp-qr"><div class="cp-ql">设了及格线的轮次</div><div class="cp-qv" style="color:' + C.green + '">' + pct(cutRows / tr.length, 1) + '</div><div class="cp-qs">时间类 <b>' + fmtInt(tcutRows) + '</b> · 含步数 / 编码 <b>' + fmtInt(cutRows - tcutRows) + '</b></div></div>';
   }
 
@@ -632,15 +651,15 @@
       if (r.tl !== null) { tlN++; tlArr.push(r.tl); }
       if (r.cut !== null) { cutN++; if (r.isTimeCut) tcutArr.push(r.cut); }
     }
-    const mTl = median(tlArr), mCut = median(tcutArr);
+    const mTl = mean(tlArr), mCut = mean(tcutArr);
     countUp(document.getElementById('kpiComps'), fmtInt(compSet.size));
     document.getElementById('kpiCompsSub').innerHTML = rows.length ? ('覆盖 <b>' + ctrySet.size + '</b> 个国家 / 地区') : '当前筛选无比赛';
     countUp(document.getElementById('kpiRows'), fmtInt(rows.length));
     document.getElementById('kpiRowsSub').innerHTML = '口径：<b>' + esc(evObj.zh) + '</b> · ' + ROUND_LABEL[state.round] + (state.format ? ' · ' + esc(FMT[state.format] ? FMT[state.format].zh : state.format) : '');
     countUp(document.getElementById('kpiTl'), rows.length ? pct(tlN / rows.length, 1) : '—');
-    document.getElementById('kpiTlSub').innerHTML = rows.length ? ('<b>' + fmtInt(tlN) + '</b> 条有时限' + (mTl !== null ? ' · 中位 <b>' + fmtTime(mTl) + '</b>' : '')) : '—';
+    document.getElementById('kpiTlSub').innerHTML = rows.length ? ('<b>' + fmtInt(tlN) + '</b> 条有时限' + (mTl !== null ? ' · 平均 <b>' + fmtTime(mTl) + '</b>' : '')) : '—';
     countUp(document.getElementById('kpiCut'), rows.length ? pct(cutN / rows.length, 1) : '—');
-    document.getElementById('kpiCutSub').innerHTML = rows.length ? ('<b>' + fmtInt(cutN) + '</b> 条有及格线' + (mCut !== null ? ' · 时间类中位 <b>' + fmtTime(mCut) + '</b>' : '')) : '—';
+    document.getElementById('kpiCutSub').innerHTML = rows.length ? ('<b>' + fmtInt(cutN) + '</b> 条有及格线' + (mCut !== null ? ' · 时间类平均 <b>' + fmtTime(mCut) + '</b>' : '')) : '—';
     countUp(document.getElementById('kpiCtry'), fmtInt(ctrySet.size));
     document.getElementById('kpiCtrySub').innerHTML = '全球共 <b>' + META.nCountriesWithComps + '</b> 个有赛事国家 / 地区';
     document.getElementById('cpSummary').innerHTML = esc(evObj.zh) + ' · 命中 <b>' + fmtInt(rows.length) + '</b> 轮 · <b>' + fmtInt(compSet.size) + '</b> 场';
@@ -652,12 +671,12 @@
   }
   function renderInsights(rows, base) {
     const b = CUR.buckets;
-    let h1 = insightHtml(C.blue, '首轮的还原时限中位', '—', '当前范围样本不足');
-    const tlB = b.filter(o => o.tlMed !== null);
+    let h1 = insightHtml(C.blue, '首轮的还原时限（平均）', '—', '当前范围样本不足');
+    const tlB = b.filter(o => o.tlAvg !== null);
     if (tlB.length >= 2) {
-      const e = tlB[0], l = tlB[tlB.length - 1], d = chg(e.tlMed, l.tlMed);
+      const e = tlB[0], l = tlB[tlB.length - 1], d = chg(e.tlAvg, l.tlAvg);
       const w = d === null ? '' : (Math.abs(d) < 0.5 ? '基本没变' : (d < 0 ? '缩短 ' : '放宽 ') + Math.abs(d).toFixed(0) + '%');
-      h1 = insightHtml(C.blue, '首轮的还原时限中位', fmtSec(l.tlMed), e.label + ' ' + fmtSec(e.tlMed) + ' → ' + l.label + ' ' + fmtSec(l.tlMed) + (w ? ' · <b>' + w + '</b>' : ''), C.blue);
+      h1 = insightHtml(C.blue, '首轮的还原时限（平均）', fmtSec(l.tlAvg), e.label + ' ' + fmtSec(e.tlAvg) + ' → ' + l.label + ' ' + fmtSec(l.tlAvg) + (w ? ' · <b>' + w + '</b>' : ''), C.blue);
     }
     let h2 = insightHtml(C.orange, '首轮写及格线的比例', '—', '样本不足');
     if (b.length >= 2) {
@@ -665,12 +684,12 @@
       h2 = insightHtml(C.orange, '首轮写及格线的比例', pct(l.cutCov), e.label + ' ' + pct(e.cutCov) + ' → ' + l.label + ' ' + pct(l.cutCov), C.orange);
     }
     const xs = [], ys = [];
-    /* 用「同项目 + 同进度档」的时限中位作基线，避免按同一场归一化导致常量 0 方差 */
+    /* 用「同项目 + 同进度档」的时限平均值作基线，避免按同一场归一化导致常量 0 方差 */
     const bOf = new Map();
     CUR.buckets.forEach(o => { for (let c = o.seq0 - 1; c <= o.seq1 - 1; c++) bOf.set(c, o.b); });
     const ref = new Map();
     for (const r of rows) { if (r.tl !== null) { const k = r.ev + '|' + bOf.get(r.comp); let a = ref.get(k); if (!a) { a = []; ref.set(k, a); } a.push(r.tl); } }
-    ref.forEach((a, k) => ref.set(k, median(a)));
+    ref.forEach((a, k) => ref.set(k, mean(a)));
     for (const r of rows) { if (r.tl === null) continue; const p = COMPS[r.comp].parts; if (!p) continue; const rv = ref.get(r.ev + '|' + bOf.get(r.comp)); if (!rv || rv <= 0) continue; xs.push(Math.log(p)); ys.push(Math.log(r.tl / rv)); }
     const rr = xs.length >= 30 ? pearson(xs, ys) : null;
     let h3;
@@ -704,9 +723,9 @@
     ];
     const cnt = BK.map(() => 0), ratios = [];
     for (const r of pts) { const q = r.cut / r.tl; ratios.push(q); let k = 0; while (k < BK.length - 1 && q >= BK[k].hi) k++; cnt[k]++; }
-    ratios.sort((a, b) => a - b); const med = quantileSorted(ratios, .5), half = ratios.filter(v => v < 0.5).length;
+    const avg = mean(ratios), half = ratios.filter(v => v < 0.5).length;
     let topI = 0; for (let i = 1; i < cnt.length; i++) if (cnt[i] > cnt[topI]) topI = i;
-    setTake('chartRatioHist', '同时写了及格线和还原时限的 <b>' + fmtInt(pts.length) + '</b> 轮里，及格线中位是时限的 <b>' + (med * 100).toFixed(0) + '%</b>；' + pct(half / pts.length, 0) + ' 不到时限一半；最常见 <b>' + BK[topI].label + '</b>（' + pct(cnt[topI] / pts.length, 0) + '）。');
+    setTake('chartRatioHist', '同时写了及格线和还原时限的 <b>' + fmtInt(pts.length) + '</b> 轮里，及格线平均是时限的 <b>' + (avg * 100).toFixed(0) + '%</b>；' + pct(half / pts.length, 0) + ' 不到时限一半；最常见 <b>' + BK[topI].label + '</b>（' + pct(cnt[topI] / pts.length, 0) + '）。');
     const shares = cnt.map(c => +(c / pts.length * 100).toFixed(1));
     const yMax = Math.max(10, Math.ceil(Math.max.apply(null, shares) / 10) * 10);
     setOpt('chartRatioHist', {
@@ -750,21 +769,21 @@
     });
   }
   function renderRatioTrend() {
-    const b = CUR.buckets.filter(o => o.ratioMed !== null);
-    if (b.length < 2) { emptyChart('chartRatio', '样本不足：至少需要两个进度档各有 5 场以上同时录有及格线与时限'); return; }
+    const b = CUR.buckets.filter(o => o.ratioAvg !== null);
+    if (b.length < 2) { emptyChart('chartRatio', '样本不足：至少需要两个进度档各有同时录有及格线与时限的首轮'); return; }
     clearEmpty('chartRatio', 340);
-    const med = b.map(o => +(o.ratioMed * 100).toFixed(1));
-    const e = b[0], l = b[b.length - 1], d = med[med.length - 1] - med[0];
-    setTake('chartRatio', '到 <b>' + l.label + '</b>（进度 ' + l.pct.toFixed(0) + '%），及格线中位是时限的 <b>' + med[med.length - 1].toFixed(0) + '%</b>；' + e.label + '是 ' + med[0].toFixed(0) + '%，' + (Math.abs(d) < 1 ? '之后基本没变' : (d < 0 ? '后来收紧了 ' + Math.abs(d).toFixed(0) + ' 个百分点' : '后来放宽了 ' + d.toFixed(0) + ' 个百分点')) + '。');
-    const allMed = quantileSorted(b.map(o => o.ratioMed).sort((x, y) => x - y), .5) * 100;
+    const avg = b.map(o => +(o.ratioAvg * 100).toFixed(1));
+    const e = b[0], l = b[b.length - 1], d = avg[avg.length - 1] - avg[0];
+    setTake('chartRatio', '到 <b>' + l.label + '</b>（进度 ' + l.pct.toFixed(0) + '%），及格线平均是时限的 <b>' + avg[avg.length - 1].toFixed(0) + '%</b>；' + e.label + '是 ' + avg[0].toFixed(0) + '%，' + (Math.abs(d) < 1 ? '之后基本没变' : (d < 0 ? '后来收紧了 ' + Math.abs(d).toFixed(0) + ' 个百分点' : '后来放宽了 ' + d.toFixed(0) + ' 个百分点')) + '。');
+    const allAvg = mean(b.map(o => o.ratioAvg)) * 100;
     setOpt('chartRatio', {
       animationDuration: 500,
       grid: { left: 50, right: 22, top: 30, bottom: 66 },
-      tooltip: baseTooltip({ trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: ps => { const o = b[ps[0].dataIndex]; return bucketTip(o) + ' · ' + fmtInt(o.ratio.length) + ' 场首轮<br>及格线 ÷ 时限 中位：<b style="color:#f7b077">' + med[ps[0].dataIndex].toFixed(1) + '%</b>'; } }),
+      tooltip: baseTooltip({ trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: ps => { const o = b[ps[0].dataIndex]; return bucketTip(o) + ' · ' + fmtInt(o.ratio.length) + ' 场首轮<br>及格线 ÷ 时限 平均：<b style="color:#f7b077">' + avg[ps[0].dataIndex].toFixed(1) + '%</b>'; } }),
       xAxis: baseAxis({ type: 'category', data: b.map(bucketAxis), axisLabel: { color: C.muted, fontSize: 10, interval: 'auto', rotate: b.length > 18 ? 42 : 0, fontFamily: FONT }, splitLine: { show: false } }),
       yAxis: baseAxis({ type: 'value', min: 0, name: '及格线 ÷ 时限', nameTextStyle: { color: C.muted, fontSize: 10.5, fontFamily: FONT }, axisLabel: { color: C.muted, fontSize: 10.5, formatter: '{value}%', fontFamily: FONT } }),
-      series: [{ name: '中位', type: 'bar', barWidth: '56%', data: med, itemStyle: { color: gradV('#f7b267', C.orange), borderRadius: [5, 5, 0, 0] },
-        markLine: { symbol: 'none', silent: true, data: [{ yAxis: +allMed.toFixed(1) }], lineStyle: { color: '#5c6875', type: 'dashed', width: 1.2 }, label: { formatter: '全期 ' + allMed.toFixed(0) + '%', position: 'insideEndTop', color: C.muted, fontSize: 10, fontFamily: FONT } } }]
+      series: [{ name: '平均', type: 'bar', barWidth: '56%', data: avg, itemStyle: { color: gradV('#f7b267', C.orange), borderRadius: [5, 5, 0, 0] },
+        markLine: { symbol: 'none', silent: true, data: [{ yAxis: +allAvg.toFixed(1) }], lineStyle: { color: '#5c6875', type: 'dashed', width: 1.2 }, label: { formatter: '全期 ' + allAvg.toFixed(0) + '%', position: 'insideEndTop', color: C.muted, fontSize: 10, fontFamily: FONT } } }]
     });
   }
   function renderCutFav(rows) {
@@ -773,14 +792,14 @@
     const meta = document.getElementById('cutFavMeta');
     if (!total) { if (meta) meta.textContent = ''; emptyChart('chartCutFav', '当前筛选下没有时间类及格线'); return; }
     clearEmpty('chartCutFav', 340);
-    const arr = Array.from(m.values()).sort((a, b) => b.n - a.n || a.cut - b.cut).slice(0, 10).map(o => ({ cut: o.cut, n: o.n, share: o.n / total, tlMed: median(o.tl) }));
+    const arr = Array.from(m.values()).sort((a, b) => b.n - a.n || a.cut - b.cut).slice(0, 10).map(o => ({ cut: o.cut, n: o.n, share: o.n / total, tlAvg: mean(o.tl) }));
     const topShare = arr.reduce((acc, o) => acc + o.n, 0) / total;
     if (meta) meta.textContent = ' · 前 10 个数值合计占 ' + pct(topShare, 0);
     setTake('chartCutFav', '最常填的是 <b>' + fmtTime(arr[0].cut) + '</b>，出现 <b>' + fmtInt(arr[0].n) + '</b> 次（占 ' + pct(arr[0].share, 1) + '）；前 10 个合计占 <b>' + pct(topShare, 0) + '</b>。');
     setOpt('chartCutFav', {
       animationDuration: 500,
       grid: { left: 72, right: 88, top: 10, bottom: 26 },
-      tooltip: baseTooltip({ trigger: 'item', formatter: p => { const o = p.data.info; return '<b>及格线 ' + fmtTime(o.cut) + '</b><br>出现 <b>' + fmtInt(o.n) + '</b> 次 · 占 <b>' + pct(o.share, 1) + '</b>' + (o.tlMed === null ? '' : '<br>这些轮次中位时限：<b style="color:#8fb3f7">' + fmtTime(o.tlMed) + '</b>'); } }),
+      tooltip: baseTooltip({ trigger: 'item', formatter: p => { const o = p.data.info; return '<b>及格线 ' + fmtTime(o.cut) + '</b><br>出现 <b>' + fmtInt(o.n) + '</b> 次 · 占 <b>' + pct(o.share, 1) + '</b>' + (o.tlAvg === null ? '' : '<br>这些轮次平均时限：<b style="color:#8fb3f7">' + fmtTime(o.tlAvg) + '</b>'); } }),
       xAxis: baseAxis({ type: 'value', axisLabel: { color: C.muted, fontSize: 10, formatter: v => fmtInt(v), fontFamily: FONT } }),
       yAxis: baseAxis({ type: 'category', data: arr.map(o => fmtTime(o.cut)), inverse: true, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: C.ink2, fontSize: 11.5, fontWeight: 600, fontFamily: FONT }, splitLine: { show: false } }),
       series: [{ type: 'bar', barWidth: 11, data: arr.map(o => ({ value: o.n, info: o })), itemStyle: { color: gradH(C.orange, '#f7b267'), borderRadius: [0, 4, 4, 0] },
@@ -845,31 +864,31 @@
       a.n++; if (r.tl !== null) a.tl.push(r.tl); if (r.isTimeCut && r.cut !== null) a.cut.push(r.cut);
     }
     const gTlArr = [], gCutArr = [];
-    byCtry.forEach(a => { const m = median(a.tl); if (m !== null) gTlArr.push(m); const c = median(a.cut); if (c !== null) gCutArr.push(c); });
-    const gTl = median(gTlArr), gCut = median(gCutArr);
+    byCtry.forEach(a => { const m = mean(a.tl); if (m !== null) gTlArr.push(m); const c = mean(a.cut); if (c !== null) gCutArr.push(c); });
+    const gTl = mean(gTlArr), gCut = mean(gCutArr);
     let cutCtry = 0; byCtry.forEach(a => { if (a.cut.length) cutCtry++; });
     document.getElementById('cmpCountries').textContent = fmtInt(byCtry.size);
     document.getElementById('cmpCountriesSub').textContent = o.label + ' · ' + EV[state.event].zh + ' · ' + CMP_ROUND_LABEL[cmp.round];
     document.getElementById('cmpGlobalTL').textContent = fmtTime(gTl);
-    document.getElementById('cmpGlobalTLSub').textContent = '国家中位的中位';
+    document.getElementById('cmpGlobalTLSub').textContent = '各国平均的均值';
     document.getElementById('cmpGlobalCut').textContent = fmtTime(gCut);
     document.getElementById('cmpGlobalCutSub').textContent = '仅时间类及格线';
     document.getElementById('cmpCutCtry').textContent = fmtInt(cutCtry);
     document.getElementById('cmpCutCtrySub').textContent = '共 ' + byCtry.size + ' 个国家 / 地区';
-    const pts = Array.from(byCtry.entries()).map(([ci, a]) => ({ ci, tlMed: median(a.tl), cutMed: median(a.cut), n: a.n })).filter(p => p.tlMed !== null).sort((a, b) => a.tlMed - b.tlMed);
+    const pts = Array.from(byCtry.entries()).map(([ci, a]) => ({ ci, tlAvg: mean(a.tl), cutAvg: mean(a.cut), n: a.n })).filter(p => p.tlAvg !== null).sort((a, b) => a.tlAvg - b.tlAvg);
     if (!pts.length) { emptyChart('chartCmpRank', '该进度段没有可比的时限记录'); renderCompareTrends(); return; }
     clearEmpty('chartCmpRank', 420);
     const top = pts.slice(0, 10);
-    const strictN = pts.filter(p => gTl !== null && p.tlMed < gTl).length;
+    const strictN = pts.filter(p => gTl !== null && p.tlAvg < gTl).length;
     const strictest = top[0];
-    document.getElementById('cmpNote').innerHTML = o.label + '（' + o.date0 + ' ~ ' + o.date1 + '）' + EV[state.event].zh + CMP_ROUND_LABEL[cmp.round] + '：<b>' + fmtInt(pts.length) + '</b> 个国家 / 地区里，<b>' + fmtInt(strictN) + '</b> 个的时限比全球中位更严，最严的是 <b>' + esc(CT[strictest.ci].zh) + '</b>（' + fmtTime(strictest.tlMed) + '，全球中位 ' + fmtTime(gTl) + '）；点横条可加进下方按进度对比。';
+    document.getElementById('cmpNote').innerHTML = o.label + '（' + o.date0 + ' ~ ' + o.date1 + '）' + EV[state.event].zh + CMP_ROUND_LABEL[cmp.round] + '：<b>' + fmtInt(pts.length) + '</b> 个国家 / 地区里，<b>' + fmtInt(strictN) + '</b> 个的时限比全球平均更严，最严的是 <b>' + esc(CT[strictest.ci].zh) + '</b>（' + fmtTime(strictest.tlAvg) + '，全球平均 ' + fmtTime(gTl) + '）；点横条可加进下方按进度对比。';
     setOpt('chartCmpRank', {
       animationDuration: 500,
       grid: { left: 96, right: 84, top: 14, bottom: 30 },
-      tooltip: baseTooltip({ trigger: 'item', formatter: p => { const d = p.data.info; return '<b>' + esc(CT[d.ci].zh) + '</b> <span style="color:#57647a">' + o.label + '</span><br>首轮时限中位：<b style="color:#8fb3f7">' + fmtTime(d.tlMed) + '</b> · ' + fmtInt(d.n) + ' 轮' + (d.cutMed !== null ? '<br>及格线中位：<b style="color:#f7b077">' + fmtTime(d.cutMed) + '</b>' : ''); } }),
+      tooltip: baseTooltip({ trigger: 'item', formatter: p => { const d = p.data.info; return '<b>' + esc(CT[d.ci].zh) + '</b> <span style="color:#57647a">' + o.label + '</span><br>首轮时限平均：<b style="color:#8fb3f7">' + fmtTime(d.tlAvg) + '</b> · ' + fmtInt(d.n) + ' 轮' + (d.cutAvg !== null ? '<br>及格线平均：<b style="color:#f7b077">' + fmtTime(d.cutAvg) + '</b>' : ''); } }),
       xAxis: baseAxis({ type: 'log', logBase: 10, axisLabel: { color: C.muted, fontSize: 10, formatter: v => axisTime(v), fontFamily: FONT } }),
       yAxis: baseAxis({ type: 'category', data: top.map(p => CT[p.ci].zh), inverse: true, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: C.ink2, fontSize: 11.5, fontWeight: 600, fontFamily: FONT }, splitLine: { show: false } }),
-      series: [{ type: 'bar', barWidth: 13, data: top.map(p => ({ value: +(p.tlMed / 100).toFixed(1), info: p, itemStyle: { color: gradH('#8fb3f7', C.blue), borderRadius: [0, 5, 5, 0] } })),
+      series: [{ type: 'bar', barWidth: 13, data: top.map(p => ({ value: +(p.tlAvg / 100).toFixed(1), info: p, itemStyle: { color: gradH('#8fb3f7', C.blue), borderRadius: [0, 5, 5, 0] } })),
         label: { show: true, position: 'right', fontSize: 11, fontWeight: 700, color: C.blue, fontFamily: FONT, formatter: p => fmtSec(p.value) } }]
     });
     renderCompareTrends();
@@ -879,12 +898,16 @@
   function renderCompareTrends() {
     const bs = CUR.buckets, ctries = cmp.ctries;
     if (!bs.length || !ctries.length) { emptyChart('chartCmpTrendTL', '没有选中的国家 / 地区'); emptyChart('chartCmpTrendCut', '没有选中的国家 / 地区'); return; }
+    /* 先建「比赛 → 进度档」映射：直接按分档的场次序号区间归属，筛选后不再用全局场次数硬算档位 */
+    const binOf = new Map();
+    bs.forEach((o, bi) => { for (let c = o.seq0 - 1; c <= o.seq1 - 1; c++) binOf.set(c, bi); });
     const acc = new Map();
     for (const r of CUR.baseAll) {
       if (r.ev !== state.event) continue;
       if (cmp.round === 'first' && r.rno !== 1) continue;
       if (cmp.round === 'final' && r.rno !== r.tot) continue;
-      const bi = Math.min(bs.length - 1, Math.floor((r.comp + 1) / META.totalComps * bs.length));
+      const bi = binOf.get(r.comp);
+      if (bi === undefined) continue;
       const k = r.ctry + '|' + bi; let a = acc.get(k); if (!a) { a = { tl: [], n: 0, cut: 0 }; acc.set(k, a); }
       a.n++; if (r.tl !== null) a.tl.push(r.tl); if (r.cut !== null) a.cut++;
     }
@@ -892,8 +915,8 @@
     const tlSeries = [], cutSeries = [];
     ctries.slice(0, 6).forEach((ci, j) => {
       const color = CMP_COLORS[j % CMP_COLORS.length];
-      tlSeries.push({ name: CT[ci].zh, type: 'line', data: bs.map((o, bi) => { const a = acc.get(ci + '|' + bi); return a && a.tl.length >= 2 ? median(a.tl) / 100 : null; }), connectNulls: false, symbol: 'circle', symbolSize: 4, showSymbol: bs.length <= 24, lineStyle: { color, width: 2.2 }, itemStyle: { color } });
-      cutSeries.push({ name: CT[ci].zh, type: 'line', data: bs.map((o, bi) => { const a = acc.get(ci + '|' + bi); return a && a.n >= 3 ? +(a.cut / a.n * 100).toFixed(1) : null; }), connectNulls: false, symbol: 'circle', symbolSize: 4, showSymbol: bs.length <= 24, lineStyle: { color, width: 2.2 }, itemStyle: { color } });
+      tlSeries.push({ name: CT[ci].zh, type: 'line', data: bs.map((o, bi) => { const a = acc.get(ci + '|' + bi); return a && a.tl.length >= 1 ? mean(a.tl) / 100 : null; }), connectNulls: false, symbol: 'circle', symbolSize: 4, showSymbol: bs.length <= 24, lineStyle: { color, width: 2.2 }, itemStyle: { color } });
+      cutSeries.push({ name: CT[ci].zh, type: 'line', data: bs.map((o, bi) => { const a = acc.get(ci + '|' + bi); return a && a.n >= 1 ? +(a.cut / a.n * 100).toFixed(1) : null; }), connectNulls: false, symbol: 'circle', symbolSize: 4, showSymbol: bs.length <= 24, lineStyle: { color, width: 2.2 }, itemStyle: { color } });
     });
     clearEmpty('chartCmpTrendTL', 290); clearEmpty('chartCmpTrendCut', 290);
     const axX = baseAxis({ type: 'category', data: labels, boundaryGap: false, axisLabel: { color: C.muted, fontSize: 9.5, interval: 'auto', rotate: bs.length > 18 ? 45 : 0, fontFamily: FONT }, splitLine: { show: false } });
@@ -928,7 +951,7 @@
       const early = [], late = [];
       for (let i = 0; i < k; i++) { const r = ord[i], val = isCut ? (r.isTimeCut ? r.cut : null) : r.tl; if (val !== null) early.push(val); }
       for (let i = n - k; i < n; i++) { const r = ord[i], val = isCut ? (r.isTimeCut ? r.cut : null) : r.tl; if (val !== null) late.push(val); }
-      const e = median(early), l = median(late), d = chg(e, l);
+      const e = mean(early), l = mean(late), d = chg(e, l);
       if (e === null || l === null) return;
       items.push({ id, zh: EV[id].zh, e, l, d, n });
     });
@@ -938,10 +961,10 @@
     else {
       clearEmpty('chartEvolution', 400);
       const chartItems = items.slice(0, 18);
-      document.getElementById('evoFoot').textContent = '每个项目拿最早 30% 场次与最近 30% 场次比中位，按变化百分比排序（向下 = 更严）；只列现行官方项目且两端各有足够样本。';
+      document.getElementById('evoFoot').textContent = '每个项目拿最早 30% 场次与最近 30% 场次比平均，按变化百分比排序（向下 = 更严）；只列现行官方项目且两端各有足够样本。';
       setOpt('chartEvolution', {
         animationDuration: 500, grid: { left: 96, right: 74, top: 20, bottom: 36 },
-        tooltip: baseTooltip({ trigger: 'item', formatter: p => { const o = p.data.info; return '<b>' + esc(o.zh) + '</b><br>早期（前 30% 场次）' + fmtTime(o.e) + '<br>近期（后 30% 场次）' + fmtTime(o.l) + '<br>变化：<b style="color:' + (o.d < 0 ? '#fe676a' : '#4cc38a') + '">' + (o.d < 0 ? '缩短 ' : '延长 ') + Math.abs(o.d).toFixed(0) + '%</b> · ' + fmtInt(o.n) + ' 轮'; } }),
+        tooltip: baseTooltip({ trigger: 'item', formatter: p => { const o = p.data.info; return '<b>' + esc(o.zh) + '</b><br>早期（前 30% 场次）平均 <b>' + fmtTime(o.e) + '</b><br>近期（后 30% 场次）平均 <b>' + fmtTime(o.l) + '</b><br>变化：<b style="color:' + (o.d < 0 ? '#fe676a' : '#4cc38a') + '">' + (o.d < 0 ? '缩短 ' : '延长 ') + Math.abs(o.d).toFixed(0) + '%</b> · ' + fmtInt(o.n) + ' 轮'; } }),
         xAxis: baseAxis({ type: 'value', axisLabel: { color: C.muted, fontSize: 10.5, formatter: v => (v > 0 ? '+' : '') + v.toFixed(0) + '%', fontFamily: FONT }, name: '变化 %', nameTextStyle: { color: C.muted, fontSize: 10.5 } }),
         yAxis: baseAxis({ type: 'category', data: chartItems.map(o => o.zh), inverse: true, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: C.ink2, fontSize: 11.5, fontWeight: 600, fontFamily: FONT }, splitLine: { show: false } }),
         series: [{ type: 'bar', barWidth: 13, data: chartItems.map(o => ({ value: +(o.d || 0).toFixed(1), info: o, itemStyle: { color: o.d < -0.5 ? gradH('#fe676a', '#e54b52') : o.d > 0.5 ? gradH('#4cc38a', '#20b561') : '#94a3b8', borderRadius: o.d < 0 ? [5, 0, 0, 5] : [0, 5, 5, 0] } })),
@@ -961,16 +984,16 @@
       let o = groups.get(r.ev); if (!o) { o = { ev: r.ev, n: 0, vals: [] }; groups.set(r.ev, o); }
       o.n++; if (v !== null) o.vals.push(v);
     }
-    const arr = Array.from(groups.values()).map(o => ({ ev: o.ev, n: o.n, nv: o.vals.length, med: o.vals.length ? median(o.vals) / 100 : null })).filter(o => o.med !== null).sort((a, b) => b.med - a.med);
+    const arr = Array.from(groups.values()).map(o => ({ ev: o.ev, n: o.n, nv: o.vals.length, avg: o.vals.length ? mean(o.vals) / 100 : null })).filter(o => o.avg !== null).sort((a, b) => b.avg - a.avg);
     if (!arr.length) { emptyChart('chartEventMedians', isCut ? '当前筛选下没有项目具备时间类及格线记录' : '当前筛选下没有项目具备还原时限记录'); return; }
     clearEmpty('chartEventMedians', Math.max(300, arr.length * 26 + 76));
     setChartHeight('chartEventMedians', Math.max(300, arr.length * 26 + 76));
     setOpt('chartEventMedians', {
       animationDuration: 500, grid: { left: 96, right: 82, top: 14, bottom: 40 },
-      tooltip: baseTooltip({ trigger: 'item', formatter: p => { const o = p.data.info; return '<b>' + esc(EV[o.ev].zh) + '</b>　' + fmtInt(o.n) + ' 场首轮<br>中位' + (isCut ? '及格线' : '还原时限') + '：<b style="color:' + (isCut ? '#c96a0a' : '#2f6feb') + '">' + fmtSec(o.med) + '</b>'; } }),
+      tooltip: baseTooltip({ trigger: 'item', formatter: p => { const o = p.data.info; return '<b>' + esc(EV[o.ev].zh) + '</b>　' + fmtInt(o.n) + ' 场首轮<br>平均' + (isCut ? '及格线' : '还原时限') + '：<b style="color:' + (isCut ? '#c96a0a' : '#2f6feb') + '">' + fmtSec(o.avg) + '</b>'; } }),
       xAxis: baseAxis({ type: 'log', logBase: 10, axisLabel: { color: C.muted, fontSize: 10, formatter: v => axisTime(v), fontFamily: FONT } }),
       yAxis: baseAxis({ type: 'category', data: arr.map(o => EV[o.ev].zh), inverse: true, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: C.ink2, fontSize: 11.5, fontWeight: 700, fontFamily: FONT }, splitLine: { show: false } }),
-      series: [{ type: 'bar', barWidth: 13, data: arr.map(o => ({ value: +o.med.toFixed(1), info: o, itemStyle: { color: isCut ? gradH('#f7b267', C.orange) : gradH('#8fb3f7', C.blue), borderRadius: [0, 5, 5, 0] } })),
+      series: [{ type: 'bar', barWidth: 13, data: arr.map(o => ({ value: +o.avg.toFixed(1), info: o, itemStyle: { color: isCut ? gradH('#f7b267', C.orange) : gradH('#8fb3f7', C.blue), borderRadius: [0, 5, 5, 0] } })),
         label: { show: true, position: 'right', fontSize: 11, fontWeight: 700, color: isCut ? '#b4531a' : '#1e4fb0', fontFamily: FONT, formatter: p => fmtSec(p.value) } }]
     });
   }
@@ -1002,16 +1025,32 @@
       sel.value = evTrendEv;
     }
     const tr = rows.filter(r => r.ev === evTrendEv);
-    const bs = progressBuckets(tr, state.nbins);
     const el = document.getElementById('chartEventTrend');
-    if (!bs.length || !bs.some(o => o.tlMed !== null)) { emptyChart('chartEventTrend', '该进度范围内没有足够的项目首轮记录'); return; }
+    const pts = compPoints(tr);
+    const tlPts = pts.filter(p => p.tl !== null);
+    const cutPts = EV[evTrendEv].cutUnit === 'time' ? pts.filter(p => p.isTimeCut && p.cut !== null) : [];
+    if (!tlPts.length && !cutPts.length) { emptyChart('chartEventTrend', '该进度范围内没有项目首轮记录'); return; }
     clearEmpty('chartEventTrend', 340);
+    const totalComps = META.totalComps || COMPS.length;
+    const series = [];
+    if (tlPts.length) series.push({ name: '还原时限', type: 'scatter', data: tlPts.map(p => [p.seq, p.tl / 100]), symbolSize: tlPts.length > 2500 ? 3.5 : 6, itemStyle: { color: C.blue, opacity: .6 } });
+    if (cutPts.length) series.push({ name: '及格线', type: 'scatter', data: cutPts.map(p => [p.seq, p.cut / 100]), symbolSize: cutPts.length > 2500 ? 3.5 : 6.5, itemStyle: { color: C.orange, opacity: .85 } });
+    const maxVals = tlPts.map(p => p.tl / 100).concat(cutPts.map(p => p.cut / 100));
+    const yAxis = baseAxis({ type: 'value', min: 0, name: '时间', nameTextStyle: { color: C.muted, fontSize: 10.5, fontFamily: FONT }, axisLabel: { color: C.muted, fontSize: 10.5, formatter: v => axisTime(v), fontFamily: FONT } });
+    if (maxVals.length) { const na = niceTimeAxis({ min: 0, max: Math.max.apply(null, maxVals) * 1.08 }, 5); if (na) { yAxis.max = na.max; yAxis.interval = na.interval; } }
     setOpt('chartEventTrend', {
-      animationDuration: 450, grid: { left: 56, right: 22, top: 20, bottom: 66 },
-      tooltip: baseTooltip({ trigger: 'axis', formatter: ps => { const o = bs[ps[0].dataIndex]; return bucketTip(o) + ' · ' + fmtInt(o.nRows) + ' 轮<br>首轮时限中位：<b style="color:#8fb3f7">' + (o.tlMed === null ? '—' : fmtSec(o.tlMed)) + '</b>'; } }),
-      xAxis: baseAxis({ type: 'category', data: bs.map(bucketAxis), boundaryGap: false, axisLabel: { color: C.muted, fontSize: 10, interval: 'auto', rotate: bs.length > 18 ? 42 : 0, fontFamily: FONT }, splitLine: { show: false } }),
-      yAxis: baseAxis({ type: 'value', min: 0, name: '时间', nameTextStyle: { color: C.muted, fontSize: 10.5, fontFamily: FONT }, axisLabel: { color: C.muted, fontSize: 10.5, formatter: v => axisTime(v), fontFamily: FONT } }),
-      series: [{ name: '首轮时限中位', type: 'line', data: bs.map(o => o.tlMed), connectNulls: false, symbol: 'circle', symbolSize: 5, showSymbol: bs.length <= 24, lineStyle: { color: C.blue, width: 2.8 }, itemStyle: { color: C.blue } }]
+      animationDuration: 450,
+      legend: legendBase({ top: 0, left: 'center', right: 'auto', data: series.map(s => s.name) }),
+      grid: { left: 56, right: 22, top: 36, bottom: 56 },
+      tooltip: baseTooltip({ trigger: 'item', formatter: p => {
+        const arr = p.seriesName === '及格线' ? cutPts : tlPts;
+        const o = arr[p.dataIndex]; if (!o) return '';
+        const c = COMPS[o.comp];
+        return '<b>第 ' + fmtInt(o.seq) + ' 场</b> · ' + o.date + '<br>' + esc(c.name) + ' <span style="color:#aab6c8">· ' + esc(CT[o.ctry].zh) + '</span><br><span style="color:' + (p.seriesName === '及格线' ? '#f7b077' : '#8fb3f7') + '">●</span> ' + p.seriesName + '：<b>' + fmtSec(p.value[1]) + '</b>';
+      } }),
+      xAxis: baseAxis({ type: 'value', min: 1, max: totalComps, axisLabel: { color: C.muted, fontSize: 10, formatter: v => v >= 1000 ? trimNum(v / 1000) + 'k' : String(v), fontFamily: FONT }, splitLine: { show: false } }),
+      yAxis,
+      series
     });
   }
 
@@ -1024,12 +1063,18 @@
     const withP = rows.filter(r => COMPS[r.comp].parts > 0).sort((a, b) => COMPS[a.comp].parts - COMPS[b.comp].parts);
     const BIN = 5, groups = Array.from({ length: BIN }, (_, i) => ({ i, rows: [] }));
     withP.forEach((r, i) => groups[Math.min(BIN - 1, Math.floor(i * BIN / withP.length))].rows.push(r));
-    const val = r => corr.y === 'tl' ? r.tl : corr.y === 'cut' ? (r.isTimeCut ? r.cut : null) : (r.isTimeCut && r.cut !== null && r.tl > 0 ? r.cut / r.tl * 100 : null);
-    const medians = groups.map(g => { const a = g.rows.map(val).filter(v => v !== null); return a.length ? median(a) : null; });
-    const pRanges = groups.map(g => { const p = g.rows.map(r => COMPS[r.comp].parts); return { lo: Math.min.apply(null, p), hi: Math.max.apply(null, p), med: median(p) }; });
+    /* 单位统一：r.tl / r.cut 存的是厘秒，这里换成秒（旧实现把厘秒当秒传给 fmtSec，放大了 100 倍）；
+       比例项保持百分数（0–100）。 */
+    const val = r => corr.y === 'tl'
+      ? (r.tl === null ? null : r.tl / 100)
+      : corr.y === 'cut'
+        ? (r.isTimeCut && r.cut !== null ? r.cut / 100 : null)
+        : (r.isTimeCut && r.cut !== null && r.tl > 0 ? r.cut / r.tl * 100 : null);
+    const avgs = groups.map(g => { const a = g.rows.map(val).filter(v => v !== null); return a.length ? mean(a) : null; });
+    const pRanges = groups.map(g => { const p = g.rows.map(r => COMPS[r.comp].parts); return { lo: Math.min.apply(null, p), hi: Math.max.apply(null, p), avg: mean(p) }; });
     el.innerHTML = groups.map((g, i) => '<div class="cp-tile"><div class="cp-tl">第 ' + (i + 1) + ' 组 · ' + fmtInt(pRanges[i].lo) + '–' + fmtInt(pRanges[i].hi) + ' 人</div>' +
-      '<div class="cp-tv" style="color:' + (corr.y === 'cut' ? C.orange : corr.y === 'ratio' ? C.purple : C.blue) + '">' + (medians[i] === null ? '—' : (corr.y === 'ratio' ? medians[i].toFixed(0) + '%' : fmtSec(medians[i]))) + '</div>' +
-      '<div class="cp-ts"><b>' + fmtInt(g.rows.length) + '</b> 轮 · 人数中位 <b>' + fmtInt(pRanges[i].med) + '</b></div></div>').join('');
+      '<div class="cp-tv" style="color:' + (corr.y === 'cut' ? C.orange : corr.y === 'ratio' ? C.purple : C.blue) + '">' + (avgs[i] === null ? '—' : (corr.y === 'ratio' ? avgs[i].toFixed(0) + '%' : fmtSec(avgs[i]))) + '</div>' +
+      '<div class="cp-ts"><b>' + fmtInt(g.rows.length) + '</b> 轮 · 人数平均 <b>' + fmtInt(pRanges[i].avg) + '</b></div></div>').join('');
     clearEmpty('chartCorrBin', 420);
     const xs = withP.filter(r => val(r) !== null).map(r => Math.log(COMPS[r.comp].parts));
     const ys = withP.filter(r => val(r) !== null).map(r => (corr.y === 'ratio' ? val(r) : Math.log(val(r))));
@@ -1037,18 +1082,18 @@
     document.getElementById('corrNote').innerHTML = rr === null ? '样本不足，无法计算相关性。' : '参赛人数与' + (corr.y === 'tl' ? '还原时限' : corr.y === 'cut' ? '及格线' : '及格线占时限') + '的 Spearman 相关 r = <b>' + fmtR(rr) + '</b>（' + (Math.abs(rr) < 0.08 ? '看不出关系' : Math.abs(rr) < 0.3 ? '关系较弱' : '有一定关系') + '）。';
     setOpt('chartCorrBin', {
       animationDuration: 500, grid: { left: 58, right: 20, top: 24, bottom: 54 },
-      tooltip: baseTooltip({ trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: ps => { const i = ps[0].dataIndex; return '<b>第 ' + (i + 1) + ' 组 · ' + fmtInt(pRanges[i].lo) + '–' + fmtInt(pRanges[i].hi) + ' 人</b><br>' + (corr.y === 'ratio' ? '及格线 ÷ 时限中位：' : (corr.y === 'cut' ? '及格线中位：' : '还原时限中位：')) + '<b>' + (medians[i] === null ? '—' : (corr.y === 'ratio' ? medians[i].toFixed(1) + '%' : fmtSec(medians[i]))) + '</b><br>' + fmtInt(groups[i].rows.length) + ' 轮'; } }),
+      tooltip: baseTooltip({ trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: ps => { const i = ps[0].dataIndex; return '<b>第 ' + (i + 1) + ' 组 · ' + fmtInt(pRanges[i].lo) + '–' + fmtInt(pRanges[i].hi) + ' 人</b><br>' + (corr.y === 'ratio' ? '及格线 ÷ 时限 平均：' : (corr.y === 'cut' ? '及格线平均：' : '还原时限平均：')) + '<b>' + (avgs[i] === null ? '—' : (corr.y === 'ratio' ? avgs[i].toFixed(1) + '%' : fmtSec(avgs[i]))) + '</b><br>' + fmtInt(groups[i].rows.length) + ' 轮'; } }),
       xAxis: baseAxis({ type: 'category', data: groups.map((g, i) => '第 ' + (i + 1) + ' 组'), axisLabel: { color: C.ink2, fontSize: 11, fontFamily: FONT }, splitLine: { show: false } }),
       yAxis: baseAxis({ type: 'value', min: corr.y === 'ratio' ? 0 : undefined, name: corr.y === 'ratio' ? '及格线 ÷ 时限' : '时间', nameTextStyle: { color: C.muted, fontSize: 10.5, fontFamily: FONT }, axisLabel: { color: C.muted, fontSize: 10.5, formatter: v => corr.y === 'ratio' ? v.toFixed(0) + '%' : axisTime(v), fontFamily: FONT } }),
-      series: [{ type: 'bar', barWidth: '52%', data: medians.map(v => v === null ? null : +v.toFixed(2)), itemStyle: { color: corr.y === 'cut' ? C.orange : corr.y === 'ratio' ? C.purple : C.blue, borderRadius: [6, 6, 0, 0] },
+      series: [{ type: 'bar', barWidth: '52%', data: avgs.map(v => v === null ? null : +v.toFixed(2)), itemStyle: { color: corr.y === 'cut' ? C.orange : corr.y === 'ratio' ? C.purple : C.blue, borderRadius: [6, 6, 0, 0] },
         label: { show: true, position: 'top', fontSize: 11, fontWeight: 700, color: C.ink2, fontFamily: FONT, formatter: p => p.value === null ? '' : (corr.y === 'ratio' ? Math.round(p.value) + '%' : fmtSec(p.value)) } }]
     });
     const hasCut = rows.filter(r => r.cut !== null), noCut = rows.filter(r => r.cut === null);
-    const mHas = median(hasCut.map(r => COMPS[r.comp].parts)), mNo = median(noCut.map(r => COMPS[r.comp].parts));
+    const mHas = mean(hasCut.map(r => COMPS[r.comp].parts)), mNo = mean(noCut.map(r => COMPS[r.comp].parts));
     clearEmpty('chartCorrPresence', 380);
     setOpt('chartCorrPresence', {
       animationDuration: 500, grid: { left: 96, right: 74, top: 20, bottom: 30 },
-      tooltip: baseTooltip({ trigger: 'item', formatter: p => '<b>' + p.name + '</b><br>中位参赛人数：<b>' + fmtInt(p.value) + '</b>' }),
+      tooltip: baseTooltip({ trigger: 'item', formatter: p => '<b>' + p.name + '</b><br>平均参赛人数：<b>' + fmtInt(p.value) + '</b>' }),
       xAxis: baseAxis({ type: 'value', axisLabel: { color: C.muted, fontSize: 10, formatter: v => fmtInt(v), fontFamily: FONT } }),
       yAxis: baseAxis({ type: 'category', data: ['没写及格线', '写了及格线'], inverse: true, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: C.ink2, fontSize: 11.5, fontWeight: 600, fontFamily: FONT }, splitLine: { show: false } }),
       series: [{ type: 'bar', barWidth: 30, data: [
