@@ -248,6 +248,11 @@
     const ic = document.getElementById('themeIcon');
     if (ic) ic.textContent = th === 'dark' ? '☾' : '☀';
     if (window.Charts && !deferCharts) window.Charts.refresh();
+    /* 及格线统计 iframe 跟随站点主题（子页监听 message 后同步自己的 data-theme 与图表配色） */
+    const fr = document.getElementById('cutoffFrame');
+    if (fr && fr.contentWindow) {
+      try { fr.contentWindow.postMessage({ type: 'goat-theme', theme: th }, '*'); } catch (e) { }
+    }
   }
   /* 是否要「不动画」：偏好里选了减弱，或系统开了减少动效 */
   function prefersReduce() {
@@ -642,7 +647,7 @@
   function renderNav(route) {
     const items = [
       ['rank', '#/rank'], ['timeline', '#/timeline'],
-      ['topics', '#/topics'], ['model', '#/model']
+      ['topics', '#/topics'], ['cutoff', '#/cutoff'], ['model', '#/model']
     ];
     navEl.innerHTML = items.map(function (x) {
       const active = (route === x[0] || (x[0] === 'rank' && route === 'player')) ? ' class="active"' : '';
@@ -976,6 +981,8 @@
     const r = parseHash();
     const route = r.seg[0] || 'home';
     const prev = lastRoute;
+    /* 路由写到 body，供 CSS 按页隐藏/调整（如 #/cutoff 隐藏站点 footer，避免 iframe 下多出一截滚动） */
+    document.body.setAttribute('data-route', route);
     /* 离开选手页 → 五维雷达的「按项目 / 区域筛选」恢复全部（用户要求） */
     if (route !== 'player' && P.radarReset) { P.radarReset(); if (P.rankRadarReset) P.rankRadarReset(); }
     /* 离开 PK 页 → PK 两张雷达的筛选也恢复默认 */
@@ -996,6 +1003,8 @@
     else if (route === 'pk') html = P.pk(state);
     else if (route === 'timeline') html = P.timeline(state);
     else if (route === 'topics') html = P.topics(state);
+    /* 及格线统计：独立子页 cutoff/index.html 以 iframe 嵌入（自带筛选条、视图 tabs 与深色主题） */
+    else if (route === 'cutoff') html = P.cutoff(state);
     /* 「五维分数细则」是参数设置页的子页面：#/model/sixdim。
        沿用 model 路由的好处是导航高亮、参数页口径都保持不变。 */
     else if (route === 'model') html = (r.seg[1] === 'sixdim' && P.sixdim) ? P.sixdim(state) : P.model(state);
@@ -1496,6 +1505,24 @@
       if (distTrack) distTrack.addEventListener('change', function () { state.distTrack = distTrack.value; render(true); });
       const distTrim = document.getElementById('distTrim');
       if (distTrim) distTrim.addEventListener('change', function () { state.distTrim = distTrim.value === '1'; render(true); });
+    }
+
+    if (route === 'cutoff') {
+      /* 内嵌子页：load 时把当前主题推给 iframe（页面内部也会自己读一遍父页面 data-theme 兜底）；
+         加载占位同时隐藏。 */
+      const wrap = document.getElementById('cutoffWrap');
+      const fr = document.getElementById('cutoffFrame');
+      if (fr) {
+        const tell = function () {
+          try {
+            if (wrap) wrap.classList.add('is-ready');
+            if (fr.contentWindow) {
+              fr.contentWindow.postMessage({ type: 'goat-theme', theme: document.documentElement.getAttribute('data-theme') }, '*');
+            }
+          } catch (e) { }
+        };
+        fr.addEventListener('load', tell);
+      }
     }
 
     if (route === 'model') {

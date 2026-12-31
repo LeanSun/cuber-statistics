@@ -28,11 +28,17 @@
     'foot.repo': 'GitHub 仓库',
 
     'nav.rank': '历史地位排名', 'nav.player': '选手主页',
-    'nav.pk': '选手 PK', 'nav.timeline': '图表可视化', 'nav.topics': '趣味统计', 'nav.model': '参数设置',
+    'nav.pk': '选手 PK', 'nav.timeline': '图表可视化', 'nav.topics': '趣味统计', 'nav.cutoff': '及格线统计', 'nav.model': '参数设置',
 
     'cmd.title': '全局搜索', 'cmd.ph': '搜索选手 / 国家 / 项目…', 'cmd.hint': '↑↓ 选择 · Enter 打开 · Esc 关闭',
     'share.ok': '分享链接已复制', 'share.fail': '复制失败，请手动复制地址栏链接', 'share.tip': '复制当前页分享链接',
     'nav.homeTip': '返回首页',
+
+    /* 及格线统计（#/cutoff，内嵌 cutoff/index.html 独立子页） */
+    'cutoff.title': '及格线统计',
+    'cutoff.frameTitle': 'WCA 魔方赛事门槛与及格线统计（2003–2027）',
+    'cutoff.loading': '正在载入门槛与及格线统计…',
+    'cutoff.openNew': '在新窗口打开',
 
     'f.events': '项目范围', 'f.all': '全部', 'f.region': '地区', 'f.continent': '大洲 / 地区',
     'f.searchPh': '搜索地区…',
@@ -460,11 +466,17 @@
     'foot.repo': 'GitHub repository',
 
     'nav.rank': 'Ranking', 'nav.player': 'Player',
-    'nav.pk': 'Head to head', 'nav.timeline': 'Charts', 'nav.topics': 'Fun stats', 'nav.model': 'Parameters',
+    'nav.pk': 'Head to head', 'nav.timeline': 'Charts', 'nav.topics': 'Fun stats', 'nav.cutoff': 'Cutoff stats', 'nav.model': 'Parameters',
 
     'cmd.title': 'Global search', 'cmd.ph': 'Search players / countries / events…', 'cmd.hint': '↑↓ select · Enter open · Esc close',
     'share.ok': 'Share link copied', 'share.fail': 'Copy failed — please copy the URL manually', 'share.tip': 'Copy a link to this page',
     'nav.homeTip': 'Back to home',
+
+    /* Cutoff stats (#/cutoff, embeds cutoff/index.html) */
+    'cutoff.title': 'Cutoff stats',
+    'cutoff.frameTitle': 'WCA competition cutoffs and time limits (2003–2027)',
+    'cutoff.loading': 'Loading cutoff & time-limit statistics…',
+    'cutoff.openNew': 'Open in a new tab',
 
     'f.events': 'Events', 'f.all': 'All', 'f.region': 'Region', 'f.continent': 'Continent / region',
     'f.searchPh': 'Search region…',

@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WCA 魔方赛事门槛与及格线统计 · 2003–2027 | Cube GOAT</title>
+<meta name="description" content="2003–2027 年 WCA 官方赛事还原时限与及格线统计：及格线怎么变、哪些国家门槛最严、各项目门槛演进、参赛人数与门槛的关系。数据来自 WCA 官方数据库转储与成绩导出。">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f6f8fb" media="(prefers-color-scheme: light)">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../favicon.ico" sizes="32x32">
+<!-- 2026-12-31：集成进 Cube GOAT（主站 #/cutoff）的独立子页。
+     由独立单文件页面拆分而来：样式 / 逻辑 / 数据分文件缓存，ECharts 复用主站 vendor 同版本 5.5.1。
+     ?embed=1（或位于 iframe 中）时隐藏自己的 topbar，与主站导航衔接。 -->
+<script>
+/* 首帧前定主题：与主站一致读父页面 data-theme / localStorage goat-theme / 系统偏好，避免闪白 */
+(function () { try {
+  var th = null;
+  try { if (window.parent && window.parent !== window) th = window.parent.document.documentElement.getAttribute('data-theme'); } catch (e) { }
+  if (th !== 'dark' && th !== 'light') th = localStorage.getItem('goat-theme');
+  if (th !== 'dark' && th !== 'light') th = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', th);
+  try { if (window.self !== window.top || /[?&]embed=1(?:&|$)/.test(location.search)) document.documentElement.classList.add('embed'); } catch (e) { document.documentElement.classList.add('embed'); }
+} catch (e) { } })();
+</script>
+<link rel="stylesheet" href="cutoff.css?v=20261231a">
+</head>
+<body>
+<!-- ================= STICKY TOPBAR ================= -->
+<header class="topbar" id="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="#" id="brandHome" title="回到「及格线与还原时限的演进」">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-text">WCA 门槛统计</span>
+      <span class="brand-pill">2003–2027</span>
+    </a>
+    <nav class="nav" id="lv1nav" aria-label="一级菜单">
+      <span class="nav-item active" aria-current="page">门槛与人数</span>
+    </nav>
+    <div class="top-tools">
+      <span class="filter-summary" id="filterSummary">正在计算…</span>
+      <button class="btn sm" id="exportBtn" type="button">导出 CSV</button>
+      <button class="btn sm ghost" id="resetBtn" type="button">重置</button>
+    </div>
+  </div>
+</header>
+
+<!-- ================= STICKY SUB MENU (二级菜单) ================= -->
+<div class="subbar" id="subbar">
+  <div class="wrap subbar-inner">
+    <span class="sub-label">视图</span>
+    <nav class="subnav" id="tabs" role="tablist" aria-label="二级菜单">
+      <button class="tab active" data-tab="evolution" role="tab" aria-selected="true" type="button">演进</button>
+      <button class="tab" data-tab="overview" role="tab" aria-selected="false" type="button">总览</button>
+      <button class="tab" data-tab="country" role="tab" aria-selected="false" type="button">国家 / 地区</button>
+      <button class="tab" data-tab="events" role="tab" aria-selected="false" type="button">项目对比</button>
+      <button class="tab" data-tab="corr" role="tab" aria-selected="false" type="button">人数 × 门槛</button>
+      <button class="tab" data-tab="quality" role="tab" aria-selected="false" type="button">口径</button>
+    </nav>
+  </div>
+</div>
+
+<!-- ================= STICKY FILTERBAR ================= -->
+<div class="filterbar" id="filterbar">
+  <div class="wrap">
+    <div class="fb-row">
+      <div class="fb-item fb-collapse fb-date">
+        <span class="lbl">日期</span>
+        <input class="ctl sm" type="date" id="fFrom" min="2003-01-01" max="2027-12-31" value="2003-01-01" aria-label="起始日期">
+        <span class="dash">–</span>
+        <input class="ctl sm" type="date" id="fTo" min="2003-01-01" max="2027-12-31" value="2027-12-31" aria-label="结束日期">
+      </div>
+      <span class="fb-sep fb-collapse"></span>
+      <div class="fb-item fb-ev-item">
+        <span class="lbl">项目</span>
+        <select class="ctl sm" id="fEvent" aria-label="项目（单选）"></select>
+      </div>
+      <div class="fb-item"><select class="ctl sm" id="fContinent" aria-label="大洲"></select></div>
+      <div class="fb-item"><select class="ctl sm" id="fCountry" aria-label="国家或地区"></select></div>
+      <button class="btn sm fb-toggle" id="fbToggle" type="button">更多筛选 ▾</button>
+    </div>
+    <div class="fb-row fb-row2">
+      <div class="fb-item">
+        <span class="lbl">及格线</span>
+        <div class="range-ctl" id="cutCtl">
+          <select class="ctl cond" id="cutCond" aria-label="及格线条件">
+            <option value="any">不限</option><option value="yes">有</option><option value="no">无</option>
+            <option value="le">≤</option><option value="ge">≥</option><option value="between">介于</option>
+          </select>
+          <input class="ctl val opt" id="cutA" type="number" min="0" step="0.01" placeholder="如 30" aria-label="及格线数值1">
+          <span class="to opt hide" id="cutTo">–</span>
+          <input class="ctl val opt" id="cutB" type="number" min="0" step="0.01" placeholder="如 60" aria-label="及格线数值2">
+          <select class="ctl unit" id="cutUnit" aria-label="及格线单位"><option value="s">秒</option><option value="m">分</option></select>
+        </div>
+      </div>
+      <div class="fb-item">
+        <span class="lbl">还原时限</span>
+        <div class="range-ctl" id="tlCtl">
+          <select class="ctl cond" id="tlCond" aria-label="还原时限条件">
+            <option value="any">不限</option><option value="yes">有</option><option value="no">无</option>
+            <option value="le">≤</option><option value="ge">≥</option><option value="between">介于</option>
+          </select>
+          <input class="ctl val opt" id="tlA" type="number" min="0" step="0.01" placeholder="如 2" aria-label="还原时限数值1">
+          <span class="to opt hide" id="tlTo">–</span>
+          <input class="ctl val opt" id="tlB" type="number" min="0" step="0.01" placeholder="如 3" aria-label="还原时限数值2">
+          <select class="ctl unit" id="tlUnit" aria-label="还原时限单位"><option value="s">秒</option><option value="m">分</option></select>
+        </div>
+      </div>
+      <div class="fb-item">
+        <div class="input-wrap" id="compWrap" style="width:180px">
+          <input class="ctl sm" id="fComp" placeholder="搜索比赛（名称 / ID）" autocomplete="off" aria-label="比赛">
+          <button class="clear-btn" id="compClear" type="button" aria-label="清除比赛筛选">×</button>
+          <div class="comp-sug" id="compSug"></div>
+        </div>
+        <span class="comp-hint" id="compHint"></span>
+        <a class="comp-open" id="compOpen" target="_blank" rel="noopener" style="display:none">cubing ↗</a>
+      </div>
+      <div class="fb-item">
+        <select class="ctl sm" id="fFormat" aria-label="赛制"></select>
+        <select class="ctl sm" id="fCum" aria-label="时限类型">
+          <option value="any">时限：全部</option><option value="normal">仅非累计</option><option value="cum">仅累计</option>
+        </select>
+      </div>
+      <div class="fb-item fb-collapse fb-round">
+        <div class="seg sm" id="roundSeg" role="group" aria-label="轮次">
+          <button type="button" data-round="first" class="active" title="第 1 轮，含只有一轮的比赛">初赛</button>
+          <button type="button" data-round="second" title="总轮数 ≥ 3 时的第 2 轮">复赛</button>
+          <button type="button" data-round="semi" title="总轮数为 4 时的第 3 轮">半决赛</button>
+          <button type="button" data-round="final" title="该场该项目的最后一轮，含唯一轮">决赛</button>
+          <button type="button" data-round="all">全部</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<main class="wrap" id="main">
+
+  <div class="page-head">
+    <div class="ph-copy">
+      <h1>全世界魔方比赛，<span class="grad-text">门槛</span>怎么变？</h1>
+      <p class="sub">当前看 <b id="phEvent">三阶</b> · <span id="phScope">全球</span> · 还原时限与及格线</p>
+    </div>
+    <div class="head-meta">
+      <span class="meta-chip"><b>19,083</b> 场赛事</span>
+      <span class="meta-chip"><b>142</b> 个国家 / 地区</span>
+      <span class="meta-chip"><b>265,130</b> 条轮次</span>
+      <span class="meta-chip">数据截至 <b>2026-12-29</b></span>
+    </div>
+  </div>
+
+  <!-- ============ 01 OVERVIEW ============ -->
+  <section class="tab-panel" id="tab-overview">
+    <div class="kpis" id="kpis">
+      <div class="kpi"><div class="k-label">赛事场次</div><div class="k-value" id="kpiComps">—</div><div class="k-sub" id="kpiCompsSub">—</div></div>
+      <div class="kpi"><div class="k-label">轮次条目</div><div class="k-value" id="kpiRows">—</div><div class="k-sub" id="kpiRowsSub">—</div></div>
+      <div class="kpi"><div class="k-label">有还原时限</div><div class="k-value" id="kpiTl">—</div><div class="k-sub" id="kpiTlSub">—</div></div>
+      <div class="kpi"><div class="k-label">有及格线</div><div class="k-value" id="kpiCut">—</div><div class="k-sub" id="kpiCutSub">—</div></div>
+      <div class="kpi"><div class="k-label">覆盖国家 / 地区</div><div class="k-value" id="kpiCtry">—</div><div class="k-sub" id="kpiCtrySub">—</div></div>
+    </div>
+    <div class="insights" id="ovInsights"></div>
+
+    <div class="grid grid-7-5">
+      <div class="card">
+        <div class="card-head"><div><h3>及格线通常卡在时限的什么位置？</h3><p class="sub">同时写了及格线和还原时限的每一轮，算一下「及格线 ÷ 时限」。柱子越高 = 落在这一档的比赛越多；比如 30% 就是及格线只有时限的三成</p></div><div class="card-tools"><span class="chip gray" id="scatterCount">0 轮</span></div></div>
+        <div id="chartRatioHist" class="chart" style="height:420px"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><h3>有多少轮真的写了门槛？</h3><p class="sub">把当前筛选的每一轮分进四类，整条 = 100%：深蓝 = 两项都写了，浅蓝 = 只写了时限，橙 = 只写了及格线，灰 = 两项都没写</p></div></div>
+        <div id="chartCutMix" class="chart" style="height:420px"></div>
+      </div>
+    </div>
+
+    <div class="grid grid-7-5">
+      <div class="card">
+        <div class="card-head"><div><h3>这些年，及格线相对时限变紧还是变松？</h3><p class="sub">每根柱子 = 那一年「及格线 ÷ 时限」的中位（只算同时写了及格线和时限的首轮比赛）。柱子越低，及格线相对时限卡得越紧；50% = 及格线恰好是时限的一半</p></div></div>
+        <div id="chartRatio" class="chart" style="height:340px"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><h3>大家最爱填的及格线数值</h3><p class="sub">有及格线的轮次里，哪些数值出现最多（前 10 种）。横条越长 = 填这个数值的比赛越多<span id="cutFavMeta"></span></p></div></div>
+        <div id="chartCutFav" class="chart" style="height:340px"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><div><h3>每年首轮里，多少比赛写了门槛？</h3><p class="sub">只算首轮、只看日期与地区筛选：蓝线 = 写了还原时限的比例，橙线 = 写了及格线的比例（同一把 0–100% 的尺子）</p></div></div>
+      <div id="chartCover" class="chart" style="height:320px"></div>
+    </div>
+  </section>
+
+  <!-- ============ 02 EVOLUTION ============ -->
+  <section class="tab-panel active" id="tab-evolution">
+    <div class="tab-lead"><b>演进</b><span>门槛随时间怎么变？两张图：每年的典型门槛、每年有多少比赛设门槛</span></div>
+    <div class="card">
+      <div class="card-head">
+        <div><h3>每年的还原时限和及格线（中位）</h3><p class="sub">每一年一个点：把那年所有比赛的门槛从小到大排，取正中间的那个。蓝线 = 还原时限，橙线 = 及格线，用的是同一把时间尺，越低 = 门槛越严</p></div>
+        <div class="card-tools">
+          <div class="seg" id="evoMetricSeg2"><button type="button" data-m="both" class="active">两项</button><button type="button" data-m="tl">时限</button><button type="button" data-m="cut">及格线</button></div>
+        </div>
+      </div>
+      <div id="chartEvoLine" class="chart" style="height:440px"></div>
+      <div class="note-line" id="evoHint"></div>
+    </div>
+    <div class="grid grid-7-5">
+      <div class="card">
+        <div class="card-head">
+          <div><h3>每年有多少比例的轮次写了门槛？</h3><p class="sub">每一年两根柱子：蓝 = 写了还原时限的比例，橙 = 写了及格线的比例（都是 0–100%）。三阶几乎不设及格线，所以橙柱很低是正常的</p></div>
+        </div>
+        <div id="chartEvoBox" class="chart" style="height:350px"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><h3>当前筛选读数</h3><p class="sub">上面的筛选变了，这里跟着变</p></div></div>
+        <div class="quick-read" id="evoFacts"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 03 COUNTRY ============ -->
+  <section class="tab-panel" id="tab-country">
+    <div class="tab-lead"><b>国家 / 地区</b><span>同一年里，谁的门槛更严？项目跟随上方（<span id="cmpEvName">三阶</span>）</span></div>
+    <div class="card">
+      <div class="card-head">
+        <div><h3>选一个时间点</h3><p class="sub">本页只看这一年、这个轮次；大洲跟随上方筛选</p></div>
+        <div class="card-tools">
+          <select class="ctl" id="cmpYear" style="width:auto" aria-label="年份"></select>
+          <div class="seg" id="cmpRound"><button type="button" data-round="first" class="active">初赛</button><button type="button" data-round="final">决赛</button><button type="button" data-round="all">全部</button></div>
+        </div>
+      </div>
+      <div class="mini-kpis four">
+        <div class="mini-kpi"><div class="m-label">有记录的国家 / 地区</div><div class="m-value" id="cmpCountries">—</div><div class="m-sub" id="cmpCountriesSub">—</div></div>
+        <div class="mini-kpi"><div class="m-label">全球时限中位</div><div class="m-value" id="cmpGlobalTL">—</div><div class="m-sub" id="cmpGlobalTLSub">—</div></div>
+        <div class="mini-kpi"><div class="m-label">全球及格线中位</div><div class="m-value" id="cmpGlobalCut">—</div><div class="m-sub" id="cmpGlobalCutSub">—</div></div>
+        <div class="mini-kpi"><div class="m-label">设有及格线的国家 / 地区</div><div class="m-value" id="cmpCutCtry">—</div><div class="m-sub" id="cmpCutCtrySub">—</div></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><div><h3>哪个国家 / 地区的时限最严？</h3><p class="sub">只看这张卡片上方选的年份、轮次和顶部的项目。每根横条 = 该国当年首轮还原时限的中位，越短越严；虚线 = 全球中位。默认画最严的 10 个，点横条可以把它加进下方的逐年对比</p></div></div>
+      <div id="chartCmpRank" class="chart" style="height:420px"></div>
+      <div class="note-line" id="cmpScatterNote"></div>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <div><h3>选中地区的历年变化</h3><p class="sub">同一项目、同一轮次；最多同时 6 个。左图 = 时限中位（越往下越严），右图 = 设了及格线的轮次比例（越高越常用）；点上面的横条也能加进来</p></div>
+        <div class="card-tools"><details class="dd" id="cmpCtryDD" style="min-width:210px"><summary><span class="txt" id="cmpCtryText">已选 5 个国家/地区</span></summary><div class="dd-panel" style="right:0;left:auto"><div class="dd-list" id="cmpCtryList"></div></div></details></div>
+      </div>
+      <div class="grid grid-2">
+        <div><div class="sub-chart-title">时限中位<span>越往下 = 越严</span></div><div id="chartCmpTrendTL" class="chart" style="height:290px"></div></div>
+        <div><div class="sub-chart-title">设了及格线的轮次比例<span>越高 = 越常用及格线</span></div><div id="chartCmpTrendCut" class="chart" style="height:290px"></div></div>
+      </div>
+      <p class="chart-foot">中国香港、中国澳门、中国台湾在 WCA 中为独立代表地区，单列；中国大陆对应 WCA 的 China。</p>
+    </div>
+  </section>
+
+  <!-- ============ 04 EVENTS ============ -->
+  <section class="tab-panel" id="tab-events">
+    <div class="tab-lead"><b>项目对比</b><span>每个项目单独统计，不混在一起；不受上方项目选择影响</span></div>
+    <div class="card">
+      <div class="card-head">
+        <div><h3>各项目的门槛，比早期变严了还是变松了？</h3><p class="sub">每个项目拿最早 30% 的首轮和最近 30% 的首轮比中位，算变化的百分比。柱子向下（红）= 时间变短、门槛更严；向上（绿）= 变长、更松；灰 = 基本没变</p></div>
+        <div class="card-tools"><div class="seg" id="evoMetricSeg"><button type="button" data-metric="tl" class="active">还原时限</button><button type="button" data-metric="cut">及格线</button></div></div>
+      </div>
+      <div id="chartEvolution" class="chart" style="height:400px"></div>
+      <p class="chart-foot" id="evoFoot"></p>
+    </div>
+    <div class="grid grid-2">
+      <div class="card">
+        <div class="card-head"><div><h3>各项目首轮的中位门槛</h3><p class="sub">当前筛选里，每个项目自己的首轮中位，从长到短排；横条末端写着实际数值。跟随上面「还原时限 / 及格线」开关</p></div></div>
+        <div id="chartEventMedians" class="chart" style="height:420px"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><h3>同一场比赛，决赛比初赛更严吗？</h3><p class="sub">只看同一场比赛、同一个项目里初赛和决赛都写了时限的场次。每根横条 = 该项目里「决赛时限比初赛短」的场次占比，越高 = 决赛卡得越紧；完全一样、决赛更松的比例在鼠标移上去时能看到</p></div></div>
+        <div id="chartFinalGap" class="chart" style="height:420px"></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <div><h3>挑一个项目，看它的门槛这些年怎么变</h3><p class="sub">一次只看一个项目的首轮中位，避免十几个项目挤在一张图里看不清；每个点 = 那年该项目的首轮中位，低于 3 条记录的年份留空</p></div>
+        <div class="card-tools"><select class="ctl" id="evTrendSel" style="width:auto" aria-label="选择项目"></select></div>
+      </div>
+      <div id="chartEventTrend" class="chart" style="height:340px"></div>
+    </div>
+  </section>
+
+  <!-- ============ 05 CORRELATION ============ -->
+  <section class="tab-panel" id="tab-corr">
+    <div class="tab-lead"><b>人数 × 门槛</b><span>比赛人越多，门槛会越严吗？按参赛人数从少到多分成 5 组来比</span></div>
+    <div class="card">
+      <div class="card-head">
+        <div><h3>人多，门槛就更严吗？</h3><p class="sub">把当前筛选里的每一轮按参赛人数从少到多排队，平均切成 5 组，看每组门槛的中位。先看下面四张结论卡，再看图</p></div>
+        <div class="card-tools">
+          <span class="lbl-inline">看哪个门槛</span>
+          <div class="seg" id="corrYSeg"><button type="button" data-y="tl" class="active">还原时限</button><button type="button" data-y="cut">及格线</button><button type="button" data-y="ratio">及格线占时限</button></div>
+        </div>
+      </div>
+      <div class="stat-tiles" id="corrTiles"></div>
+      <div class="grid grid-7-5">
+        <div>
+          <div id="chartCorrBin" class="chart" style="height:420px"></div>
+          <div class="note-line" id="corrNote"></div>
+        </div>
+        <div>
+          <div class="sub-chart-title">有及格线 vs 没有<span>两类比赛的中位参赛人数</span></div>
+          <div id="chartCorrPresence" class="chart" style="height:380px"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 06 QUALITY ============ -->
+  <section class="tab-panel" id="tab-quality">
+    <div class="tab-lead"><b>口径</b><span>数据从哪来、哪些年份不全、怎么导出</span></div>
+    <div class="audit-stats" id="auditStats"></div>
+    <div class="card">
+      <div class="card-head"><div><h3>数据完整度：每年首轮里写了门槛的比例</h3><p class="sub">全部项目（不受筛选影响）：每一年两根柱子，蓝 = 那年首轮里写了还原时限的比例，橙 = 写了及格线的比例（0–100%）；鼠标移上去能看到那年共有多少条首轮记录</p></div></div>
+      <div id="chartQuality" class="chart" style="height:370px"></div>
+    </div>
+    <div class="grid grid-7-5">
+      <div class="card">
+        <div class="card-head"><div><h3>哪些项目最常没写还原时限</h3><p class="sub">按缺失条数排前 10；最少步、多盲在官方数据里本来就没有时限这一项</p></div></div>
+        <div id="chartMissing" class="chart" style="height:380px"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><h3>数据从哪来</h3></div></div>
+        <ul class="bullets" id="notesList">
+          <li>门槛与赛程来自 WCA 官方开发者数据库转储（2026-12-28）；参赛人数来自官方成绩导出（2026-12-30，7,208,070 条成绩）。</li>
+          <li>19,083 场 = 转储 19,465 场 − 已取消 382 场；另有 13 场 2027 年新公布赛事尚未入库；2 场没有轮次记录（Perry Open 2013、Cube at 50 Kenya 2024）。</li>
+          <li>还原时限 2013 年起才系统记录（2011 年 7 条孤例），所以时限比较从 2013 年看起。</li>
+          <li>及格线 2005 年起有记录，2013 年前录入不全。中位与比较只用时间类及格线；最少步（步数）、多盲（编码）单列保留。</li>
+          <li>日期用轮次当天的场馆当地日期；2019 年起 99%+ 来自赛程，更早的多数回退为比赛首日。</li>
+          <li>缺失值不补、不裁异常值；每轮记录可导出 CSV 自行核对。</li>
+        </ul>
+        <div class="export-box">
+          <button class="btn primary" id="exportBtn2" type="button">导出当前筛选明细 CSV</button>
+          <span>19 列：日期、比赛、国家、项目、轮次、赛制、及格线、时限、人数等</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap foot-in">
+    <span>WCA 魔方赛事门槛统计 · 2003–2027</span>
+    <span>图表由 ECharts 渲染 · 数据仅供观察，规则以 WCA 官方为准</span>
+  </div>
+</footer>
+<script src="../vendor/echarts.min.js?v=20261231a"></script>
+<script src="data.js?v=20261231a"></script>
+<script src="cutoff.js?v=20261231a"></script>
+</body>
+</html>

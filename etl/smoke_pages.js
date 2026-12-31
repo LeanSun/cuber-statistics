@@ -3443,5 +3443,72 @@ console.log('== sixEv 分片（首屏再砍 36%）==');
   }
 }
 
+console.log('== 及格线统计（#/cutoff，2026-12-31 集成 cutoff/index.html） ==');
+{
+  const cutDir = path.join(ROOT, 'cutoff');
+  const fHtml = path.join(cutDir, 'index.html'), fCss = path.join(cutDir, 'cutoff.css'),
+    fJs = path.join(cutDir, 'cutoff.js'), fData = path.join(cutDir, 'data.js');
+  ok(fs.existsSync(fHtml) && fs.existsSync(fCss) && fs.existsSync(fJs) && fs.existsSync(fData),
+    'cutoff/ 四个静态文件齐全（index.html / cutoff.css / cutoff.js / data.js）');
+  const cutHtml = fs.readFileSync(fHtml, 'utf8');
+  const cutCss = fs.readFileSync(fCss, 'utf8');
+  const cutJs = fs.readFileSync(fJs, 'utf8');
+  const cutData = fs.readFileSync(fData, 'utf8');
+  ok(cutData.length > 1000000 && /^window\.__DATA__ = \{"meta":/.test(cutData) && /\}$/.test(cutData.trim().slice(0, -1)),
+    'cutoff/data.js 为完整 __DATA__ 快照（' + (cutData.length / 1048576).toFixed(1) + ' MB）');
+  ok(/"totalComps":\d+/.test(cutData) && /"totalRounds":\d+/.test(cutData) && /"rows":/.test(cutData),
+    'cutoff/data.js 含 meta 统计与压缩 rows');
+  ok(!/__DATA__/.test(cutHtml) && cutHtml.indexOf('../vendor/echarts.min.js') > 0 &&
+    cutHtml.indexOf('cutoff.js') > 0 && cutHtml.indexOf('data.js') > 0 && cutHtml.indexOf('cutoff.css') > 0,
+    'cutoff/index.html 是薄壳：复用 vendor/echarts、数据与逻辑分文件（不再内嵌 10MB）');
+  ok(/data\.js\?v=/.test(cutHtml) && /cutoff\.js\?v=/.test(cutHtml) && /cutoff\.css\?v=/.test(cutHtml),
+    'cutoff 资源带版本参数（缓存可刷新）');
+  ok(/html\.embed\{--topbar-h:0px\}/.test(cutCss) && /html\.embed \.topbar\{display:none\}/.test(cutCss),
+    'cutoff.css 嵌入模式：隐藏自带 topbar、--topbar-h 归零');
+  ok(/\[data-theme="dark"\]\{[\s\S]{0,400}--bg:#0d1117/.test(cutCss) && /\[data-theme="dark"\] \.filterbar\{/.test(cutCss),
+    'cutoff.css 深色主题 token 与主站一致（#0d1117 等）');
+  ok(/const C_LIGHT = \{/.test(cutJs) && /const C_DARK = \{/.test(cutJs) &&
+    /DARK_COLOR_MAP/.test(cutJs) && /function darkify\(/.test(cutJs) && /if \(THEME === 'dark'\) option = darkify\(option\)/.test(cutJs),
+    'cutoff.js：双主题色板 + 图表选项深色映射（tooltip 保持浅色面板）');
+  ok(/function initHost\(\)/.test(cutJs) && /function applyTheme\(mode, silent\)/.test(cutJs) &&
+    /type === 'goat-theme'/.test(cutJs) && /classList\.add\('embed'\)/.test(cutJs) && /initHost\(\);/.test(cutJs),
+    'cutoff.js：嵌入初始化（工具条搬进 subbar）+ 主题读取与 message 同步');
+  ok(/axisPointer: \{ label: \{ backgroundColor: C\.tipBg, color: C\.tipFg \} \}/.test(cutJs),
+    '坐标轴指针标签随主题取反色（深色下不出现白字白底）');
+  /* 站点侧集成 */
+  const idx = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  ok(idx.indexOf('href="#/cutoff"') > 0 && idx.indexOf('data-i18n="nav.cutoff"') > 0 &&
+    /\{ rank: 1, timeline: 1, topics: 1, cutoff: 1, model: 1 \}/.test(idx),
+    'index.html 导航静态占位含「及格线统计」且引导脚本识别 cutoff 路由');
+  ok(t('nav.cutoff') === '及格线统计' && t('cutoff.title') === '及格线统计' && !!t('cutoff.frameTitle'),
+    'i18n：nav.cutoff / cutoff.* 中文键已定义');
+  const appSrc = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
+  ok(/\[\s*'rank',\s*'#\/rank'\],\s*\['timeline',\s*'#\/timeline'\],\s*\n?\s*\['topics',\s*'#\/topics'\],\s*\['cutoff',\s*'#\/cutoff'\],\s*\['model',\s*'#\/model'\]/.test(appSrc),
+    'app.js renderNav 含 cutoff 导航项');
+  ok(/else if \(route === 'cutoff'\) html = P\.cutoff\(state\);/.test(appSrc) &&
+    /if \(route === 'cutoff'\) \{/.test(appSrc) &&
+    /getElementById\('cutoffFrame'\)/.test(appSrc) &&
+    /type: 'goat-theme', theme: th/.test(appSrc),
+    'app.js：#/cutoff 路由渲染 + iframe load/主题切换推送 goat-theme');
+  const peSrcCut = fs.readFileSync(path.join(ROOT, 'js/pages-extra.js'), 'utf8');
+  ok(/P\.cutoff = function \(\)/.test(peSrcCut) && /const base = 'cutoff\/index\.html'/.test(peSrcCut) &&
+    /'cutoff\/index\.html'[\s\S]{0,120}\?embed=1/.test(peSrcCut),
+    'pages-extra.js 提供 P.cutoff（iframe 指向 cutoff/index.html?embed=1）');
+  const hCut = tryRender('及格线统计页', () => P.cutoff(Object.assign({}, base)));
+  ok(/<iframe[^>]*id="cutoffFrame"[^>]*src="cutoff\/index\.html\?embed=1/.test(hCut) &&
+    /id="cutoffWrap"/.test(hCut) && /id="cutoffFrame"[^>]*title="[^"]+"/.test(hCut),
+    'P.cutoff 输出带标题、带加载占位的 iframe 板块');
+  const cssCut = fs.readFileSync(path.join(ROOT, 'css/style.css'), 'utf8');
+  ok(/\.cutoff-wrap\{position:relative;margin:-6px -16px -64px\}/.test(cssCut) &&
+    /\.cutoff-frame\{[\s\S]{0,260}100dvh - var\(--topbar-h\) - 14px\)/.test(cssCut) &&
+    /\.cutoff-wrap\.is-ready \.cutoff-loading\{opacity:0;visibility:hidden\}/.test(cssCut),
+    'style.css：cutoff 板块整视口 iframe（100dvh）与加载占位淡出');
+  const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  const dm = swSrc.match(/const DATA_RE = (\/.*\/);/);
+  let swHit = false;
+  try { swHit = !!dm && new RegExp(dm[1].slice(1, -1)).test('https://x/cutoff/data.js'); } catch (e) { }
+  ok(swHit, 'sw.js 的 DATA_RE 也覆盖 cutoff/data.js（走数据缓存 stale-while-revalidate）');
+}
+
 console.log(fail ? ('\n❌ 失败 ' + fail + ' 项') : '\n✅ 全部通过');
 process.exit(fail ? 1 : 0);

@@ -2377,6 +2377,26 @@
   /* 指标数值格式化：百分比型（如转化率）按 ×100 显示，其余走千分位 */
   function fmtBoardVal(d, v) { return d.pct ? U.fmt(v * 100, 1) + '%' : U.num(v); }
 
+  /* ============================================================
+     及格线统计（#/cutoff）— 2026-12-31 集成
+     独立子页 cutoff/index.html（WCA 赛事门槛统计 2003–2027：19,083 场赛事 / 265,130 条轮次）
+     以整视口 iframe 嵌入：保留原页面全部筛选（日期 / 项目 / 大洲 / 国家 / 及格线 / 时限 /
+     赛制 / 轮次）、6 个视图（演进 / 总览 / 国家地区 / 项目对比 / 人数×门槛 / 口径）与 CSV 导出。
+     主题经 postMessage 与主站同步（app.js applyTheme / mount）；子页自己管内部滚动。
+     ============================================================ */
+  P.cutoff = function () {
+    const v = window.__BUILD || '';
+    const base = 'cutoff/index.html';
+    const src = base + '?embed=1' + (v ? '&v=' + encodeURIComponent(v) : '');
+    let h = '<div class="cutoff-wrap" id="cutoffWrap">';
+    h += '<iframe class="cutoff-frame" id="cutoffFrame" src="' + esc(src) + '" title="' +
+      esc(t('cutoff.frameTitle')) + '" loading="eager"></iframe>';
+    h += '<div class="cutoff-loading" aria-hidden="true">' + esc(t('cutoff.loading')) + '</div>';
+    h += '<noscript><p class="sub"><a href="' + base + '">' + esc(t('cutoff.openNew')) + '</a></p></noscript>';
+    h += '</div>';
+    return h;
+  };
+
   P.topics = function (state) {
     const tab = state.topicTab || 'rec';
     let h = '<div class="page-head reveal"><h1>' + esc(t('top.title')) + '</h1><p class="sub">' + esc(t('top.lead')) + '</p></div>';

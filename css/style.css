@@ -2621,3 +2621,29 @@ html[lang="en"] .boot-card .en-only{display:inline}
   .dist-metric{padding:10px 11px}
   .dist-metric b{font-size:17px}
 }
+
+/* ============ 及格线统计（#/cutoff，iframe 嵌入 cutoff/index.html） ============
+   子页自带顶部视图 tabs（粘性）、筛选条与全部图表；iframe 自己管内部滚动。
+   负 margin 抵消 .view 的内边距，让 iframe 正好占满「顶栏以下的整个视口」，
+   页面本身不出现第二条滚动条；主题与页面背景同色（浅/深 --bg 完全一致）所以无缝衔接。 */
+.cutoff-wrap{position:relative;margin:-6px -16px -64px}
+/* iframe 已整视口占满：站点 footer 在最后会出现第二截滚动条（iframe 自身还要滚），隐藏之 */
+body[data-route="cutoff"] .footer{display:none}
+.cutoff-frame{
+  display:block;width:100%;border:0;background:var(--bg);
+  height:calc(100vh - var(--topbar-h) - 14px);
+  height:calc(100dvh - var(--topbar-h) - 14px);
+}
+.cutoff-loading{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  padding:24px;text-align:center;color:var(--text-3);font-size:13px;
+  background:var(--bg);pointer-events:none;transition:opacity .25s ease,visibility .25s ease;
+}
+.cutoff-wrap.is-ready .cutoff-loading{opacity:0;visibility:hidden}
+@media (max-width:680px){
+  .cutoff-wrap{margin:-6px -12px -48px}
+  .cutoff-frame{
+    height:calc(100vh - var(--topbar-h) - 8px);
+    height:calc(100dvh - var(--topbar-h) - 8px);
+  }
+}
